@@ -99,6 +99,8 @@ func (a *App) Run(args []string) int {
 		code, err = a.cmdOutdated(rest)
 	case "prime":
 		code, err = a.cmdPrime(rest)
+	case "recover":
+		code, err = a.cmdRecover(rest)
 	default:
 		err = fmt.Errorf("unknown command %q (run shall --help)", cmd)
 		code = 2

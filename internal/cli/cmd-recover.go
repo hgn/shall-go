@@ -1,0 +1,279 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/hgn/shall-go/internal/core"
+	"github.com/hgn/shall-go/internal/gitx"
+	"github.com/hgn/shall-go/internal/repo"
+)
+
+// cmdRecover implements `shall recover [--history] [--discard] [--dry-run] [-m <message>] [--json]`.
+// Ref: 23527771, 243b524a, 41088d6c, 5a9077ed, 642d5eb9, 9224a0ec, 9b92cf20, a1d3afef, e5c3f73d, ef553daa, 499c8a20, f4ed3f16
+func (a *App) cmdRecover(args []string) (int, error) {
+	p, err := ParseFlags(args, []FlagSpec{
+		{Name: "history", IsBool: true},
+		{Name: "discard", IsBool: true},
+		{Name: "dry-run", IsBool: true},
+		{Name: "m"},
+		{Name: "json", IsBool: true},
+	}, false, a.Stdin, false)
+	if err != nil {
+		return 2, err
+	}
+	if len(p.Args) > 0 {
+		return 2, errors.New("recover takes no positional arguments")
+	}
+
+	top, common, err := gitx.FindRepoRoot(a.WorkDir)
+	if err != nil {
+		return 2, fmt.Errorf("not inside a Shall repository: %w", err)
+	}
+	if !gitx.HasCommits(top) {
+		return 2, errors.New("repository has no commits")
+	}
+
+	lock, err := repo.AcquireLock(common)
+	if err != nil {
+		return 2, err
+	}
+	defer lock.Release()
+
+	head, err := gitx.HeadCommit(top)
+	if err != nil {
+		return 2, err
+	}
+
+	// ef553daa: fail if current commit has an unknown spec-version
+	if _, err := repo.OpenAtCommit(top, head, common); err != nil {
+		var unk *core.UnknownSpecVersionError
+		if errors.As(err, &unk) {
+			return 2, unk
+		}
+	}
+
+	// 41088d6c: fail if uncommitted changes exist unless --discard
+	dirty, err := gitx.ShallUncommittedFiles(top)
+	if err != nil {
+		return 2, err
+	}
+	if len(dirty) > 0 && !p.Bools["discard"] {
+		return 2, fmt.Errorf("uncommitted changes in Shall files (use --discard to throw them away): %s", strings.Join(dirty, ", "))
+	}
+
+	// Follow first parents from HEAD (23527771)
+	out, err := gitx.Run(top, nil, "--no-replace-objects", "rev-list", "--first-parent", "HEAD")
+	if err != nil {
+		return 2, err
+	}
+	firstParents := strings.Fields(out)
+
+	var histRep *repo.HistoryReport
+	if p.Bools["history"] {
+		histRep, err = repo.AnalyzeHistory(top, common, head, "")
+		if err != nil {
+			return 2, err
+		}
+		if histRep.Shallow {
+			return 2, errors.New("cannot run recover --history on a shallow repository")
+		}
+	}
+
+	// Find newest valid (or sound with --history) commit along first-parent chain
+	targetCommit := ""
+	var takenBack []string
+	for _, c := range firstParents {
+		if p.Bools["history"] {
+			cs := histRep.ByCommit[c]
+			if cs != nil && !cs.Ignored && !cs.UnknownSpec && cs.Sound {
+				targetCommit = c
+				break
+			}
+		} else {
+			cr, oerr := repo.OpenAtCommit(top, c, common)
+			if oerr != nil {
+				// ef553daa: skip earlier commits with unknown spec-version
+				takenBack = append(takenBack, c)
+				continue
+			}
+			chk := cr.Check()
+			if !chk.HasBlockingErrors() {
+				targetCommit = c
+				break
+			}
+		}
+		takenBack = append(takenBack, c)
+	}
+
+	if targetCommit == "" {
+		return 2, errors.New("no valid commit found to recover to")
+	}
+
+	// Verify that with --history, restoring targetCommit on top of HEAD would be sound (e5c3f73d)
+	if p.Bools["history"] && targetCommit != head {
+		// Check if any nearest sound ancestor of HEAD (e.g. from a side branch of a merge)
+		// has entries/snapshots not present in targetCommit.
+		if err := verifyRecoverySoundness(top, common, head, targetCommit, histRep); err != nil {
+			return 2, err
+		}
+	}
+
+	if takenBack == nil {
+		takenBack = []string{}
+	}
+	discarded := dirty
+	if discarded == nil {
+		discarded = []string{}
+	}
+
+	// 9b92cf20: valid repository without uncommitted changes -> no-op
+	if targetCommit == head && len(discarded) == 0 {
+		return a.outputRecover(p.Bools["json"], top, nil, head, takenBack, discarded)
+	}
+
+	// a1d3afef: --dry-run only shows what would happen
+	if p.Bools["dry-run"] {
+		return a.outputRecover(p.Bools["json"], top, nil, targetCommit, takenBack, discarded)
+	}
+
+	// Discard uncommitted Shall changes first
+	if len(discarded) > 0 {
+		for _, sp := range gitx.ShallPaths {
+			_, _ = gitx.Run(top, nil, "reset", "HEAD", "--", sp)
+			_, _ = gitx.Run(top, nil, "checkout", "HEAD", "--", sp)
+			_, _ = gitx.Run(top, nil, "clean", "-fd", "--", sp)
+		}
+	}
+
+	var commitPtr *string
+	if targetCommit != head {
+		// Restore all Shall files from targetCommit
+		// Remove current Shall paths first so files added after targetCommit are removed (5a9077ed)
+		for _, sp := range gitx.ShallPaths {
+			_ = os.RemoveAll(filepath.Join(top, sp))
+		}
+		// Checkout Shall paths that exist in targetCommit
+		for _, sp := range gitx.ShallPaths {
+			if repo.HasFileInCommit(top, targetCommit, sp) {
+				if _, err := gitx.Run(top, nil, "--no-replace-objects", "checkout", targetCommit, "--", sp); err != nil {
+					return 2, err
+				}
+			} else {
+				// For directories (requirements, snapshots), check ls-tree
+				if lsOut, err := gitx.Run(top, nil, "--no-replace-objects", "ls-tree", targetCommit, sp); err == nil && strings.TrimSpace(lsOut) != "" {
+					if _, err := gitx.Run(top, nil, "--no-replace-objects", "checkout", targetCommit, "--", sp); err != nil {
+						return 2, err
+					}
+				}
+			}
+		}
+
+		msg := p.Flags["m"]
+		if msg == "" {
+			msg = fmt.Sprintf("recover %s", Shorten(targetCommit, 8))
+		} else {
+			msg, err = core.NormalizeString(msg)
+			if err != nil || msg == "" {
+				return 2, errors.New("message must not be empty")
+			}
+		}
+		c, err := gitx.StageAndCommit(top, msg, time.Now().UTC().Truncate(time.Second))
+		if err != nil {
+			return 2, err
+		}
+		commitPtr = &c
+	}
+
+	return a.outputRecover(p.Bools["json"], top, commitPtr, targetCommit, takenBack, discarded)
+}
+
+func verifyRecoverySoundness(gitDir, gitCommonDir, head, targetCommit string, rep *repo.HistoryReport) error {
+	// Collect all sound commits in history that have no sound descendant (i.e. nearest sound commits to HEAD)
+	targetRepo, err := repo.OpenAtCommit(gitDir, targetCommit, gitCommonDir)
+	if err != nil {
+		return err
+	}
+	targetEntries := map[string]map[string]bool{}
+	for id, lr := range targetRepo.Reqs {
+		m := map[string]bool{}
+		for _, e := range lr.Log {
+			m[e.ID] = true
+		}
+		targetEntries[id] = m
+	}
+	targetSnaps := map[string]bool{}
+	for _, s := range targetRepo.Snapshots {
+		targetSnaps[s.Meta.ID] = true
+	}
+
+	// Check every sound commit in rep: if it is NOT an ancestor of targetCommit, its entries/snaps
+	// might be missing from targetCommit!
+	for _, c := range rep.Order {
+		cs := rep.ByCommit[c]
+		if cs == nil || !cs.Sound || c == targetCommit {
+			continue
+		}
+		if gitx.IsAncestor(gitDir, c, targetCommit) {
+			continue
+		}
+		cr, oerr := repo.OpenAtCommit(gitDir, c, gitCommonDir)
+		if oerr != nil {
+			continue
+		}
+		for id, lr := range cr.Reqs {
+			te, ok := targetEntries[id]
+			if !ok {
+				return fmt.Errorf("restoring %s would still not be sound: missing requirement %s from sound commit %s", Shorten(targetCommit, 8), id, Shorten(c, 8))
+			}
+			for _, e := range lr.Log {
+				if !te[e.ID] {
+					return fmt.Errorf("restoring %s would still not be sound: missing log entry %s for %s", Shorten(targetCommit, 8), Shorten(e.ID, 8), id)
+				}
+			}
+		}
+		for _, s := range cr.Snapshots {
+			if !targetSnaps[s.Meta.ID] {
+				return fmt.Errorf("restoring %s would still not be sound: missing snapshot %s", Shorten(targetCommit, 8), s.Meta.Name)
+			}
+		}
+	}
+	return nil
+}
+
+func (a *App) outputRecover(jsonMode bool, top string, commit *string, restored string, takenBack, discarded []string) (int, error) {
+	sn := gitx.SyncNeeded(top)
+	if jsonMode {
+		out := map[string]any{
+			"commit":     commit,
+			"restored":   restored,
+			"taken-back": takenBack,
+			"discarded":  discarded,
+		}
+		if sn != nil {
+			out["sync-needed"] = sn
+		}
+		return 0, WriteJSON(a.Stdout, out)
+	}
+	if commit == nil && len(discarded) == 0 && len(takenBack) == 0 {
+		fmt.Fprintln(a.Stdout, "Repository is valid; nothing to recover.")
+	} else {
+		fmt.Fprintf(a.Stdout, "Restored state of %s.\n", Shorten(restored, 4))
+		if len(takenBack) > 0 {
+			shortTB := make([]string, len(takenBack))
+			for i, c := range takenBack {
+				shortTB[i] = Shorten(c, 4)
+			}
+			fmt.Fprintf(a.Stdout, "Taken back: %s\n", strings.Join(shortTB, ", "))
+		}
+		if len(discarded) > 0 {
+			fmt.Fprintf(a.Stdout, "Discarded: %s\n", strings.Join(discarded, ", "))
+		}
+	}
+	PrintSyncNeededText(a.Stdout, sn)
+	return 0, nil
+}

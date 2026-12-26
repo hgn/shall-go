@@ -391,6 +391,91 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 	return req, nil
 }
 
+// ParseRequirementLenient parses requirement.toml tolerating unknown keys, unsorted lists,
+// and unnormalized strings so read commands (show, list) can still display a requirement
+// while reporting integrity errors (0eee12d3).
+func ParseRequirementLenient(data []byte, fallbackID string) (*Requirement, error) {
+	var raw map[string]any
+	if _, err := toml.Decode(string(data), &raw); err != nil {
+		return nil, fmt.Errorf("invalid TOML in requirement.toml: %w", err)
+	}
+	req := &Requirement{
+		ID:     fallbackID,
+		Status: StatusDraft,
+		Custom: map[string]any{},
+	}
+	if id, ok := raw["id"].(string); ok && id != "" {
+		req.ID = id
+	}
+	if st, ok := raw["status"].(string); ok && IsValidStatus(st) {
+		req.Status = st
+	}
+	if gSlice, ok := raw["group"].([]any); ok {
+		for _, seg := range gSlice {
+			if s, ok := seg.(string); ok {
+				req.Group = append(req.Group, s)
+			}
+		}
+	}
+	if lSlice, ok := raw["labels"].([]any); ok {
+		seen := map[string]bool{}
+		for _, item := range lSlice {
+			if s, ok := item.(string); ok && !seen[s] {
+				seen[s] = true
+				req.Labels = append(req.Labels, s)
+			}
+		}
+	}
+	if rat, ok := raw["rationale"].(string); ok {
+		req.Rationale = rat
+	}
+	if cRaw, ok := raw["content"].(map[string]any); ok {
+		c := Content{Custom: map[string]any{}}
+		if t, ok := cRaw["text"].(string); ok {
+			c.Text = t
+		}
+		if f, ok := cRaw["formal"].(string); ok {
+			c.Formal = f
+		}
+		if fl, ok := cRaw["formal-language"].(string); ok {
+			c.FormalLanguage = fl
+		}
+		if aRaw, ok := cRaw["attachment"]; ok {
+			if atts, err := parseAttachments(aRaw, false); err == nil {
+				c.Attachments = atts
+			}
+		}
+		for k, v := range cRaw {
+			if IsValidCustomFieldName(k) {
+				c.Custom[k] = v
+			}
+		}
+		if len(c.Custom) == 0 {
+			c.Custom = nil
+		}
+		req.Content = c
+	}
+	if aRaw, ok := raw["attachment"]; ok {
+		if atts, err := parseAttachments(aRaw, false); err == nil {
+			req.Attachments = atts
+		}
+	}
+	if lkRaw, ok := raw["link"]; ok {
+		if links, err := parseLinks(lkRaw); err == nil {
+			req.Links = links
+		}
+	}
+	for k, v := range raw {
+		if IsValidCustomFieldName(k) {
+			req.Custom[k] = v
+		}
+	}
+	if len(req.Custom) == 0 {
+		req.Custom = nil
+	}
+	return req, nil
+}
+
 func validateRawCustomValue(key string, v any) error {
 	switch x := v.(type) {
 	case string:

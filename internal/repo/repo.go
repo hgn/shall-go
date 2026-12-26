@@ -252,7 +252,12 @@ func loadSingleRequirement(store FileStore, id string) *LoadedReq {
 	}
 	reqPath := "requirements/" + id + "/requirement.toml"
 	if b, err := store.ReadFile(reqPath); err == nil {
-		if req, err := core.ParseRequirement(b); err == nil {
+		req, perr := core.ParseRequirement(b)
+		if perr != nil {
+			// Fall back to lenient parse so show/list can still output the requirement and report errors (0eee12d3)
+			req, _ = core.ParseRequirementLenient(b, id)
+		}
+		if req != nil {
 			lr.Req = req
 			if v, err := req.Content.Version(); err == nil {
 				lr.Version = v

@@ -224,3 +224,50 @@ func TestCheckHistoryPerformance(t *testing.T) {
 	}
 	t.Logf("check --history on 41 commits took %v", elapsed)
 }
+
+// Checks:
+// - 0eee12d3-8fc5-4292-86c6-6d625b161fdd:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497
+func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
+	dir := initTestRepo(t)
+	code, out, _ := runCLI(t, dir, "", "new", "--text", "Keep visible", "-m", "add", "--json")
+	if code != 0 {
+		t.Fatalf("new failed: %d %s", code, out)
+	}
+	var newR struct {
+		Changed []struct {
+			ID string `json:"id"`
+		} `json:"changed"`
+	}
+	_ = json.Unmarshal([]byte(out), &newR)
+	id := newR.Changed[0].ID
+
+	// Inject an unknown key into requirement.toml
+	reqPath := filepath.Join(dir, "requirements", id, "requirement.toml")
+	orig, err := os.ReadFile(reqPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reqPath, append([]byte("unknown_key = \"oops\"\n"), orig...), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// show MUST succeed, output the requirement, and report the format error
+	code, out, errOut := runCLI(t, dir, "", "show", id, "--json")
+	if code != 0 {
+		t.Fatalf("show failed on requirement with unknown key: %d out=%s err=%s", code, out, errOut)
+	}
+	validateJSONSchema(t, "show", []byte(out))
+	if !strings.Contains(out, id) || !strings.Contains(out, `"format"`) {
+		t.Errorf("show output missing id or format error: %s", out)
+	}
+
+	// list MUST succeed, include the requirement, and report the format error
+	code, out, errOut = runCLI(t, dir, "", "list", "--json")
+	if code != 0 {
+		t.Fatalf("list failed on requirement with unknown key: %d out=%s err=%s", code, out, errOut)
+	}
+	validateJSONSchema(t, "list", []byte(out))
+	if !strings.Contains(out, id) || !strings.Contains(out, `"format"`) {
+		t.Errorf("list output missing id or format error: %s", out)
+	}
+}

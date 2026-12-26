@@ -423,7 +423,7 @@ func (r *Repository) checkRequirementDir(
 	} else if !errors.Is(err, os.ErrNotExist) {
 		addErr("format", fmt.Sprintf("cannot read %s/versions: %v", base, err), id)
 	}
-	if logValidStruct {
+	if logValidStruct && reqVer != "" {
 		for v := range namedVersions {
 			if v != reqVer && !existingVerFiles[v] {
 				addErr("version-missing", fmt.Sprintf("missing version file %s/versions/%s.toml", base, v), id)
@@ -511,10 +511,10 @@ func (r *Repository) checkSnapshotDir(
 	refsBytes, err := r.Store.ReadFile(base + "/refs.txt")
 	if err != nil {
 		addErr("format", fmt.Sprintf("missing %s/refs.txt", base))
+	} else if core.SHA256Bytes(refsBytes) != meta.Refs {
+		// 450e9791: hash is wrong, do not report secondary findings depending on refs.txt content
+		addErr("snapshot-hash", fmt.Sprintf("snapshot %s refs.txt hash mismatch", dirName))
 	} else {
-		if core.SHA256Bytes(refsBytes) != meta.Refs {
-			addErr("snapshot-hash", fmt.Sprintf("snapshot %s refs.txt hash mismatch", dirName))
-		}
 		refs, rerr := core.ParseSnapshotRefs(refsBytes)
 		if rerr != nil {
 			addErr("format", fmt.Sprintf("%s/refs.txt: %v", base, rerr))
@@ -545,10 +545,10 @@ func (r *Repository) checkSnapshotDir(
 	cfgBytes, err := r.Store.ReadFile(base + "/shall.toml")
 	if err != nil {
 		addErr("format", fmt.Sprintf("missing %s/shall.toml", base))
+	} else if core.SHA256Bytes(cfgBytes) != meta.Config {
+		// 450e9791: hash is wrong, do not report secondary findings depending on shall.toml content
+		addErr("snapshot-hash", fmt.Sprintf("snapshot %s shall.toml hash mismatch", dirName))
 	} else {
-		if core.SHA256Bytes(cfgBytes) != meta.Config {
-			addErr("snapshot-hash", fmt.Sprintf("snapshot %s shall.toml hash mismatch", dirName))
-		}
 		if _, perr := core.ParseConfig(cfgBytes); perr != nil {
 			addErr("format", fmt.Sprintf("%s/shall.toml: %v", base, perr))
 		}

@@ -79,10 +79,16 @@ func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
 		}
 	}
 
+	date, err := gitx.AuthorDate()
+	if err != nil {
+		lock.Release()
+		return nil, nil, err
+	}
+
 	return &WriteTx{
 		Repo:   r,
 		Lock:   lock,
-		Date:   time.Now().UTC().Truncate(time.Second),
+		Date:   date,
 		Author: author,
 		Agent:  agent,
 	}, nil, nil

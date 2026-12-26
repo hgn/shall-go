@@ -582,10 +582,11 @@ func parseAndValidateLabels(cfg *core.Config, raw string) ([]string, error) {
 		if !cfg.HasLabel(l) {
 			return nil, fmt.Errorf("label %q is not declared", l)
 		}
-		if !seen[l] {
-			seen[l] = true
-			labels = append(labels, l)
+		if seen[l] {
+			return nil, fmt.Errorf("label %q given more than once", l)
 		}
+		seen[l] = true
+		labels = append(labels, l)
 	}
 	sort.Strings(labels)
 	return labels, nil

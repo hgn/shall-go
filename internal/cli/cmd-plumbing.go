@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
@@ -286,7 +285,11 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 				fmt.Fprintf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts))
 				return 1, nil
 			}
-			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, time.Now().UTC().Truncate(time.Second))
+			authorDate, derr := gitx.AuthorDate()
+			if derr != nil {
+				return 2, derr
+			}
+			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, authorDate)
 			if merr != nil {
 				return 2, merr
 			}
@@ -306,7 +309,11 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 					return 2, errors.New("-m message must not be empty")
 				}
 			}
-			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, time.Now().UTC().Truncate(time.Second))
+			authorDate, derr := gitx.AuthorDate()
+			if derr != nil {
+				return 2, derr
+			}
+			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, authorDate)
 			if merr != nil {
 				return 2, merr
 			}

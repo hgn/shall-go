@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
@@ -185,7 +184,11 @@ func (a *App) cmdSync(args []string) (int, error) {
 						return 2, errors.New("repository changed while waiting for input; decisions discarded")
 					}
 
-					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, time.Now().UTC().Truncate(time.Second))
+					authorDate, derr := gitx.AuthorDate()
+					if derr != nil {
+						return 2, derr
+					}
+					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, authorDate)
 					if merr != nil {
 						if len(tempFiles) > 0 {
 							return 2, fmt.Errorf("%v (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
@@ -213,7 +216,11 @@ func (a *App) cmdSync(args []string) (int, error) {
 							return 2, errors.New("-m message must not be empty")
 						}
 					}
-					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, time.Now().UTC().Truncate(time.Second))
+					authorDate, derr := gitx.AuthorDate()
+					if derr != nil {
+						return 2, derr
+					}
+					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, authorDate)
 					if merr != nil {
 						return 2, merr
 					}

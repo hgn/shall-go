@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
@@ -152,7 +151,11 @@ func (a *App) cmdInit(args []string) (int, error) {
 		}
 	}
 
-	commit, err := gitx.StageAndCommit(top, msg, time.Now().UTC().Truncate(time.Second))
+	authorDate, err := gitx.AuthorDate()
+	if err != nil {
+		return 2, err
+	}
+	commit, err := gitx.StageAndCommit(top, msg, authorDate)
 	if err != nil {
 		return 2, err
 	}

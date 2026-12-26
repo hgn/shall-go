@@ -358,11 +358,16 @@ func (a *App) cmdList(args []string) (int, error) {
 		if raw == "" {
 			return 2, errors.New("--labels must not be empty")
 		}
+		seenL := map[string]bool{}
 		for _, l := range strings.Split(raw, ",") {
 			l = strings.TrimSpace(l)
 			if !core.IsValidName(l) || !cfg.HasLabel(l) {
 				return 2, fmt.Errorf("label %q is not declared", l)
 			}
+			if seenL[l] {
+				return 2, fmt.Errorf("label %q given more than once", l)
+			}
+			seenL[l] = true
 			filterLabels = append(filterLabels, l)
 		}
 	}

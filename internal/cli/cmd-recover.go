@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
@@ -182,7 +181,11 @@ func (a *App) cmdRecover(args []string) (int, error) {
 				return 2, errors.New("message must not be empty")
 			}
 		}
-		c, err := gitx.StageAndCommit(top, msg, time.Now().UTC().Truncate(time.Second))
+		authorDate, derr := gitx.AuthorDate()
+		if derr != nil {
+			return 2, derr
+		}
+		c, err := gitx.StageAndCommit(top, msg, authorDate)
 		if err != nil {
 			return 2, err
 		}

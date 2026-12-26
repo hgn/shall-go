@@ -134,6 +134,45 @@ func Author(dir string) (string, error) {
 	return fmt.Sprintf("%s <%s>", name, email), nil
 }
 
+// AuthorDate returns the author date Git would use (honoring GIT_AUTHOR_DATE if set),
+// truncated to whole seconds in UTC.
+// Ref: 5e657f5b-ce78-4418-b224-18eecc9f5ff8:870e8560f4366ac28aaf2384402e270ebf8960eda00203c63f123f3531bf21b5
+func AuthorDate() (time.Time, error) {
+	raw := strings.TrimSpace(os.Getenv("GIT_AUTHOR_DATE"))
+	if raw == "" {
+		return time.Now().UTC().Truncate(time.Second), nil
+	}
+	if strings.HasPrefix(raw, "@") {
+		fields := strings.Fields(raw[1:])
+		if len(fields) >= 1 {
+			if sec, err := strconv.ParseInt(fields[0], 10, 64); err == nil {
+				return time.Unix(sec, 0).UTC(), nil
+			}
+		}
+	}
+	// Unix timestamp + optional tz: "1700000000 +0000"
+	if fields := strings.Fields(raw); len(fields) >= 1 {
+		if sec, err := strconv.ParseInt(fields[0], 10, 64); err == nil {
+			return time.Unix(sec, 0).UTC(), nil
+		}
+	}
+	layouts := []string{
+		time.RFC3339,
+		"2006-01-02 15:04:05 -0700",
+		"2006-01-02 15:04:05Z07:00",
+		"2006-01-02T15:04:05 -0700",
+		time.RFC1123Z,
+		time.RFC1123,
+		"Mon Jan 2 15:04:05 2006 -0700",
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.UTC().Truncate(time.Second), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("invalid GIT_AUTHOR_DATE %q", raw)
+}
+
 // ShallPaths are the top-level paths owned by Shall.
 var ShallPaths = []string{"shall.toml", "shall.index", ".gitattributes", "requirements", "snapshots"}
 
@@ -204,7 +243,7 @@ type SyncNeededInfo struct {
 
 // SyncNeeded computes unsent and unmerged commit counts against origin without network access.
 // Returns nil if there is no origin or nothing is unsent/unmerged.
-// Ref: d9edeeb6-607b-46af-a40e-c1b3986fdaa5, e5396f2a-b85c-4733-b351-dfa12376a9de
+// Ref: d9edeeb6-607b-46af-a40e-c1b3986fdaa5, e5396f2a-b85c-4733-b351-dfa12376a9de, 777a5caa-4e5a-4d5b-a7fc-f65d65427067:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4
 func SyncNeeded(dir string) *SyncNeededInfo {
 	if _, err := Run(dir, nil, "remote", "get-url", "origin"); err != nil {
 		return nil
@@ -216,29 +255,21 @@ func SyncNeeded(dir string) *SyncNeededInfo {
 	if !HasCommits(dir) {
 		return nil
 	}
+
+	// 777a5caa: count as unsent only commits that are in no fetched branch of origin
+	unsent := 0
+	if out, err := Run(dir, nil, "rev-list", "--count", "HEAD", "--not", "--remotes=origin"); err == nil {
+		unsent, _ = strconv.Atoi(strings.TrimSpace(out))
+	}
+
+	unmerged := 0
 	remoteRef := "refs/remotes/origin/" + branch
-	if _, err := Run(dir, nil, "rev-parse", "--verify", remoteRef); err != nil {
-		// Branch not yet on origin -> all commits on HEAD are unsent
-		out, err2 := Run(dir, nil, "rev-list", "--count", "HEAD")
-		if err2 != nil {
-			return nil
+	if _, err := Run(dir, nil, "rev-parse", "--verify", remoteRef); err == nil {
+		if out, err := Run(dir, nil, "rev-list", "--count", "HEAD.."+remoteRef); err == nil {
+			unmerged, _ = strconv.Atoi(strings.TrimSpace(out))
 		}
-		n, _ := strconv.Atoi(strings.TrimSpace(out))
-		if n > 0 {
-			return &SyncNeededInfo{Unsent: n, Unmerged: 0}
-		}
-		return nil
 	}
-	out, err := Run(dir, nil, "rev-list", "--left-right", "--count", "HEAD..."+remoteRef)
-	if err != nil {
-		return nil
-	}
-	fields := strings.Fields(out)
-	if len(fields) != 2 {
-		return nil
-	}
-	unsent, _ := strconv.Atoi(fields[0])
-	unmerged, _ := strconv.Atoi(fields[1])
+
 	if unsent == 0 && unmerged == 0 {
 		return nil
 	}

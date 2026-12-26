@@ -1,0 +1,185 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/hgn/shall-go/internal/core"
+	"github.com/hgn/shall-go/internal/repo"
+)
+
+const ProgramVersion = "0.1.0"
+
+// App holds IO streams and working directory for running commands (testable in-process).
+type App struct {
+	WorkDir string
+	Stdin   io.Reader
+	Stdout  io.Writer
+	Stderr  io.Writer
+}
+
+// NewApp creates an App wired to standard OS streams and current working directory.
+func NewApp() *App {
+	wd, _ := os.Getwd()
+	return &App{
+		WorkDir: wd,
+		Stdin:   os.Stdin,
+		Stdout:  os.Stdout,
+		Stderr:  os.Stderr,
+	}
+}
+
+// Run dispatches CLI arguments and returns the exit code (0, 1, or 2).
+func (a *App) Run(args []string) int {
+	if len(args) == 0 {
+		a.printHelp()
+		return 0
+	}
+
+	// Check top-level --help / -h / --version
+	if args[0] == "--help" || args[0] == "-h" {
+		if len(args) > 1 {
+			return a.fail(false, fmt.Errorf("unexpected argument %q", args[1]))
+		}
+		a.printHelp()
+		return 0
+	}
+	if args[0] == "--version" {
+		if len(args) > 1 {
+			return a.fail(false, fmt.Errorf("unexpected argument %q", args[1]))
+		}
+		fmt.Fprintf(a.Stdout, "shall %s (spec-version %s)\n", ProgramVersion, core.SpecVersion)
+		return 0
+	}
+
+	cmd := args[0]
+	rest := args[1:]
+
+	// Determine whether --json was requested (only for error formatting on failure)
+	wantJSON := hasJSONFlag(rest) && cmd != "prime"
+
+	var code int
+	var err error
+
+	switch cmd {
+	case "init":
+		code, err = a.cmdInit(rest)
+	case "check":
+		code, err = a.cmdCheck(rest)
+	default:
+		err = fmt.Errorf("unknown command %q (run shall --help)", cmd)
+		code = 2
+	}
+
+	if err != nil {
+		return a.fail(wantJSON, err)
+	}
+	return code
+}
+
+func hasJSONFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "--json" {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) fail(jsonMode bool, err error) int {
+	var ce *CommandError
+	var findings []repo.Finding
+	msg := err.Error()
+	if errors.As(err, &ce) {
+		msg = ce.Message
+		findings = ce.Findings
+	}
+	if jsonMode {
+		out := ErrorOutput{
+			Error: ErrorDetail{
+				Message: msg,
+				Errors:  findings,
+			},
+		}
+		_ = WriteJSON(a.Stdout, out)
+	} else {
+		fmt.Fprintf(a.Stderr, "error: %s\n", msg)
+		if len(findings) > 0 {
+			PrintFindingsText(a.Stderr, findings, nil)
+		}
+	}
+	return 2
+}
+
+// Ref: 75f4593a-f447-4f05-b82e-d747fcb79539
+func (a *App) printHelp() {
+	help := `Usage: shall <command> [options] [arguments]
+
+Commands:
+  init [<directory>] [--object-format sha1|sha256]
+  clone <url> [<directory>]
+  new --text <text> [<field option>]... -m <message>
+  modify <id|anchor> <field option>... -m <message>
+  show <id|anchor> [--full] [--log] [--versions] [--snapshot <snap>] [--attachment <name>]
+  list [--all] [--full] [--group <g>] [--labels <l,...>] [--filter <cel>] [--snapshot <snap>]
+  link <id|anchor> <type> <id> -m <message>
+  unlink <id|anchor> <type> <id> -m <message>
+  attach <id|anchor> <file> --description <text> [--content] [--name <n>] [--type <t>] -m <message>
+  detach <id|anchor> <name> -m <message>
+  group [add <group> | remove <group>] [-m <message>]
+  label [add <label> | remove <label>] [-m <message>]
+  field [add <name> --type <t> --default <v> [--content] | remove <name>] [-m <message>]
+  remote [add <name> <url> | remove <name> | update <name> [<commit>] [--accept-rewritten]] [-m <message>]
+  snapshot [new --name <name> [--description <text>]] [-m <message>]
+  diff (<snapshot> [<snapshot>] | <anchor> <anchor>)
+  outdated <anchor>... [--against <ref>]
+  check [--history]
+  recover [--history] [--discard] [--dry-run] [-m <message>]
+  sync [<url>] [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>]
+  prime
+  plumbing <subcommand>   low-level commands for branches, merges and batches (see shall plumbing --help)
+
+Global options:
+  --json       exact machine-readable JSON output
+  --help       show this help
+  --version    show program version and supported spec-version
+
+Exit codes:
+  0  success (also with notices)
+  1  findings (check), outdated anchors (outdated), or undecided conflicts (sync, plumbing merge)
+  2  command failed
+`
+	_, _ = io.WriteString(a.Stdout, help)
+}
+
+// Ref: 918fb5c6-d2e8-4a6a-a17c-69daa083b657
+func (a *App) printPlumbingHelp() {
+	help := `Usage: shall plumbing <subcommand> [options] [arguments]
+
+Subcommands:
+  apply -m <message>                      apply batch of operations from stdin in one commit
+  branch [<name> [--worktree <dir>]]      list, create or switch branches
+  fetch                                   fetch origin and partners without merging
+  merge <branch> [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>]
+  push                                    push current branch to origin
+`
+	_, _ = io.WriteString(a.Stdout, help)
+}
+
+// Helper to ensure non-empty slices for JSON where required.
+func nonNilFindings(f []repo.Finding) []repo.Finding {
+	if f == nil {
+		return []repo.Finding{}
+	}
+	return f
+}
+
+func trimSpace(s string) string {
+	return strings.TrimSpace(s)
+}

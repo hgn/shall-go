@@ -1,0 +1,172 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/hgn/shall-go/internal/core"
+	"github.com/hgn/shall-go/internal/gitx"
+	"github.com/hgn/shall-go/internal/repo"
+)
+
+type initOutput struct {
+	Commit     *string              `json:"commit"`
+	Notices    []repo.Finding       `json:"notices,omitempty"`
+	Errors     []repo.Finding       `json:"errors,omitempty"`
+	SyncNeeded *gitx.SyncNeededInfo `json:"sync-needed,omitempty"`
+}
+
+// cmdInit implements `shall init [<directory>] [--object-format sha1|sha256] [-m <message>] [--json]`.
+// Ref: c084becb, 5956d3c8, 3bcf0798, 82b36cf6, e838b86f, b69b853f, 9a689504
+func (a *App) cmdInit(args []string) (int, error) {
+	p, err := ParseFlags(args, []FlagSpec{
+		{Name: "object-format"},
+		{Name: "m"},
+		{Name: "json", IsBool: true},
+	}, false, a.Stdin, false)
+	if err != nil {
+		return 2, err
+	}
+	if len(p.Args) > 1 {
+		return 2, errors.New("init takes at most one directory argument")
+	}
+	objFmt := p.Flags["object-format"]
+	if objFmt != "" && objFmt != "sha1" && objFmt != "sha256" {
+		return 2, fmt.Errorf("invalid --object-format %q (must be sha1 or sha256)", objFmt)
+	}
+
+	targetDir := a.WorkDir
+	if len(p.Args) == 1 {
+		if filepath.IsAbs(p.Args[0]) {
+			targetDir = p.Args[0]
+		} else {
+			targetDir = filepath.Join(a.WorkDir, p.Args[0])
+		}
+	}
+	if err := os.MkdirAll(targetDir, 0755); err != nil {
+		return 2, fmt.Errorf("create directory %s: %w", targetDir, err)
+	}
+
+	// Check if targetDir is already inside a Git repository
+	top, common, gitErr := gitx.FindRepoRoot(targetDir)
+	if gitErr == nil {
+		// Inside a Git repo. Check if shall.toml exists at top level.
+		if _, err := os.Stat(filepath.Join(top, "shall.toml")); err == nil {
+			// Existing Shall repository (82b36cf6)
+			if objFmt != "" {
+				actualFmt, ferr := gitx.ObjectFormat(top)
+				if ferr != nil {
+					return 2, ferr
+				}
+				if actualFmt != objFmt {
+					return 2, fmt.Errorf("repository uses object format %s, cannot use --object-format %s", actualFmt, objFmt)
+				}
+			}
+			_ = gitx.InstallHooks(common)
+			return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(top))
+		}
+		// Not a Shall repository yet. Fail if it has commits (e838b86f).
+		if gitx.HasCommits(top) {
+			return 2, errors.New("cannot initialize Shall inside an existing Git repository that already has commits")
+		}
+		// Empty Git repo (0 commits) at targetDir
+		if filepath.Clean(top) != filepath.Clean(targetDir) {
+			return 2, errors.New("cannot initialize Shall in a subdirectory of another Git repository")
+		}
+		if objFmt != "" {
+			actualFmt, ferr := gitx.ObjectFormat(top)
+			if ferr == nil && actualFmt != objFmt {
+				return 2, fmt.Errorf("existing Git repository uses object format %s, cannot use --object-format %s", actualFmt, objFmt)
+			}
+		}
+	} else {
+		// Initialize a new Git repo with sha1 by default (5956d3c8)
+		initFmt := objFmt
+		if initFmt == "" {
+			initFmt = "sha1"
+		}
+		if _, err := gitx.Run(targetDir, nil, "init", "--object-format="+initFmt); err != nil {
+			return 2, err
+		}
+		top, common, err = gitx.FindRepoRoot(targetDir)
+		if err != nil {
+			return 2, err
+		}
+	}
+
+	// Install hooks (b69b853f)
+	if err := gitx.InstallHooks(common); err != nil {
+		return 2, err
+	}
+
+	// Write shall.toml
+	cfgBytes, err := core.FormatConfig(core.DefaultConfig())
+	if err != nil {
+		return 2, err
+	}
+	if err := os.WriteFile(filepath.Join(top, "shall.toml"), cfgBytes, 0644); err != nil {
+		return 2, err
+	}
+
+	// Write empty shall.index
+	if err := os.WriteFile(filepath.Join(top, "shall.index"), []byte{}, 0644); err != nil {
+		return 2, err
+	}
+
+	// Extend or create .gitattributes (3bcf0798, 8524ac38)
+	gaPath := filepath.Join(top, ".gitattributes")
+	existingGA, err := os.ReadFile(gaPath)
+	if err != nil && !os.IsNotExist(err) {
+		return 2, err
+	}
+	if err := core.CheckGitattributes(existingGA); err != nil {
+		var out strings.Builder
+		if len(existingGA) > 0 {
+			out.Write(existingGA)
+			if existingGA[len(existingGA)-1] != '\n' {
+				out.WriteByte('\n')
+			}
+		}
+		out.WriteString("* -text\n")
+		if err := os.WriteFile(gaPath, []byte(out.String()), 0644); err != nil {
+			return 2, err
+		}
+	}
+
+	msg := p.Flags["m"]
+	if msg == "" {
+		msg = "init"
+	} else {
+		var nerr error
+		msg, nerr = core.NormalizeString(msg)
+		if nerr != nil || msg == "" {
+			return 2, errors.New("message must not be empty")
+		}
+	}
+
+	commit, err := gitx.StageAndCommit(top, msg, time.Now().UTC().Truncate(time.Second))
+	if err != nil {
+		return 2, err
+	}
+	return a.outputInit(p.Bools["json"], &commit, gitx.SyncNeeded(top))
+}
+
+func (a *App) outputInit(jsonMode bool, commit *string, sn *gitx.SyncNeededInfo) (int, error) {
+	if jsonMode {
+		return 0, WriteJSON(a.Stdout, initOutput{
+			Commit:     commit,
+			SyncNeeded: sn,
+		})
+	}
+	if commit == nil {
+		fmt.Fprintln(a.Stdout, "Already initialized.")
+	} else {
+		fmt.Fprintf(a.Stdout, "Initialized Shall repository (%s).\n", Shorten(*commit, 4))
+	}
+	PrintSyncNeededText(a.Stdout, sn)
+	return 0, nil
+}

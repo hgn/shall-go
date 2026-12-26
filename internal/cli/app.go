@@ -83,6 +83,14 @@ func (a *App) Run(args []string) int {
 		code, err = a.cmdShow(rest)
 	case "list":
 		code, err = a.cmdList(rest)
+	case "link":
+		code, err = a.cmdLink(rest)
+	case "unlink":
+		code, err = a.cmdUnlink(rest)
+	case "attach":
+		code, err = a.cmdAttach(rest)
+	case "detach":
+		code, err = a.cmdDetach(rest)
 	default:
 		err = fmt.Errorf("unknown command %q (run shall --help)", cmd)
 		code = 2

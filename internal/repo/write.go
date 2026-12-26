@@ -103,12 +103,11 @@ func (tx *WriteTx) Rollback() {
 		return
 	}
 	top := tx.Repo.Root
-	// Reset tracked Shall files
-	args := append([]string{"checkout", "HEAD", "--"}, gitx.ShallPaths...)
-	_, _ = gitx.Run(top, nil, args...)
-	// Remove untracked Shall files
-	cleanArgs := append([]string{"clean", "-fd", "--"}, gitx.ShallPaths...)
-	_, _ = gitx.Run(top, nil, cleanArgs...)
+	for _, p := range gitx.ShallPaths {
+		_, _ = gitx.Run(top, nil, "reset", "HEAD", "--", p)
+		_, _ = gitx.Run(top, nil, "checkout", "HEAD", "--", p)
+		_, _ = gitx.Run(top, nil, "clean", "-fd", "--", p)
+	}
 }
 
 // Commit reloads the repository, runs post-checks, and commits if valid.

@@ -1,0 +1,4 @@
+[submodule "requirements"]
+	path = requirements
+	url = https://github.com/hgn/shall-requirements.git
+	branch = main

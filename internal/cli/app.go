@@ -134,11 +134,15 @@ func hasJSONFlag(args []string) bool {
 
 func (a *App) fail(jsonMode bool, err error) int {
 	var ce *CommandError
+	var fe *repo.FindingsError
 	var findings []repo.Finding
 	msg := err.Error()
 	if errors.As(err, &ce) {
 		msg = ce.Message
 		findings = ce.Findings
+	} else if errors.As(err, &fe) {
+		msg = fe.Message
+		findings = fe.Findings
 	}
 	if jsonMode {
 		out := ErrorOutput{

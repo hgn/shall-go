@@ -14,6 +14,16 @@ import (
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
+// FindingsError is an error carrying structured integrity findings.
+type FindingsError struct {
+	Message  string
+	Findings []Finding
+}
+
+func (e *FindingsError) Error() string {
+	return e.Message
+}
+
 // Conflict describes a requirement modified on both sides of a merge.
 type Conflict struct {
 	ID     string
@@ -370,7 +380,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 			return "", nil, nil, herr
 		}
 		if len(hRep.Errors) > 0 {
-			return "", nil, nil, fmt.Errorf("incoming history is not sound: %s", hRep.Errors[0].Message)
+			return "", nil, nil, &FindingsError{
+				Message:  fmt.Sprintf("incoming history is not sound: %s", hRep.Errors[0].Message),
+				Findings: hRep.Errors,
+			}
 		}
 		// Fast-forward current branch to theirsCommit (no merge commit, 1c4aa951)
 		if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
@@ -397,6 +410,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	_, mergeErr := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--no-commit", "--no-ff", plan.TheirsCommit)
 	abort := func() {
 		_, _ = gitx.Run(top, nil, "merge", "--abort")
+		_, _ = gitx.Run(top, nil, "reset", "--hard", plan.OursCommit)
+		for _, sp := range gitx.ShallPaths {
+			_, _ = gitx.Run(top, nil, "clean", "-fd", "--", sp)
+		}
 	}
 
 	if mergeErr != nil {
@@ -432,7 +449,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	chk := after.Check()
 	if chk.HasBlockingErrors() {
 		abort()
-		return "", nil, nil, fmt.Errorf("merge result has integrity errors: %s", chk.Errors[0].Message)
+		return "", nil, nil, &FindingsError{
+			Message:  fmt.Sprintf("merge result has integrity errors: %s", chk.Errors[0].Message),
+			Findings: chk.Errors,
+		}
 	}
 
 	// 4. Stage all Shall files and create the merge commit
@@ -463,7 +483,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		if herr != nil {
 			return "", nil, nil, herr
 		}
-		return "", nil, nil, fmt.Errorf("merge result is not sound: %s", hRep.Errors[0].Message)
+		return "", nil, nil, &FindingsError{
+			Message:  fmt.Sprintf("merge result is not sound: %s", hRep.Errors[0].Message),
+			Findings: hRep.Errors,
+		}
 	}
 
 	notices = append(notices, plan.Notices...)

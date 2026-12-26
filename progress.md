@@ -1,18 +1,17 @@
 # Implementation Progress
 
 ## Status
-- **Step 1 (Understand):** Done. All 463 active requirements (28 groups) and 37 attachments read; `questions.md` written; attachments extracted to `testdata/schemas/` and `testdata/examples/`.
-- **Step 2 (Build):** Starting part 1 (identity, fields, config, log).
+- **Step 1 (Understand):** Done. All 463 active requirements (28 groups) and 37 attachments read; `questions.md` written.
+- **Step 2.1 (Core: identity, fields, config, log, snapshot):** Done. Implemented `internal/core` with RFC 8785 canonical JSON, SHA-256 hashing, Unicode NFC normalization, UUID v4, TOML parsing/formatting for `shall.toml`, `requirement.toml`, `versions/`, `log.toml`, `snapshots/`, `shall.index`, and `.gitattributes`. Verified against all attached examples and real hashes.
+- **Step 2.2 (Integrity checks & CLI framework):** In progress.
 
-## Plan
-1. `identity`, `fields`, `config`, `log`: files, RFC 8785 canonical JSON, SHA-256 hashes, string normalization, reading and writing
-2. `integrity:checks` and general CLI rules (flag parsing, locking, JSON/text output, error handling, Git wrapper)
-3. Basic commands: `init`, `new`, `modify`, `show`, `list`, `group`, `label`, `field`
-4. `links`, `attachments`, `filters` (CEL)
-5. `snapshots`, `diff`, `outdated`, `prime`
-6. `integrity:history` (`check --history`) and `integrity:recovery` (`recover`)
-7. `clone`, `sync`, `conflicts`, `merge`, `partners` (`remote`), `plumbing` (`apply`, `branch`, `fetch`, `merge`, `push`)
-8. Schema validation tests, `coverage.md`, fresh-clone verification
+## Next
+- Implement Git wrapper, file locking, repository reader (from working tree or any Git commit/tree), full integrity checker (`internal/repo`), and CLI framework (`internal/cli`, `cmd/shall`).
+- Implement basic commands (`init`, `new`, `modify`, `show`, `list`, `group`, `label`, `field`).
+- Implement `links`, `attachments`, CEL `filters`.
+- Implement `snapshots`, `diff`, `outdated`, `prime`.
+- Implement `check --history` and `recover`.
+- Implement `clone`, `sync`, `conflicts`, `merge`, `remote`, and `plumbing`.
 
 ## Known Issues / Missing
-- Nothing implemented yet.
+- CLI binary and commands not yet implemented.

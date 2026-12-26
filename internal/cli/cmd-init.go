@@ -66,7 +66,9 @@ func (a *App) cmdInit(args []string) (int, error) {
 					return 2, fmt.Errorf("repository uses object format %s, cannot use --object-format %s", actualFmt, objFmt)
 				}
 			}
-			_ = gitx.InstallHooks(common)
+			if !gitx.IsSubmodule(top) {
+				_ = gitx.InstallHooks(common)
+			}
 			return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(top))
 		}
 		// Not a Shall repository yet. Fail if it has commits (e838b86f).
@@ -98,9 +100,11 @@ func (a *App) cmdInit(args []string) (int, error) {
 		}
 	}
 
-	// Install hooks (b69b853f)
-	if err := gitx.InstallHooks(common); err != nil {
-		return 2, err
+	// Install hooks unless in a Git submodule (b69b853f)
+	if !gitx.IsSubmodule(top) {
+		if err := gitx.InstallHooks(common); err != nil {
+			return 2, err
+		}
 	}
 
 	// Write shall.toml

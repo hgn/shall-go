@@ -186,7 +186,7 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 	}
 	dateStr := date.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	env := []string{
-		"SHALL_INTERNAL_GIT=1",
+		"SHALL_COMMIT=1",
 		"GIT_AUTHOR_DATE=" + dateStr,
 		"GIT_COMMITTER_DATE=" + dateStr,
 	}
@@ -255,7 +255,7 @@ const hookMarkerStart = "# BEGIN SHALL HOOK"
 const hookMarkerEnd = "# END SHALL HOOK"
 
 const hookScriptSnippet = `# BEGIN SHALL HOOK
-if [ "${SHALL_INTERNAL_GIT:-}" != "1" ]; then
+if [ -z "${SHALL_COMMIT:-}" ]; then
   if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then
     echo "shall: direct git commits/merges that change Shall files are not allowed; use shall instead." >&2
     exit 1
@@ -264,8 +264,16 @@ fi
 # END SHALL HOOK
 `
 
+// IsSubmodule returns true if dir is inside a Git submodule.
+// Ref: b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
+func IsSubmodule(dir string) bool {
+	out, err := Run(dir, nil, "rev-parse", "--show-superproject-working-tree")
+	return err == nil && strings.TrimSpace(out) != ""
+}
+
 // InstallHooks installs pre-commit and pre-merge-commit hooks while preserving existing hooks.
-// Ref: b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1
+// Ref: b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
+// Ref: dbcce224-aec9-469f-9823-eedf6fd48de6:8d89471a479da6d9450db44252e92a86165ac3e921c0c0d2e7e503c0c41d9014
 func InstallHooks(gitCommonDir string) error {
 	hooksDir := filepath.Join(gitCommonDir, "hooks")
 	if err := os.MkdirAll(hooksDir, 0755); err != nil {

@@ -81,7 +81,8 @@ func initTestRepo(t *testing.T) string {
 // - 82b36cf6-ff88-4bbb-8e4f-4cf5ddae9fff:d9bb5031d61610c402b7fce55edf27381ff4491d3f190a117b14f1c3a7f0dfdb
 // - e838b86f-6f99-4be7-b520-5ec99d6d66f6:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44
 // - 3bcf0798-0b83-4ec5-92fe-9eac548e5dd1:262e7e548348f04e1f68aabeed5a404f5d68dcf1fb123e11493fbb3418fbe713
-// - b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1:22e18ada8a4373a7c6255ccfd303721b64f5233b08f1daf4084d90e15efdfc20
+// - b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
+// - dbcce224-aec9-469f-9823-eedf6fd48de6:8d89471a479da6d9450db44252e92a86165ac3e921c0c0d2e7e503c0c41d9014
 // - 9a689504-d20a-427c-955a-0bc50627dd80:1e4f741139722894a1fffc0cbffb07871d0b245c7b8bb2e6ac74eb4bae1e0d8a
 // - 1a84c141-31fe-47a9-86e8-6cbe709f3c55:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
 func TestInitAndCheck(t *testing.T) {
@@ -131,10 +132,13 @@ func TestInitAndCheck(t *testing.T) {
 		t.Errorf("expected gitattributes error, got %s", out)
 	}
 
-	// Direct git commit changing Shall files is rejected by hook
+	// Direct git commit changing Shall files is rejected by hook unless SHALL_COMMIT is non-empty
 	_, _ = gitx.Run(dir, nil, "add", ".gitattributes")
 	if _, err := gitx.Run(dir, nil, "commit", "-m", "bypass shall"); err == nil {
 		t.Error("expected pre-commit hook to reject direct git commit on .gitattributes")
+	}
+	if _, err := gitx.Run(dir, []string{"SHALL_COMMIT=1"}, "commit", "-m", "with SHALL_COMMIT"); err != nil {
+		t.Errorf("expected pre-commit hook to accept commit with SHALL_COMMIT set: %v", err)
 	}
 
 	// Init inside a git repo that already has commits and no shall.toml fails (e838b86f)

@@ -263,6 +263,11 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	var commitPtr *string
 	var allNotices []repo.Finding
 
+	if plan.UpToDate {
+		if p.HasFlag("mine") || p.HasFlag("theirs") {
+			return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+		}
+	}
 	if !plan.UpToDate {
 		if len(plan.Conflicts) > 0 {
 			// 2f4e85be: plumbing merge never asks
@@ -287,7 +292,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 			}
 			commitPtr = &mc
 			allNotices = append(allNotices, mNotices...)
-			allNotices = append(allNotices, computeIncomingAffected(plan, after)...)
+			allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 		} else {
 			if p.HasFlag("mine") || p.HasFlag("theirs") {
 				return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
@@ -309,7 +314,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 				commitPtr = &mc
 			}
 			allNotices = append(allNotices, mNotices...)
-			allNotices = append(allNotices, computeIncomingAffected(plan, after)...)
+			allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 		}
 	}
 

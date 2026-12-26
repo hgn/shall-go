@@ -271,3 +271,146 @@ func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 		t.Errorf("list output missing id or format error: %s", out)
 	}
 }
+
+// Checks:
+// - f7cd0f8a-6656-40c2-9ae0-62df36d7e8e8:cbac508009d1c5180910edf6cb2927c71b5887dcfa771d9a1d48502fa9f3d142
+func TestSyncMineWithoutConflictFails(t *testing.T) {
+	originDir := filepath.Join(t.TempDir(), "origin.git")
+	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+
+	dir := initTestRepo(t)
+	_, out, _ := runCLI(t, dir, "", "new", "--text", "Req 1", "-m", "add", "--json")
+	var r struct {
+		Changed []struct {
+			ID string `json:"id"`
+		} `json:"changed"`
+	}
+	_ = json.Unmarshal([]byte(out), &r)
+	id := r.Changed[0].ID
+
+	// Push initial commit to origin
+	code, _, _ := runCLI(t, dir, "", "sync", originDir, "--json")
+	if code != 0 {
+		t.Fatalf("initial sync failed")
+	}
+
+	// Local commit ahead of origin (UpToDate = true, no conflicts)
+	runCLI(t, dir, "", "modify", id, "--text", "Req 1 v2", "-m", "local change")
+
+	// sync --mine <id> without a conflict MUST fail and NOT send!
+	code, out, _ = runCLI(t, dir, "", "sync", "--mine", id, "-m", "no conflict", "--json")
+	if code != 2 {
+		t.Fatalf("expected exit 2 for sync --mine without conflict, got %d: %s", code, out)
+	}
+	validateJSONSchema(t, "error", []byte(out))
+}
+
+// Checks:
+// - 2c1bf788-69e1-4011-9169-60ef4c305c54:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727
+func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
+	originDir := filepath.Join(t.TempDir(), "origin.git")
+	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+
+	copyA := initTestRepo(t)
+	newID := func(dir, text string) string {
+		_, out, _ := runCLI(t, dir, "", "new", "--text", text, "-m", "add", "--json")
+		var r struct {
+			Changed []struct {
+				ID string `json:"id"`
+			} `json:"changed"`
+		}
+		_ = json.Unmarshal([]byte(out), &r)
+		return r.Changed[0].ID
+	}
+	idA := newID(copyA, "Goal A")
+	idB := newID(copyA, "Rule B")
+	runCLI(t, copyA, "", "link", idB, "refines", idA, "-m", "B refines A")
+	runCLI(t, copyA, "", "sync", originDir)
+
+	copyB := filepath.Join(t.TempDir(), "copy-b")
+	runCLI(t, filepath.Dir(copyB), "", "clone", originDir, "copy-b")
+	setupGitConfig(t, copyB)
+
+	// A modifies Goal A and syncs
+	runCLI(t, copyA, "", "modify", idA, "--text", "Goal A changed", "-m", "update A")
+	runCLI(t, copyA, "", "sync")
+
+	// B syncs (fast-forward!) -> MUST report idB as affected
+	code, out, errOut := runCLI(t, copyB, "", "sync", "--json")
+	if code != 0 {
+		t.Fatalf("sync B failed: %d %s %s", code, out, errOut)
+	}
+	validateJSONSchema(t, "sync", []byte(out))
+	if !strings.Contains(out, `"affected"`) || !strings.Contains(out, idB) {
+		t.Errorf("expected affected notice for %s on fast-forward sync, got: %s", idB, out)
+	}
+
+	// Same for plumbing merge (fast-forward!)
+	_, brOut, _ := runCLI(t, copyA, "", "plumbing", "branch", "--json")
+	var br struct {
+		Current string `json:"current"`
+	}
+	_ = json.Unmarshal([]byte(brOut), &br)
+	runCLI(t, copyA, "", "plumbing", "branch", "feat")
+	runCLI(t, copyA, "", "modify", idA, "--text", "Goal A changed again", "-m", "update A 2")
+	runCLI(t, copyA, "", "plumbing", "branch", br.Current)
+
+	code, out, errOut = runCLI(t, copyA, "", "plumbing", "merge", "feat", "--json")
+	if code != 0 {
+		t.Fatalf("plumbing merge failed: %d %s %s", code, out, errOut)
+	}
+	validateJSONSchema(t, "plumbing-merge", []byte(out))
+	if !strings.Contains(out, `"affected"`) || !strings.Contains(out, idB) {
+		t.Errorf("expected affected notice for %s on fast-forward plumbing merge, got: %s", idB, out)
+	}
+}
+
+// Checks:
+// - 2822514c-5ce1-4725-b6f8-9018e8587c6b:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640
+func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
+	dir := initTestRepo(t)
+	_, out, _ := runCLI(t, dir, "", "new", "--text", "Version 1", "-m", "v1", "--json")
+	var r struct {
+		Changed []struct {
+			ID string `json:"id"`
+		} `json:"changed"`
+	}
+	_ = json.Unmarshal([]byte(out), &r)
+	id := r.Changed[0].ID
+
+	runCLI(t, dir, "", "snapshot", "new", "--name", "s1")
+
+	_, out, _ = runCLI(t, dir, "", "modify", id, "--text", "Version 2", "-m", "v2", "--json")
+	var m struct {
+		Changed []struct {
+			To string `json:"to"`
+		} `json:"changed"`
+	}
+	_ = json.Unmarshal([]byte(out), &m)
+	v2 := m.Changed[0].To
+
+	// v2 did not exist in snapshot s1 -> MUST be reported as "unknown", NOT "changed"
+	code, out, _ := runCLI(t, dir, "", "outdated", id+":"+v2, "--against", "s1", "--json")
+	if code != 1 {
+		t.Fatalf("expected exit 1, got %d: %s", code, out)
+	}
+	validateJSONSchema(t, "outdated", []byte(out))
+	if !strings.Contains(out, `"unknown"`) || strings.Contains(out, `"changed"`) {
+		t.Errorf("expected unknown (not changed) for post-snapshot anchor, got: %s", out)
+	}
+}
+
+// Checks:
+// - 572bcb52-6d17-4083-8788-29d4b33ec7ae:6b3d86e402525075b4a039a82b801e60056f15621dc0797e84d1ca4bddabe250
+func TestRemoteJSONIncludesNewest(t *testing.T) {
+	partnerDir := initTestRepo(t)
+	mainDir := initTestRepo(t)
+	code, out, errOut := runCLI(t, mainDir, "", "remote", "add", "up", partnerDir, "--json")
+	if code != 0 {
+		t.Fatalf("remote add failed: %d %s %s", code, out, errOut)
+	}
+	validateJSONSchema(t, "remote", []byte(out))
+	if !strings.Contains(out, `"newest"`) {
+		t.Errorf("expected newest in remote JSON output, got: %s", out)
+	}
+}

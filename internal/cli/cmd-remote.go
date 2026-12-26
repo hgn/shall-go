@@ -322,7 +322,7 @@ func buildRemotesJSON(r *repo.Repository) []map[string]any {
 		}
 		resolved := repo.ResolvePartnerURL(r.Root, rem.URL)
 		cacheDir := repo.PartnerCacheDir(r.GitCommonDir, resolved)
-		if tip, err := repo.PartnerDefaultTip(cacheDir); err == nil && tip != "" && tip != rem.Commit {
+		if tip, err := repo.PartnerDefaultTip(cacheDir); err == nil && tip != "" {
 			rm["newest"] = tip
 		}
 		out = append(out, rm)

@@ -134,6 +134,11 @@ func (a *App) cmdSync(args []string) (int, error) {
 				return 2, err
 			}
 
+			if plan.UpToDate {
+				if p.HasFlag("mine") || p.HasFlag("theirs") {
+					return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+				}
+			}
 			if !plan.UpToDate {
 				// 2ee4fb13: if --mine/--theirs were given and origin fetched a further change to a named req, decide nothing
 				if (p.HasFlag("mine") || p.HasFlag("theirs")) && prevRemoteRepo != nil && len(plan.Conflicts) > 0 {
@@ -193,7 +198,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 					}
 					commitPtr = &mergedCommit
 					allNotices = append(allNotices, mNotices...)
-					allNotices = append(allNotices, computeIncomingAffected(plan, after)...)
+					allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 				} else {
 					// No conflicts: fast-forward or clean merge
 					if p.HasFlag("mine") || p.HasFlag("theirs") {
@@ -216,7 +221,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 						commitPtr = &mergedCommit
 					}
 					allNotices = append(allNotices, mNotices...)
-					allNotices = append(allNotices, computeIncomingAffected(plan, after)...)
+					allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 				}
 			}
 		} else if p.HasFlag("mine") || p.HasFlag("theirs") {
@@ -867,8 +872,8 @@ func formatCustomValForEditor(cfg *core.Config, req *core.Requirement, key strin
 }
 
 // computeIncomingAffected reports affected requirements for changes arriving via sync or plumbing merge (2c1bf788).
-func computeIncomingAffected(plan *repo.MergePlan, after *repo.Repository) []repo.Finding {
-	if plan.OursRepo == nil || after == nil {
+func computeIncomingAffected(before, after *repo.Repository) []repo.Finding {
+	if before == nil || after == nil {
 		return nil
 	}
 	trigger := map[string]bool{}
@@ -877,7 +882,7 @@ func computeIncomingAffected(plan *repo.MergePlan, after *repo.Repository) []rep
 		if newLR.Req == nil {
 			continue
 		}
-		oldLR, existed := plan.OursRepo.Reqs[id]
+		oldLR, existed := before.Reqs[id]
 		if !existed || oldLR.Req == nil {
 			continue
 		}
@@ -888,6 +893,20 @@ func computeIncomingAffected(plan *repo.MergePlan, after *repo.Repository) []rep
 		becameEnded := (oldLR.Req.Status != core.StatusRejected && oldLR.Req.Status != core.StatusRetired) &&
 			(newLR.Req.Status == core.StatusRejected || newLR.Req.Status == core.StatusRetired)
 		if becameEnded {
+			trigger[id] = true
+		}
+	}
+	for id, newPR := range after.PartnerReqs {
+		if newPR.Req == nil {
+			continue
+		}
+		oldPR, existed := before.PartnerReqs[id]
+		if !existed || oldPR.Req == nil {
+			continue
+		}
+		becameEnded := (oldPR.Req.Status != core.StatusRejected && oldPR.Req.Status != core.StatusRetired) &&
+			(newPR.Req.Status == core.StatusRejected || newPR.Req.Status == core.StatusRetired)
+		if oldPR.Version != newPR.Version || becameEnded {
 			trigger[id] = true
 		}
 	}

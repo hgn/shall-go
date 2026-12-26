@@ -293,14 +293,19 @@ func (r *Repository) ReconstructAtSnapshot(snap *LoadedSnapshot) (*Repository, [
 		if !ok {
 			return nil, nil, fmt.Errorf("version %s missing for %s at snapshot %s", ref.Version, ref.ID, snap.Meta.Name)
 		}
-		// Log entries up to ref.Head
+		// Log entries up to ref.Head and only versions present in snapLog (2822514c)
 		var snapLog []core.LogEntry
+		snapVersions := make(map[string]core.Content)
 		for _, e := range orig.Log {
 			snapLog = append(snapLog, e)
+			if vc, ok := orig.Versions[e.Version]; ok {
+				snapVersions[e.Version] = vc
+			}
 			if e.ID == ref.Head {
 				break
 			}
 		}
+		snapVersions[ref.Version] = content
 		req := &core.Requirement{
 			ID:          ref.ID,
 			Status:      st.Status,
@@ -319,7 +324,7 @@ func (r *Repository) ReconstructAtSnapshot(snap *LoadedSnapshot) (*Repository, [
 			Log:      snapLog,
 			HeadID:   ref.Head,
 			Modified: st.Date,
-			Versions: orig.Versions,
+			Versions: snapVersions,
 			Store:    orig.Store,
 		}
 	}

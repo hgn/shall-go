@@ -91,6 +91,14 @@ func (a *App) Run(args []string) int {
 		code, err = a.cmdAttach(rest)
 	case "detach":
 		code, err = a.cmdDetach(rest)
+	case "snapshot":
+		code, err = a.cmdSnapshot(rest)
+	case "diff":
+		code, err = a.cmdDiff(rest)
+	case "outdated":
+		code, err = a.cmdOutdated(rest)
+	case "prime":
+		code, err = a.cmdPrime(rest)
 	default:
 		err = fmt.Errorf("unknown command %q (run shall --help)", cmd)
 		code = 2

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hgn/shall-go/internal/gitx"
 )
@@ -199,4 +200,27 @@ exit 0
 	if !strings.Contains(combinedOut, "shall-conflict-") {
 		t.Errorf("expected temp file path to be named after sync ended without success, got:\n%s", combinedOut)
 	}
+}
+
+// Checks:
+// - 4ad45c76-5622-4594-abc1-47a3630c8f6c:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1
+func TestCheckHistoryPerformance(t *testing.T) {
+	dir := initTestRepo(t)
+	// Create 40 commits adding requirements
+	for i := 0; i < 40; i++ {
+		code, out, errOut := runCLI(t, dir, "", "new", "--text", "Perf req", "-m", "add", "--json")
+		if code != 0 {
+			t.Fatalf("new %d failed: %d %s %s", i, code, out, errOut)
+		}
+	}
+	start := time.Now()
+	code, out, errOut := runCLI(t, dir, "", "check", "--history", "--json")
+	elapsed := time.Since(start)
+	if code != 0 {
+		t.Fatalf("check --history failed: %d %s %s", code, out, errOut)
+	}
+	if elapsed.Seconds() > 2.0 {
+		t.Fatalf("check --history on 40 commits took %v (must be < 2s)", elapsed)
+	}
+	t.Logf("check --history on 41 commits took %v", elapsed)
 }

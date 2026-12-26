@@ -51,8 +51,32 @@ func (r *Repository) CheckHistory() (*CheckResult, error) {
 	}, nil
 }
 
+type cachedReqDir struct {
+	req         *core.Requirement
+	version     string
+	headID      string
+	logEntryIDs map[string]bool
+	logVerByID  map[string]string
+	selfErr     bool
+}
+
+type cachedSnapDir struct {
+	id      string
+	refs    []core.SnapshotRef
+	selfErr bool
+}
+
+type cachedCfg struct {
+	cfg         *core.Config
+	unknownSpec bool
+	err         bool
+}
+
 // AnalyzeHistory evaluates soundness of all commits reachable from headCommit
 // (or from baseCommit..headCommit if baseCommit != "", including baseCommit itself).
+// Uses a single persistent `git --no-replace-objects cat-file --batch` reader and
+// caches per-requirement and per-snapshot validation by Git tree OID so unchanged
+// subtrees are parsed and verified only once across the entire history.
 func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*HistoryReport, error) {
 	rep := &HistoryReport{
 		Head:     headCommit,
@@ -72,7 +96,6 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	revRange := headCommit
 	if baseCommit != "" {
 		revRange = baseCommit + "^.." + headCommit
-		// If baseCommit is a root commit, baseCommit^ doesn't exist
 		if _, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-parse", "--verify", baseCommit+"^"); err != nil {
 			revRange = headCommit
 		}
@@ -100,7 +123,21 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		rep.Order = append(rep.Order, c)
 	}
 
+	batch, err := gitx.NewBatchReader(gitDir, headCommit)
+	if err != nil {
+		return nil, err
+	}
+	defer batch.Close()
+
+	// Cross-commit caches keyed by Git object OID
+	gaCache := map[string]bool{}                   // blobOID -> valid
+	cfgCache := map[string]*cachedCfg{}            // blobOID -> parsed config
+	reqCache := map[string]*cachedReqDir{}         // id + ":" + treeOID -> parsed & self-checked req
+	snapCache := map[string]*cachedSnapDir{}       // dirName + ":" + treeOID -> parsed & self-checked snap
+	partnerIDCache := map[string]map[string]bool{} // partnerKey -> set of req IDs
+
 	type commitInventory struct {
+		reqTrees   map[string]string          // reqID -> treeOID (fast equality skip!)
 		logEntries map[string]map[string]bool // reqID -> set of log entry IDs
 		snapshots  map[string]bool            // snapshot IDs
 	}
@@ -117,6 +154,16 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		}
 		rep.ByCommit[c] = cs
 
+		rootEntries, err := batch.ReadTree(c + "^{tree}")
+		if err != nil {
+			cs.HasBlockingErrs = true
+			continue
+		}
+		rootMap := make(map[string]gitx.TreeEntry, len(rootEntries))
+		for _, e := range rootEntries {
+			rootMap[e.Name] = e
+		}
+
 		// Determine if c or any ancestor has shall.toml (0edae7f3)
 		parentHasShall := false
 		for _, p := range node.parents {
@@ -125,7 +172,8 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				break
 			}
 		}
-		if !parentHasShall && !HasFileInCommit(gitDir, c, "shall.toml") {
+		shallEntry, hasShallFile := rootMap["shall.toml"]
+		if !parentHasShall && (!hasShallFile || shallEntry.IsDir) {
 			cs.Ignored = true
 			continue
 		}
@@ -152,51 +200,220 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		sort.Strings(nsList)
 		nearestSound[c] = nsList
 
-		// Load commit tree (ignoring partners to avoid remote-missing noise; remote-missing doesn't affect soundness)
-		store, err := NewGitTreeStore(gitDir, c)
-		if err != nil {
-			cs.HasBlockingErrs = true
-			continue
+		hasErr := false
+
+		// 1. Check .gitattributes (cached by blob OID)
+		gaEntry, ok := rootMap[".gitattributes"]
+		if !ok || gaEntry.IsDir {
+			hasErr = true
+		} else {
+			valid, cached := gaCache[gaEntry.OID]
+			if !cached {
+				_, _, data, rerr := batch.ReadObject(gaEntry.OID)
+				valid = rerr == nil && core.CheckGitattributes(data) == nil
+				gaCache[gaEntry.OID] = valid
+			}
+			if !valid {
+				hasErr = true
+			}
 		}
-		cr, err := LoadFromStore(store, "", gitCommonDir, true)
-		if err != nil {
-			var unk *core.UnknownSpecVersionError
-			if errors.As(err, &unk) {
+
+		// 2. Check shall.toml (cached by blob OID)
+		var cfg *core.Config
+		if !hasShallFile || shallEntry.IsDir {
+			hasErr = true
+		} else {
+			cc, cached := cfgCache[shallEntry.OID]
+			if !cached {
+				cc = &cachedCfg{}
+				_, _, data, rerr := batch.ReadObject(shallEntry.OID)
+				if rerr != nil {
+					cc.err = true
+				} else {
+					parsed, perr := core.ParseConfig(data)
+					if perr != nil {
+						var unk *core.UnknownSpecVersionError
+						if errors.As(perr, &unk) {
+							cc.unknownSpec = true
+						}
+						cc.err = true
+					} else {
+						cc.cfg = parsed
+					}
+				}
+				cfgCache[shallEntry.OID] = cc
+			}
+			if cc.unknownSpec {
 				cs.UnknownSpec = true
 				cs.HasBlockingErrs = true
 				continue
 			}
-			cs.HasBlockingErrs = true
-			continue
-		}
-
-		// Load partners at this commit if needed for link-target checks
-		if cr.Config != nil && len(cr.Config.Remotes) > 0 && gitCommonDir != "" {
-			cr.loadPartners(cr.Config.Remotes, "", gitCommonDir, map[string]bool{})
-		}
-
-		chk := cr.Check()
-		if chk.HasBlockingErrors() {
-			cs.HasBlockingErrs = true
-		}
-
-		inv := &commitInventory{
-			logEntries: make(map[string]map[string]bool, len(cr.Reqs)),
-			snapshots:  make(map[string]bool, len(cr.Snapshots)),
-		}
-		for id, lr := range cr.Reqs {
-			m := make(map[string]bool, len(lr.Log))
-			for _, e := range lr.Log {
-				m[e.ID] = true
+			if cc.err {
+				hasErr = true
+			} else {
+				cfg = cc.cfg
 			}
-			inv.logEntries[id] = m
 		}
-		for _, s := range cr.Snapshots {
-			inv.snapshots[s.Meta.ID] = true
+
+		// 3. Read requirements/ tree
+		reqObjs := map[string]*core.Requirement{}
+		reqInfo := map[string]*cachedReqDir{}
+		inv := &commitInventory{
+			reqTrees:   map[string]string{},
+			logEntries: map[string]map[string]bool{},
+			snapshots:  map[string]bool{},
 		}
+
+		if reqDirEntry, exists := rootMap["requirements"]; exists {
+			if !reqDirEntry.IsDir {
+				hasErr = true
+			} else if rEntries, rerr := batch.ReadTree(reqDirEntry.OID); rerr != nil {
+				hasErr = true
+			} else {
+				for _, re := range rEntries {
+					if !re.IsDir || !core.IsValidUUID(re.Name) {
+						hasErr = true
+						continue
+					}
+					id := re.Name
+					inv.reqTrees[id] = re.OID
+					cacheKey := id + ":" + re.OID
+					cr, cached := reqCache[cacheKey]
+					if !cached {
+						cr = validateReqDirBatch(batch, id, re.OID)
+						reqCache[cacheKey] = cr
+					}
+					reqInfo[id] = cr
+					if cr.selfErr {
+						hasErr = true
+					}
+					if cr.req != nil {
+						reqObjs[id] = cr.req
+					}
+					if cr.logEntryIDs != nil {
+						inv.logEntries[id] = cr.logEntryIDs
+					}
+				}
+			}
+		}
+
+		// 4. Check shall.index
+		idxEntry, ok := rootMap["shall.index"]
+		if !ok || idxEntry.IsDir {
+			hasErr = true
+		} else {
+			_, _, data, rerr := batch.ReadObject(idxEntry.OID)
+			if rerr != nil {
+				hasErr = true
+			} else if idxEntries, ierr := core.ParseIndex(data); ierr != nil {
+				hasErr = true
+			} else if len(idxEntries) != len(reqInfo) {
+				hasErr = true
+			} else {
+				for _, ie := range idxEntries {
+					cr, exists := reqInfo[ie.ID]
+					if !exists || (cr.headID != "" && cr.headID != ie.Head) {
+						hasErr = true
+						break
+					}
+				}
+			}
+		}
+
+		// 5. Check undeclared groups/labels/custom fields against cfg
+		if !hasErr && cfg != nil {
+			for _, cr := range reqInfo {
+				if cr.req == nil {
+					continue
+				}
+				if !reqMatchesConfig(cr.req, cfg) {
+					hasErr = true
+					break
+				}
+			}
+		}
+
+		// 6. Check links (duplicates, sorting, targets, cycles)
+		if !hasErr {
+			var partnerIDs map[string]bool
+			if cfg != nil && len(cfg.Remotes) > 0 && gitCommonDir != "" {
+				partnerIDs = loadPartnerIDsCached(cfg.Remotes, gitCommonDir, partnerIDCache)
+			}
+			for _, req := range reqObjs {
+				seenL := map[core.Link]bool{}
+				for i, l := range req.Links {
+					if seenL[l] {
+						hasErr = true
+						break
+					}
+					seenL[l] = true
+					if i > 0 {
+						prev := req.Links[i-1]
+						if l.Type < prev.Type || (l.Type == prev.Type && l.Target < prev.Target) {
+							hasErr = true
+							break
+						}
+					}
+					if _, localOK := reqObjs[l.Target]; !localOK {
+						if partnerIDs == nil || !partnerIDs[l.Target] {
+							hasErr = true
+							break
+						}
+					}
+				}
+				if hasErr {
+					break
+				}
+			}
+			if !hasErr && len(findLinkCycles(reqObjs)) > 0 {
+				hasErr = true
+			}
+		}
+
+		// 7. Check snapshots/
+		if snapDirEntry, exists := rootMap["snapshots"]; exists {
+			if !snapDirEntry.IsDir {
+				hasErr = true
+			} else if sEntries, serr := batch.ReadTree(snapDirEntry.OID); serr != nil {
+				hasErr = true
+			} else {
+				for _, se := range sEntries {
+					if !se.IsDir {
+						hasErr = true
+						continue
+					}
+					cacheKey := se.Name + ":" + se.OID
+					csnap, cached := snapCache[cacheKey]
+					if !cached {
+						csnap = validateSnapDirBatch(batch, se.Name, se.OID)
+						snapCache[cacheKey] = csnap
+					}
+					if csnap.selfErr {
+						hasErr = true
+					}
+					if csnap.id != "" {
+						inv.snapshots[csnap.id] = true
+					}
+					// Check snapshot refs against this commit's req logs
+					for _, ref := range csnap.refs {
+						cr, ok := reqInfo[ref.ID]
+						if !ok || cr.logVerByID == nil {
+							hasErr = true
+							break
+						}
+						if v, ok := cr.logVerByID[ref.Head]; !ok || v != ref.Version {
+							hasErr = true
+							break
+						}
+					}
+				}
+			}
+		}
+
+		cs.HasBlockingErrs = hasErr
 		inventories[c] = inv
 
-		// Check monotonicity against every nearest sound ancestor
+		// 8. Check monotonicity against every nearest sound ancestor
 		missingReqSet := map[string]bool{}
 		missingEntrySet := map[string]map[string]bool{}
 		missingSnapSet := map[string]bool{}
@@ -206,13 +423,17 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			if ancInv == nil {
 				continue
 			}
-			for reqID, ancEntries := range ancInv.logEntries {
+			for reqID, ancTreeOID := range ancInv.reqTrees {
+				// Fast path: if the requirement's Git tree OID is identical, all log entries are identical!
+				if curTreeOID, ok := inv.reqTrees[reqID]; ok && curTreeOID == ancTreeOID {
+					continue
+				}
 				curEntries, ok := inv.logEntries[reqID]
 				if !ok {
 					missingReqSet[reqID] = true
 					continue
 				}
-				for eid := range ancEntries {
+				for eid := range ancInv.logEntries[reqID] {
 					if !curEntries[eid] {
 						if missingEntrySet[reqID] == nil {
 							missingEntrySet[reqID] = map[string]bool{}
@@ -305,7 +526,6 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				IDs:     ids,
 			})
 		} else {
-			// Check if any earlier non-ignored commit was not sound (76a9cf94)
 			earlierUnsound := false
 			for _, c := range rep.Order {
 				if c == headCommit {
@@ -328,4 +548,275 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	}
 
 	return rep, nil
+}
+
+func validateReqDirBatch(batch *gitx.BatchReader, id, treeOID string) *cachedReqDir {
+	res := &cachedReqDir{}
+	entries, err := batch.ReadTree(treeOID)
+	if err != nil {
+		res.selfErr = true
+		return res
+	}
+	byName := make(map[string]gitx.TreeEntry, len(entries))
+	for _, e := range entries {
+		byName[e.Name] = e
+		switch e.Name {
+		case "requirement.toml", "log.toml":
+			if e.IsDir {
+				res.selfErr = true
+			}
+		case "versions", "attachments":
+			if !e.IsDir {
+				res.selfErr = true
+			}
+		default:
+			res.selfErr = true
+		}
+	}
+
+	// Parse requirement.toml
+	if re, ok := byName["requirement.toml"]; !ok || re.IsDir {
+		res.selfErr = true
+	} else if _, _, data, rerr := batch.ReadObject(re.OID); rerr != nil {
+		res.selfErr = true
+	} else if req, perr := core.ParseRequirement(data); perr != nil || req.ID != id {
+		res.selfErr = true
+	} else {
+		res.req = req
+		if v, verr := req.Content.Version(); verr != nil {
+			res.selfErr = true
+		} else {
+			res.version = v
+		}
+	}
+
+	// Parse log.toml
+	namedVersions := map[string]bool{}
+	referencedAtts := map[string]bool{}
+	if res.req != nil {
+		for _, a := range res.req.Attachments {
+			referencedAtts[a.Hash] = true
+		}
+		for _, a := range res.req.Content.Attachments {
+			referencedAtts[a.Hash] = true
+		}
+	}
+
+	if le, ok := byName["log.toml"]; !ok || le.IsDir {
+		res.selfErr = true
+	} else if _, _, data, rerr := batch.ReadObject(le.OID); rerr != nil {
+		res.selfErr = true
+	} else if logEntries, lerr := core.ParseLog(data); lerr != nil {
+		res.selfErr = true
+	} else {
+		res.logEntryIDs = make(map[string]bool, len(logEntries))
+		res.logVerByID = make(map[string]string, len(logEntries))
+		for _, e := range logEntries {
+			res.logEntryIDs[e.ID] = true
+			res.logVerByID[e.ID] = e.Version
+			namedVersions[e.Version] = true
+			if aRaw, ok := e.Set["attachment"]; ok {
+				for _, a := range aRaw.([]core.Attachment) {
+					referencedAtts[a.Hash] = true
+				}
+			}
+			if cid, cerr := e.ComputeID(); cerr != nil || cid != e.ID {
+				res.selfErr = true
+			}
+		}
+		if serr := core.ValidateLogStructure(logEntries); serr != nil {
+			res.selfErr = true
+		} else {
+			res.headID = logEntries[len(logEntries)-1].ID
+			if states, rerr := core.ReplayAllEntries(logEntries); rerr != nil {
+				res.selfErr = true
+			} else if res.req != nil && res.version != "" {
+				if merr := core.StatesMatchRequirement(states[res.headID], res.req, res.version); merr != nil {
+					res.selfErr = true
+				}
+			}
+		}
+	}
+
+	// Check versions/
+	existingVers := map[string]bool{}
+	if ve, ok := byName["versions"]; ok && ve.IsDir {
+		if vEntries, verr := batch.ReadTree(ve.OID); verr != nil {
+			res.selfErr = true
+		} else {
+			for _, v := range vEntries {
+				if v.IsDir || !strings.HasSuffix(v.Name, ".toml") {
+					res.selfErr = true
+					continue
+				}
+				h := strings.TrimSuffix(v.Name, ".toml")
+				if !core.IsValidHash(h) || !namedVersions[h] {
+					res.selfErr = true
+					continue
+				}
+				existingVers[h] = true
+				_, _, data, rerr := batch.ReadObject(v.OID)
+				if rerr != nil {
+					res.selfErr = true
+					continue
+				}
+				vc, perr := core.ParseVersionFile(data)
+				if perr != nil {
+					res.selfErr = true
+					continue
+				}
+				if cv, cerr := vc.Version(); cerr != nil || cv != h {
+					res.selfErr = true
+				}
+				for _, a := range vc.Attachments {
+					referencedAtts[a.Hash] = true
+				}
+			}
+		}
+	}
+	for v := range namedVersions {
+		if v != res.version && !existingVers[v] {
+			res.selfErr = true
+		}
+	}
+
+	// Check attachments/
+	existingAtts := map[string]bool{}
+	if ae, ok := byName["attachments"]; ok && ae.IsDir {
+		if aEntries, aerr := batch.ReadTree(ae.OID); aerr != nil {
+			res.selfErr = true
+		} else {
+			for _, a := range aEntries {
+				if a.IsDir || !core.IsValidHash(a.Name) || !referencedAtts[a.Name] {
+					res.selfErr = true
+					continue
+				}
+				existingAtts[a.Name] = true
+				_, _, data, rerr := batch.ReadObject(a.OID)
+				if rerr != nil || core.SHA256Bytes(data) != a.Name {
+					res.selfErr = true
+				}
+			}
+		}
+	}
+	for h := range referencedAtts {
+		if !existingAtts[h] {
+			res.selfErr = true
+		}
+	}
+
+	return res
+}
+
+func validateSnapDirBatch(batch *gitx.BatchReader, dirName, treeOID string) *cachedSnapDir {
+	res := &cachedSnapDir{}
+	entries, err := batch.ReadTree(treeOID)
+	if err != nil {
+		res.selfErr = true
+		return res
+	}
+	byName := make(map[string]gitx.TreeEntry, len(entries))
+	for _, e := range entries {
+		byName[e.Name] = e
+		switch e.Name {
+		case "meta.toml", "refs.txt", "shall.toml":
+			if e.IsDir {
+				res.selfErr = true
+			}
+		default:
+			res.selfErr = true
+		}
+	}
+
+	me, ok := byName["meta.toml"]
+	if !ok || me.IsDir {
+		res.selfErr = true
+		return res
+	}
+	_, _, metaData, err := batch.ReadObject(me.OID)
+	if err != nil {
+		res.selfErr = true
+		return res
+	}
+	meta, err := core.ParseSnapshotMeta(metaData)
+	if err != nil {
+		res.selfErr = true
+		return res
+	}
+	res.id = meta.ID
+	if cid, cerr := meta.ComputeID(); cerr != nil || cid != meta.ID || meta.DirName() != dirName {
+		res.selfErr = true
+	}
+
+	re, ok := byName["refs.txt"]
+	if !ok || re.IsDir {
+		res.selfErr = true
+	} else if _, _, refsData, rerr := batch.ReadObject(re.OID); rerr != nil || core.SHA256Bytes(refsData) != meta.Refs {
+		res.selfErr = true
+	} else if refs, perr := core.ParseSnapshotRefs(refsData); perr != nil {
+		res.selfErr = true
+	} else {
+		res.refs = refs
+	}
+
+	ce, ok := byName["shall.toml"]
+	if !ok || ce.IsDir {
+		res.selfErr = true
+	} else if _, _, cfgData, cerr := batch.ReadObject(ce.OID); cerr != nil || core.SHA256Bytes(cfgData) != meta.Config {
+		res.selfErr = true
+	} else if _, perr := core.ParseConfig(cfgData); perr != nil {
+		res.selfErr = true
+	}
+
+	return res
+}
+
+func reqMatchesConfig(req *core.Requirement, cfg *core.Config) bool {
+	if len(req.Group) > 0 && !cfg.HasGroup(req.Group) {
+		return false
+	}
+	for _, l := range req.Labels {
+		if !cfg.HasLabel(l) {
+			return false
+		}
+	}
+	for k, v := range req.Custom {
+		decl, ok := cfg.Fields[k]
+		if !ok || decl.Content || core.ValidateFieldValue(decl.Type, v) != nil {
+			return false
+		}
+	}
+	for k, v := range req.Content.Custom {
+		decl, ok := cfg.Fields[k]
+		if !ok || !decl.Content || core.ValidateFieldValue(decl.Type, v) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func loadPartnerIDsCached(remotes []core.RemoteDecl, gitCommonDir string, cache map[string]map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, rem := range remotes {
+		key := rem.URL + "@" + rem.Commit
+		ids, ok := cache[key]
+		if !ok {
+			ids = map[string]bool{}
+			resolved := ResolvePartnerURL("", rem.URL)
+			cacheDir := PartnerCacheDir(gitCommonDir, resolved)
+			if pRepo, err := OpenAtCommit(cacheDir, rem.Commit, gitCommonDir); err == nil {
+				for id := range pRepo.Reqs {
+					ids[id] = true
+				}
+				for id := range pRepo.PartnerReqs {
+					ids[id] = true
+				}
+			}
+			cache[key] = ids
+		}
+		for id := range ids {
+			out[id] = true
+		}
+	}
+	return out
 }

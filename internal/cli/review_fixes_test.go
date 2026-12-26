@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -79,5 +82,121 @@ func TestMergeCycleFailureCleansUpAndReportsErrors(t *testing.T) {
 	code, out, errOut := runCLI(t, dir, "", "new", "--text", "After failed merge", "-m", "still works", "--json")
 	if code != 0 {
 		t.Fatalf("subsequent write command failed after failed merge: %d %s %s", code, out, errOut)
+	}
+}
+
+func runCLIInteractive(t *testing.T, dir string, stdin string, args ...string) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	app := &App{
+		WorkDir:          dir,
+		Stdin:            strings.NewReader(stdin),
+		Stdout:           &stdout,
+		Stderr:           &stderr,
+		forceInteractive: true,
+	}
+	code := app.Run(args)
+	return code, stdout.String(), stderr.String()
+}
+
+// Checks:
+// - 3c02b325-4583-4464-a62a-0cc0f3a3f939:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177
+// - ee0d1129-6ba3-4687-9b45-5683e7f99117:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a
+// - 185e5237-f575-48c0-9ba2-5ab5e4a789db:e4a2b07fd66875c53c0cc1882d94e0162740dd8fbfb8b4d8690da9c32b679375
+// - def799d0-73f6-40d3-bbab-b45c5964509c:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33
+func TestConflictEditorFieldsRetryAndKeepTempFile(t *testing.T) {
+	originDir := filepath.Join(t.TempDir(), "origin.git")
+	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+
+	copyA := initTestRepo(t)
+	runCLI(t, copyA, "", "field", "add", "x-owner", "--type", "string", "--default", "none")
+
+	newID := func(dir, text string) string {
+		_, out, _ := runCLI(t, dir, "", "new", "--text", text, "-m", "add", "--json")
+		var r struct {
+			Changed []struct {
+				ID string `json:"id"`
+			} `json:"changed"`
+		}
+		_ = json.Unmarshal([]byte(out), &r)
+		return r.Changed[0].ID
+	}
+
+	targetID := newID(copyA, "Target req")
+	sharedID := newID(copyA, "Shared v1")
+	runCLI(t, copyA, "", "sync", originDir)
+
+	copyB := filepath.Join(t.TempDir(), "copy-b")
+	runCLI(t, filepath.Dir(copyB), "", "clone", originDir, "copy-b")
+	setupGitConfig(t, copyB)
+
+	// Side A: set x-owner=alice, add link to targetID, attach illustration "fig-a"
+	attA := filepath.Join(t.TempDir(), "fig-a.txt")
+	_ = os.WriteFile(attA, []byte("diagram A"), 0644)
+	runCLI(t, copyA, "", "modify", sharedID, "--x-owner", "alice", "-m", "owner alice")
+	runCLI(t, copyA, "", "link", sharedID, "refines", targetID, "-m", "link A")
+	runCLI(t, copyA, "", "attach", sharedID, attA, "--description", "Diagram A", "-m", "attach A")
+	runCLI(t, copyA, "", "sync")
+
+	// Side B: set x-owner=bob, attach illustration "fig-b"
+	attB := filepath.Join(t.TempDir(), "fig-b.txt")
+	_ = os.WriteFile(attB, []byte("diagram B"), 0644)
+	runCLI(t, copyB, "", "modify", sharedID, "--x-owner", "bob", "-m", "owner bob")
+	runCLI(t, copyB, "", "attach", sharedID, attB, "--description", "Diagram B", "-m", "attach B")
+
+	// Editor script #1: captures initial editor content, leaves conflict marker on first call
+	// (with a sentinel comment), then on second call checks that sentinel is STILL present (edited text not lost!),
+	// and then we quit -> temp file must be kept and its path named in output!
+	captureDir := t.TempDir()
+	initialCapture := filepath.Join(captureDir, "initial.txt")
+	secondCapture := filepath.Join(captureDir, "second.txt")
+	countFile := filepath.Join(captureDir, "count.txt")
+	edScript := filepath.Join(captureDir, "editor.sh")
+	script := `#!/bin/sh
+f="$1"
+if [ ! -f "` + countFile + `" ]; then
+  echo 1 > "` + countFile + `"
+  cp "$f" "` + initialCapture + `"
+  echo "# USER_EDIT_SENTINEL" >> "$f"
+else
+  cp "$f" "` + secondCapture + `"
+fi
+exit 0
+`
+	_ = os.WriteFile(edScript, []byte(script), 0755)
+	t.Setenv("GIT_EDITOR", edScript)
+	t.Setenv("SHALL_AGENT", "")
+
+	// Choose edit (fails due to marker), choose edit again (sees sentinel, still has marker), then quit
+	code, out, errOut := runCLIInteractive(t, copyB, "e\ne\nq\n", "sync")
+	if code != 1 {
+		t.Fatalf("expected exit 1 on quit after edit, got %d: out=%s err=%s", code, out, errOut)
+	}
+
+	// 1. Initial editor file must contain x-owner, links, and attachment (3c02b325, ee0d1129)
+	initBytes, err := os.ReadFile(initialCapture)
+	if err != nil {
+		t.Fatalf("editor was not invoked: %v (out=%s)", err, out)
+	}
+	initStr := string(initBytes)
+	for _, want := range []string{"# field: x-owner", "# field: links", "# field: attachment", "refines " + targetID, "fig-a", "fig-b"} {
+		if !strings.Contains(initStr, want) {
+			t.Errorf("initial editor file missing %q:\n%s", want, initStr)
+		}
+	}
+
+	// 2. Second editor call must preserve USER_EDIT_SENTINEL (def799d0)
+	secBytes, err := os.ReadFile(secondCapture)
+	if err != nil {
+		t.Fatalf("second editor invocation missing: %v", err)
+	}
+	if !strings.Contains(string(secBytes), "USER_EDIT_SENTINEL") {
+		t.Errorf("edited text was lost on retry! second file:\n%s", string(secBytes))
+	}
+
+	// 3. Output must name the kept temp file path and file must exist (185e5237)
+	combinedOut := out + errOut
+	if !strings.Contains(combinedOut, "shall-conflict-") {
+		t.Errorf("expected temp file path to be named after sync ended without success, got:\n%s", combinedOut)
 	}
 }

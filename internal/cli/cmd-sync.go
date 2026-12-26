@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -148,7 +149,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 								newHead = nr.HeadID
 							}
 							if prevHead != newHead {
-								return a.outputSyncConflicts(jsonMode, plan, allNotices)
+								return a.outputSyncConflicts(jsonMode, plan, allNotices, nil)
 							}
 						}
 					}
@@ -163,11 +164,11 @@ func (a *App) cmdSync(args []string) (int, error) {
 						return 2, derr
 					}
 					if code == 1 {
-						return a.outputSyncConflicts(jsonMode, plan, allNotices)
+						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
 					}
 					if code == 0 && decisions == nil {
 						// User quit interactively -> nothing changed
-						return a.outputSyncConflicts(jsonMode, plan, allNotices)
+						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
 					}
 
 					// If interactive, lock was released and re-acquired; check if ours changed (0729f67f)
@@ -288,7 +289,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 	return 2, errors.New("origin kept changing during sync; try again")
 }
 
-func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding) (int, error) {
+func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding, tempFiles []string) (int, error) {
 	conflictsJSON := buildConflictsJSON(plan)
 	if jsonMode {
 		out := map[string]any{
@@ -310,6 +311,9 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 		printConflictDiff(a.Stdout, c)
 	}
 	fmt.Fprintf(a.Stdout, "\nResolve with: shall sync --mine %s -m \"...\" (or --theirs)\n", strings.Join(ids, ","))
+	if len(tempFiles) > 0 {
+		fmt.Fprintf(a.Stdout, "Temporary editor file(s) kept: %s\n", strings.Join(tempFiles, ", "))
+	}
 	PrintFindingsText(a.Stdout, nil, notices)
 	return 1, nil
 }
@@ -444,7 +448,8 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 	}
 
 	// 95874d63: never ask if SHALL_AGENT is set, --json, not a terminal, or plumbing merge
-	if !allowInteractive || p.Bools["json"] || os.Getenv("SHALL_AGENT") != "" || !IsTerminal(a.Stdin) || !IsTerminal(a.Stdout) {
+	isTTY := a.forceInteractive || (IsTerminal(a.Stdin) && IsTerminal(a.Stdout))
+	if !allowInteractive || p.Bools["json"] || os.Getenv("SHALL_AGENT") != "" || !isTTY {
 		return 1, nil, "", nil, nil
 	}
 
@@ -461,6 +466,7 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 		printConflictDiff(a.Stdout, c)
 
 		var chosen *core.Requirement
+		conflictTempPath := ""
 		for chosen == nil {
 			fmt.Fprint(a.Stdout, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: ")
 			line, err := reader.ReadString('\n')
@@ -478,8 +484,9 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
 				return 0, nil, "", tempFiles, nil
 			case "e", "edit":
-				tf, res, eerr := editConflictInEditor(tx.Repo.Root, c)
-				if tf != "" {
+				tf, res, eerr := editConflictInEditor(tx.Repo.Root, plan.MergedConfig, c, conflictTempPath)
+				if tf != "" && conflictTempPath == "" {
+					conflictTempPath = tf
 					tempFiles = append(tempFiles, tf)
 				}
 				if eerr != nil {
@@ -535,35 +542,77 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 }
 
 // editConflictInEditor opens the Git editor on a temp file outside the repo with conflict markers.
+// Reuses existingPath when retrying so edited text is never lost (def799d0).
 // Ref: 3c02b325, ee0d1129, def799d0, 185e5237, bf0d5c2b
-func editConflictInEditor(repoRoot string, c repo.Conflict) (string, *core.Requirement, error) {
-	tf, err := os.CreateTemp("", "shall-conflict-*.txt")
-	if err != nil {
-		return "", nil, err
-	}
-	tfPath := tf.Name()
-
-	var b strings.Builder
+func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, existingPath string) (string, *core.Requirement, error) {
 	m, t := c.Mine.Req, c.Theirs.Req
-	writeField := func(name, mv, tv string) {
-		if mv == tv {
-			return
-		}
-		fmt.Fprintf(&b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
-	}
-	writeField("text", m.Content.Text, t.Content.Text)
-	writeField("formal", m.Content.Formal, t.Content.Formal)
-	writeField("formal-language", m.Content.FormalLanguage, t.Content.FormalLanguage)
-	writeField("status", m.Status, t.Status)
-	writeField("group", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
-	writeField("labels", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
-	writeField("rationale", m.Rationale, t.Rationale)
+	tfPath := existingPath
 
-	if _, err := tf.WriteString(b.String()); err != nil {
+	if tfPath == "" {
+		tf, err := os.CreateTemp("", "shall-conflict-*.txt")
+		if err != nil {
+			return "", nil, err
+		}
+		tfPath = tf.Name()
+
+		var b strings.Builder
+		writeField := func(name, mv, tv string) {
+			if mv == tv {
+				return
+			}
+			fmt.Fprintf(&b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
+		}
+		writeField("text", m.Content.Text, t.Content.Text)
+		writeField("formal", m.Content.Formal, t.Content.Formal)
+		writeField("formal-language", m.Content.FormalLanguage, t.Content.FormalLanguage)
+		writeField("status", m.Status, t.Status)
+		writeField("group", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
+		writeField("labels", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
+		writeField("rationale", m.Rationale, t.Rationale)
+
+		// Differing links (ee0d1129: one line each)
+		if !reflect.DeepEqual(m.Links, t.Links) {
+			writeField("links", formatLinksForEditor(m.Links), formatLinksForEditor(t.Links))
+		}
+		// Differing illustrations (ee0d1129: one line each)
+		if !reflect.DeepEqual(m.Attachments, t.Attachments) {
+			writeField("attachment", formatAttsForEditor(m.Attachments), formatAttsForEditor(t.Attachments))
+		}
+		// Differing binding attachments (ee0d1129: one line each)
+		if !reflect.DeepEqual(m.Content.Attachments, t.Content.Attachments) {
+			writeField("content.attachment", formatAttsForEditor(m.Content.Attachments), formatAttsForEditor(t.Content.Attachments))
+		}
+		// Differing custom fields (both outer and content)
+		customKeys := map[string]bool{}
+		for k := range m.Custom {
+			customKeys[k] = true
+		}
+		for k := range t.Custom {
+			customKeys[k] = true
+		}
+		for k := range m.Content.Custom {
+			customKeys[k] = true
+		}
+		for k := range t.Content.Custom {
+			customKeys[k] = true
+		}
+		var sortedCustom []string
+		for k := range customKeys {
+			sortedCustom = append(sortedCustom, k)
+		}
+		sort.Strings(sortedCustom)
+		for _, k := range sortedCustom {
+			mv := formatCustomValForEditor(cfg, m, k)
+			tv := formatCustomValForEditor(cfg, t, k)
+			writeField(k, mv, tv)
+		}
+
+		if _, err := tf.WriteString(b.String()); err != nil {
+			_ = tf.Close()
+			return tfPath, nil, err
+		}
 		_ = tf.Close()
-		return tfPath, nil, err
 	}
-	_ = tf.Close()
 
 	editor := gitx.Editor(repoRoot)
 	cmd := exec.Command("sh", "-c", editor+` "$1"`, "--", tfPath)
@@ -583,6 +632,29 @@ func editConflictInEditor(repoRoot string, c repo.Conflict) (string, *core.Requi
 		return tfPath, nil, errors.New("conflict markers still present in edited file")
 	}
 
+	// Build allowed pools for links and attachments (ee0d1129: can only be kept or removed)
+	allowedLinks := map[string]core.Link{}
+	for _, l := range m.Links {
+		allowedLinks[l.String()] = l
+	}
+	for _, l := range t.Links {
+		allowedLinks[l.String()] = l
+	}
+	allowedIllus := map[string]core.Attachment{}
+	for _, att := range m.Attachments {
+		allowedIllus[formatAttLine(att)] = att
+	}
+	for _, att := range t.Attachments {
+		allowedIllus[formatAttLine(att)] = att
+	}
+	allowedBinding := map[string]core.Attachment{}
+	for _, att := range m.Content.Attachments {
+		allowedBinding[formatAttLine(att)] = att
+	}
+	for _, att := range t.Content.Attachments {
+		allowedBinding[formatAttLine(att)] = att
+	}
+
 	res := m.Clone()
 	var curField string
 	var curLines []string
@@ -590,7 +662,12 @@ func editConflictInEditor(repoRoot string, c repo.Conflict) (string, *core.Requi
 		if curField == "" {
 			return nil
 		}
-		val, err := core.NormalizeString(strings.Join(curLines, "\n"))
+		// Strip trailing blank lines added between sections
+		lines := append([]string(nil), curLines...)
+		for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+			lines = lines[:len(lines)-1]
+		}
+		val, err := core.NormalizeString(strings.Join(lines, "\n"))
 		if err != nil {
 			return err
 		}
@@ -614,20 +691,112 @@ func editConflictInEditor(repoRoot string, c repo.Conflict) (string, *core.Requi
 			if err != nil {
 				return err
 			}
+			if len(gp) > 0 && cfg != nil && !cfg.HasGroup(gp) {
+				return fmt.Errorf("group %q is not declared", val)
+			}
 			res.Group = gp
 		case "labels":
 			if val == "" {
 				res.Labels = nil
 			} else {
 				var ls []string
+				seen := map[string]bool{}
 				for _, x := range strings.Split(val, ",") {
-					ls = append(ls, strings.TrimSpace(x))
+					l := strings.TrimSpace(x)
+					if cfg != nil && !cfg.HasLabel(l) {
+						return fmt.Errorf("label %q is not declared", l)
+					}
+					if !seen[l] {
+						seen[l] = true
+						ls = append(ls, l)
+					}
 				}
 				sort.Strings(ls)
 				res.Labels = ls
 			}
 		case "rationale":
 			res.Rationale = val
+		case "links":
+			var kept []core.Link
+			seen := map[core.Link]bool{}
+			for _, ln := range lines {
+				ln = strings.TrimSpace(ln)
+				if ln == "" {
+					continue
+				}
+				lk, ok := allowedLinks[ln]
+				if !ok {
+					return fmt.Errorf("link %q was not on either side; links can only be kept or removed", ln)
+				}
+				if !seen[lk] {
+					seen[lk] = true
+					kept = append(kept, lk)
+				}
+			}
+			core.SortLinks(kept)
+			res.Links = kept
+		case "attachment":
+			var kept []core.Attachment
+			seen := map[string]bool{}
+			for _, ln := range lines {
+				ln = strings.TrimSpace(ln)
+				if ln == "" {
+					continue
+				}
+				att, ok := allowedIllus[ln]
+				if !ok {
+					return fmt.Errorf("attachment %q was not on either side; attachments can only be kept or removed", ln)
+				}
+				if seen[att.Name] {
+					return fmt.Errorf("duplicate attachment name %q", att.Name)
+				}
+				seen[att.Name] = true
+				kept = append(kept, att)
+			}
+			core.SortAttachments(kept)
+			res.Attachments = kept
+		case "content.attachment":
+			var kept []core.Attachment
+			seen := map[string]bool{}
+			for _, ln := range lines {
+				ln = strings.TrimSpace(ln)
+				if ln == "" {
+					continue
+				}
+				att, ok := allowedBinding[ln]
+				if !ok {
+					return fmt.Errorf("binding attachment %q was not on either side; attachments can only be kept or removed", ln)
+				}
+				if seen[att.Name] {
+					return fmt.Errorf("duplicate attachment name %q", att.Name)
+				}
+				seen[att.Name] = true
+				kept = append(kept, att)
+			}
+			core.SortAttachments(kept)
+			res.Content.Attachments = kept
+		default:
+			if core.IsValidCustomFieldName(curField) && cfg != nil {
+				decl, ok := cfg.Fields[curField]
+				if !ok {
+					return fmt.Errorf("custom field %q is not declared", curField)
+				}
+				parsed, err := parseCustomFieldValue(decl.Type, val)
+				if err != nil {
+					return fmt.Errorf("custom field %s: %w", curField, err)
+				}
+				if decl.Content {
+					if res.Content.Custom == nil {
+						res.Content.Custom = map[string]any{}
+					}
+					res.Content.Custom[curField] = parsed
+				} else {
+					if res.Custom == nil {
+						res.Custom = map[string]any{}
+					}
+					res.Custom[curField] = parsed
+				}
+			}
 		}
 		return nil
 	}
@@ -646,7 +815,55 @@ func editConflictInEditor(repoRoot string, c repo.Conflict) (string, *core.Requi
 	if err := flush(); err != nil {
 		return tfPath, nil, err
 	}
+	if (res.Content.Formal == "") != (res.Content.FormalLanguage == "") {
+		return tfPath, nil, errors.New("formal and formal-language must only occur together")
+	}
+	// Check attachment name uniqueness across binding and illustrations
+	attNames := map[string]bool{}
+	for _, a := range res.Content.Attachments {
+		attNames[a.Name] = true
+	}
+	for _, a := range res.Attachments {
+		if attNames[a.Name] {
+			return tfPath, nil, fmt.Errorf("duplicate attachment name %q across binding and illustrations", a.Name)
+		}
+	}
 	return tfPath, res, nil
+}
+
+func formatLinksForEditor(links []core.Link) string {
+	lines := make([]string, len(links))
+	for i, l := range links {
+		lines[i] = l.String()
+	}
+	return strings.Join(lines, "\n")
+}
+
+func formatAttLine(a core.Attachment) string {
+	return fmt.Sprintf("%s %s %s %s", a.Name, a.Type, a.Hash, a.Description)
+}
+
+func formatAttsForEditor(atts []core.Attachment) string {
+	lines := make([]string, len(atts))
+	for i, a := range atts {
+		lines[i] = formatAttLine(a)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func formatCustomValForEditor(cfg *core.Config, req *core.Requirement, key string) string {
+	if v, ok := req.Content.Custom[key]; ok {
+		return fmt.Sprintf("%v", v)
+	}
+	if v, ok := req.Custom[key]; ok {
+		return fmt.Sprintf("%v", v)
+	}
+	if cfg != nil {
+		if decl, ok := cfg.Fields[key]; ok {
+			return fmt.Sprintf("%v", decl.Default)
+		}
+	}
+	return ""
 }
 
 // computeIncomingAffected reports affected requirements for changes arriving via sync or plumbing merge (2c1bf788).

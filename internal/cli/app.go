@@ -15,10 +15,11 @@ const ProgramVersion = "0.1.0"
 
 // App holds IO streams and working directory for running commands (testable in-process).
 type App struct {
-	WorkDir string
-	Stdin   io.Reader
-	Stdout  io.Writer
-	Stderr  io.Writer
+	WorkDir          string
+	Stdin            io.Reader
+	Stdout           io.Writer
+	Stderr           io.Writer
+	forceInteractive bool // used only in tests to exercise interactive sync without a pty
 }
 
 // NewApp creates an App wired to standard OS streams and current working directory.

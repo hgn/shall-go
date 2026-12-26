@@ -1,0 +1,681 @@
+package cli
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hgn/shall-go/internal/core"
+	"github.com/hgn/shall-go/internal/gitx"
+	"github.com/hgn/shall-go/internal/repo"
+)
+
+var mergeFlagSpecs = []FlagSpec{
+	{Name: "mine"},
+	{Name: "theirs"},
+	{Name: "text"},
+	{Name: "formal"},
+	{Name: "formal-language"},
+	{Name: "status"},
+	{Name: "group"},
+	{Name: "labels"},
+	{Name: "rationale"},
+	{Name: "m"},
+	{Name: "json", IsBool: true},
+}
+
+// cmdSync implements `shall sync [<url>] [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>] [--json]`.
+// Ref: 3b114a50, 42c06b8d, 03a9f4ea, 0de8c31e, a17e366e, 5115673e, f06714c5, 1c4aa951, 3d015eda, 679a8568, ad9efba3, 127493ae, 322d4067, c233e0de, 69c7cee1, 95874d63, 2261c260, d2670d5f, c158c4e7, f7cd0f8a, 2ee4fb13, 0729f67f, be774662, 2cce0972, 6bc5c6d5
+func (a *App) cmdSync(args []string) (int, error) {
+	p, err := ParseFlags(args, mergeFlagSpecs, true, a.Stdin, false)
+	if err != nil {
+		return 2, err
+	}
+	if len(p.Args) > 1 {
+		return 2, errors.New("usage: shall sync [<url>] [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>]")
+	}
+	jsonMode := p.Bools["json"]
+
+	tx, findings, err := repo.BeginWrite(a.WorkDir)
+	if err != nil {
+		return 2, ErrWithFindings(err.Error(), findings)
+	}
+	defer tx.Close()
+
+	top := tx.Repo.Root
+	common := tx.Repo.GitCommonDir
+
+	// a17e366e: fail if no branch is checked out
+	branch, err := gitx.CurrentBranch(top)
+	if err != nil || branch == "" {
+		return 2, errors.New("sync requires a checked-out branch (HEAD is detached)")
+	}
+
+	// Determine origin URL (42c06b8d, 03a9f4ea, 0de8c31e)
+	existingOrigin, origErr := gitx.Run(top, nil, "remote", "get-url", "origin")
+	hasOrigin := origErr == nil
+	existingOrigin = strings.TrimSpace(existingOrigin)
+
+	givenURL := ""
+	if len(p.Args) == 1 {
+		givenURL = repo.ResolvePartnerURL(a.WorkDir, p.Args[0])
+	}
+	if !hasOrigin && givenURL == "" {
+		return 2, errors.New("no origin configured; pass a URL to shall sync <url>")
+	}
+	fetchTarget := "origin"
+	if givenURL != "" {
+		fetchTarget = givenURL
+	}
+
+	// Record previously fetched origin/<branch> and requirement heads for 2ee4fb13 & f06714c5
+	remoteRef := "refs/remotes/origin/" + branch
+	prevRemoteCommit := ""
+	if out, err := gitx.Run(top, nil, "rev-parse", "--verify", remoteRef); err == nil {
+		prevRemoteCommit = strings.TrimSpace(out)
+	}
+	var prevRemoteRepo *repo.Repository
+	if prevRemoteCommit != "" {
+		prevRemoteRepo, _ = repo.OpenAtCommit(top, prevRemoteCommit, common)
+	}
+
+	// Fetch all partners first (notices only, never moves recorded commit, c233e0de, 322d4067)
+	allNotices := repo.FetchAllPartners(tx.Repo)
+
+	// Retry loop in case origin changes before push (3d015eda)
+	const maxSyncRetries = 3
+	for attempt := 0; attempt < maxSyncRetries; attempt++ {
+		// Fetch origin
+		if givenURL != "" {
+			if _, err := gitx.Run(top, nil, "fetch", givenURL, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+				return 2, fmt.Errorf("fetch %s: %w", givenURL, err)
+			}
+		} else {
+			if _, err := gitx.Run(top, nil, "fetch", "origin"); err != nil {
+				return 2, fmt.Errorf("fetch origin: %w", err)
+			}
+		}
+
+		oursCommit, err := gitx.HeadCommit(top)
+		if err != nil {
+			return 2, err
+		}
+
+		// Check if origin has this branch
+		theirsCommit := ""
+		if out, err := gitx.Run(top, nil, "rev-parse", "--verify", remoteRef); err == nil {
+			theirsCommit = strings.TrimSpace(out)
+		}
+
+		// f06714c5: if newest commit at origin does not descend from previously fetched one, keep earlier state and fail
+		if prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, prevRemoteCommit, theirsCommit) {
+			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, prevRemoteCommit)
+			return 2, fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(prevRemoteCommit, 8))
+		}
+
+		received := 0
+		var commitPtr *string
+
+		if theirsCommit != "" && theirsCommit != oursCommit {
+			// Count received commits (theirs not in ours)
+			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", oursCommit+".."+theirsCommit); err == nil {
+				received, _ = strconv.Atoi(strings.TrimSpace(cntOut))
+			}
+
+			plan, err := repo.PlanMerge(top, common, oursCommit, theirsCommit)
+			if err != nil {
+				return 2, err
+			}
+
+			if !plan.UpToDate {
+				// 2ee4fb13: if --mine/--theirs were given and origin fetched a further change to a named req, decide nothing
+				if (p.HasFlag("mine") || p.HasFlag("theirs")) && prevRemoteRepo != nil && len(plan.Conflicts) > 0 {
+					namedIDs, nerr := parseConflictIDs(tx.Repo, p)
+					if nerr == nil {
+						for id := range namedIDs {
+							prevHead := ""
+							if pr := prevRemoteRepo.Reqs[id]; pr != nil {
+								prevHead = pr.HeadID
+							}
+							newHead := ""
+							if nr := plan.TheirsRepo.Reqs[id]; nr != nil {
+								newHead = nr.HeadID
+							}
+							if prevHead != newHead {
+								return a.outputSyncConflicts(jsonMode, plan, allNotices)
+							}
+						}
+					}
+				}
+
+				if len(plan.Conflicts) > 0 {
+					code, decisions, msg, tempFiles, derr := a.resolveConflicts(tx, plan, p, true)
+					if derr != nil {
+						if len(tempFiles) > 0 {
+							return 2, fmt.Errorf("%v (edited file kept at: %s)", derr, strings.Join(tempFiles, ", "))
+						}
+						return 2, derr
+					}
+					if code == 1 {
+						return a.outputSyncConflicts(jsonMode, plan, allNotices)
+					}
+					if code == 0 && decisions == nil {
+						// User quit interactively -> nothing changed
+						return a.outputSyncConflicts(jsonMode, plan, allNotices)
+					}
+
+					// If interactive, lock was released and re-acquired; check if ours changed (0729f67f)
+					curHead, _ := gitx.HeadCommit(top)
+					if curHead != oursCommit {
+						if len(tempFiles) > 0 {
+							return 2, fmt.Errorf("repository changed while waiting for input (edited file kept at: %s)", strings.Join(tempFiles, ", "))
+						}
+						return 2, errors.New("repository changed while waiting for input; decisions discarded")
+					}
+
+					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, time.Now().UTC().Truncate(time.Second))
+					if merr != nil {
+						if len(tempFiles) > 0 {
+							return 2, fmt.Errorf("%v (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
+						}
+						return 2, merr
+					}
+					// Clean up temp files on success
+					for _, tf := range tempFiles {
+						_ = os.Remove(tf)
+					}
+					commitPtr = &mergedCommit
+					allNotices = append(allNotices, mNotices...)
+					allNotices = append(allNotices, computeIncomingAffected(plan, after)...)
+				} else {
+					// No conflicts: fast-forward or clean merge
+					if p.HasFlag("mine") || p.HasFlag("theirs") {
+						return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+					}
+					msg := p.Flags["m"]
+					if msg == "" {
+						msg = "sync"
+					} else {
+						msg, err = core.NormalizeString(msg)
+						if err != nil || msg == "" {
+							return 2, errors.New("-m message must not be empty")
+						}
+					}
+					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, time.Now().UTC().Truncate(time.Second))
+					if merr != nil {
+						return 2, merr
+					}
+					if !plan.FastForward && mergedCommit != "" {
+						commitPtr = &mergedCommit
+					}
+					allNotices = append(allNotices, mNotices...)
+					allNotices = append(allNotices, computeIncomingAffected(plan, after)...)
+				}
+			}
+		} else if p.HasFlag("mine") || p.HasFlag("theirs") {
+			return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+		}
+
+		// Count commits to send to origin
+		newHead, err := gitx.HeadCommit(top)
+		if err != nil {
+			return 2, err
+		}
+		sent := 0
+		if theirsCommit == "" {
+			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", newHead); err == nil {
+				sent, _ = strconv.Atoi(strings.TrimSpace(cntOut))
+			}
+		} else if newHead != theirsCommit {
+			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", theirsCommit+".."+newHead); err == nil {
+				sent, _ = strconv.Atoi(strings.TrimSpace(cntOut))
+			}
+		}
+
+		// Push to origin if needed (6f68070f: never force-push)
+		if sent > 0 {
+			pushTarget := fetchTarget
+			if _, pushErr := gitx.Run(top, nil, "push", pushTarget, branch+":"+branch); pushErr != nil {
+				// If non-fast-forward because origin changed in the meantime, retry (3d015eda)
+				if strings.Contains(pushErr.Error(), "non-fast-forward") || strings.Contains(pushErr.Error(), "fetch first") {
+					prevRemoteCommit = theirsCommit
+					continue
+				}
+				// 679a8568: keep finished merge, fail with error
+				return 2, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
+			}
+			// Update local remote-tracking ref
+			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, newHead)
+		}
+
+		// 03a9f4ea, 42c06b8d: set or replace origin URL once exchange succeeded
+		if givenURL != "" {
+			if hasOrigin {
+				_, _ = gitx.Run(top, nil, "remote", "set-url", "origin", givenURL)
+			} else {
+				_, _ = gitx.Run(top, nil, "remote", "add", "origin", givenURL)
+			}
+		}
+
+		sn := gitx.SyncNeeded(top)
+		if jsonMode {
+			out := map[string]any{
+				"commit":    commitPtr,
+				"received":  received,
+				"sent":      sent,
+				"conflicts": []any{},
+			}
+			if len(allNotices) > 0 {
+				out["notices"] = allNotices
+			}
+			if sn != nil {
+				out["sync-needed"] = sn
+			}
+			return 0, WriteJSON(a.Stdout, out)
+		}
+		fmt.Fprintf(a.Stdout, "Synced: %d received, %d sent.\n", received, sent)
+		PrintFindingsText(a.Stdout, nil, allNotices)
+		PrintSyncNeededText(a.Stdout, sn)
+		return 0, nil
+	}
+
+	return 2, errors.New("origin kept changing during sync; try again")
+}
+
+func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding) (int, error) {
+	conflictsJSON := buildConflictsJSON(plan)
+	if jsonMode {
+		out := map[string]any{
+			"commit":    nil,
+			"received":  0,
+			"sent":      0,
+			"conflicts": conflictsJSON,
+		}
+		if len(notices) > 0 {
+			out["notices"] = notices
+		}
+		return 1, WriteJSON(a.Stdout, out)
+	}
+	fmt.Fprintf(a.Stdout, "%d conflict(s) found:\n", len(plan.Conflicts))
+	var ids []string
+	for _, c := range plan.Conflicts {
+		ids = append(ids, Shorten(c.ID, 8))
+		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+		printConflictDiff(a.Stdout, c)
+	}
+	fmt.Fprintf(a.Stdout, "\nResolve with: shall sync --mine %s -m \"...\" (or --theirs)\n", strings.Join(ids, ","))
+	PrintFindingsText(a.Stdout, nil, notices)
+	return 1, nil
+}
+
+func buildConflictsJSON(plan *repo.MergePlan) []map[string]any {
+	out := make([]map[string]any, 0, len(plan.Conflicts))
+	opts := repo.ViewOptions{Full: true, OmitBacklinks: true}
+	for _, c := range plan.Conflicts {
+		mineMap := repo.BuildReqMap(plan.OursRepo, plan.OursRepo.Config, c.Mine, c.Mine.Req.Content, c.Mine.Version, opts)
+		theirsMap := repo.BuildReqMap(plan.TheirsRepo, plan.TheirsRepo.Config, c.Theirs, c.Theirs.Req.Content, c.Theirs.Version, opts)
+		out = append(out, map[string]any{
+			"id":     c.ID,
+			"mine":   mineMap,
+			"theirs": theirsMap,
+		})
+	}
+	return out
+}
+
+func printConflictDiff(w interface{ Write([]byte) (int, error) }, c repo.Conflict) {
+	m, t := c.Mine.Req, c.Theirs.Req
+	if m.Content.Text != t.Content.Text {
+		fmt.Fprintf(w, "  text:\n    mine:   %s\n    theirs: %s\n", m.Content.Text, t.Content.Text)
+	}
+	if m.Status != t.Status {
+		fmt.Fprintf(w, "  status:   mine=%s  theirs=%s\n", m.Status, t.Status)
+	}
+	if !core.EqualStringSlice(m.Group, t.Group) {
+		fmt.Fprintf(w, "  group:    mine=%s  theirs=%s\n", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
+	}
+	if !core.EqualStringSlice(m.Labels, t.Labels) {
+		fmt.Fprintf(w, "  labels:   mine=%s  theirs=%s\n", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
+	}
+	if m.Rationale != t.Rationale {
+		fmt.Fprintf(w, "  rationale:\n    mine:   %s\n    theirs: %s\n", m.Rationale, t.Rationale)
+	}
+}
+
+func parseConflictIDs(r *repo.Repository, p *ParsedArgs) (map[string]string, error) {
+	choices := map[string]string{}
+	addList := func(raw, side string) error {
+		if raw == "" {
+			return nil
+		}
+		for _, tok := range strings.Split(raw, ",") {
+			tok = strings.TrimSpace(tok)
+			if tok == "" {
+				continue
+			}
+			fullID, err := r.ResolveID(tok, false)
+			if err != nil {
+				return err
+			}
+			if _, dup := choices[fullID]; dup {
+				return fmt.Errorf("requirement %s named more than once in --mine/--theirs", fullID)
+			}
+			choices[fullID] = side
+		}
+		return nil
+	}
+	if err := addList(p.Flags["mine"], "mine"); err != nil {
+		return nil, err
+	}
+	if err := addList(p.Flags["theirs"], "theirs"); err != nil {
+		return nil, err
+	}
+	return choices, nil
+}
+
+// resolveConflicts resolves all conflicts via --mine/--theirs or interactively (if allowInteractive).
+// Returns exitCode (0 = resolved, 1 = undecided), decisions map, commit message, tempFiles, err.
+func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs, allowInteractive bool) (int, map[string]repo.ConflictDecision, string, []string, error) {
+	conflictByID := map[string]repo.Conflict{}
+	for _, c := range plan.Conflicts {
+		conflictByID[c.ID] = c
+	}
+
+	hasFieldOverrides := p.HasFlag("text") || p.HasFlag("formal") || p.HasFlag("formal-language") ||
+		p.HasFlag("status") || p.HasFlag("group") || p.HasFlag("labels") || p.HasFlag("rationale") ||
+		len(p.CustomFlags) > 0
+
+	if p.HasFlag("mine") || p.HasFlag("theirs") {
+		if !p.HasFlag("m") {
+			return 2, nil, "", nil, errors.New("--mine and --theirs require -m")
+		}
+		msg, err := core.NormalizeString(p.Flags["m"])
+		if err != nil || msg == "" {
+			return 2, nil, "", nil, errors.New("-m message must not be empty")
+		}
+		choices, err := parseConflictIDs(plan.OursRepo, p)
+		if err != nil {
+			return 2, nil, "", nil, err
+		}
+		// f7cd0f8a: fail if naming a requirement without conflict
+		for id := range choices {
+			if _, ok := conflictByID[id]; !ok {
+				return 2, nil, "", nil, fmt.Errorf("requirement %s is not in conflict", id)
+			}
+		}
+		// 1e2a9453: all conflicts must be decided in one call
+		if len(choices) != len(plan.Conflicts) {
+			return 1, nil, "", nil, nil
+		}
+		if hasFieldOverrides && len(plan.Conflicts) != 1 {
+			return 2, nil, "", nil, errors.New("field options can only be used with --mine/--theirs when there is exactly one conflict")
+		}
+
+		decisions := map[string]repo.ConflictDecision{}
+		for _, c := range plan.Conflicts {
+			var chosen *core.Requirement
+			if choices[c.ID] == "mine" {
+				chosen = c.Mine.Req.Clone()
+			} else {
+				chosen = c.Theirs.Req.Clone()
+			}
+			if hasFieldOverrides {
+				if _, _, err := applyFieldModifications(plan.MergedConfig, chosen, p); err != nil {
+					return 2, nil, "", nil, err
+				}
+			}
+			decisions[c.ID] = repo.ConflictDecision{
+				ID:      c.ID,
+				Req:     chosen,
+				Message: msg,
+			}
+		}
+		return 0, decisions, msg, nil, nil
+	}
+
+	if hasFieldOverrides {
+		return 2, nil, "", nil, errors.New("field options on sync/merge require --mine or --theirs")
+	}
+
+	// 95874d63: never ask if SHALL_AGENT is set, --json, not a terminal, or plumbing merge
+	if !allowInteractive || p.Bools["json"] || os.Getenv("SHALL_AGENT") != "" || !IsTerminal(a.Stdin) || !IsTerminal(a.Stdout) {
+		return 1, nil, "", nil, nil
+	}
+
+	// Interactive resolution (69c7cee1, c12110c6, 0729f67f)
+	// Release lock while waiting for user input!
+	tx.Lock.Release()
+	reader := bufio.NewReader(a.Stdin)
+	decisions := map[string]repo.ConflictDecision{}
+	var decisionMsgs []string
+	var tempFiles []string
+
+	for _, c := range plan.Conflicts {
+		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+		printConflictDiff(a.Stdout, c)
+
+		var chosen *core.Requirement
+		for chosen == nil {
+			fmt.Fprint(a.Stdout, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: ")
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+				return 0, nil, "", tempFiles, nil
+			}
+			ans := strings.TrimSpace(strings.ToLower(line))
+			switch ans {
+			case "m", "mine":
+				chosen = c.Mine.Req.Clone()
+			case "t", "theirs":
+				chosen = c.Theirs.Req.Clone()
+			case "q", "quit":
+				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+				return 0, nil, "", tempFiles, nil
+			case "e", "edit":
+				tf, res, eerr := editConflictInEditor(tx.Repo.Root, c)
+				if tf != "" {
+					tempFiles = append(tempFiles, tf)
+				}
+				if eerr != nil {
+					fmt.Fprintf(a.Stdout, "Editor error: %v\n", eerr)
+					continue
+				}
+				chosen = res
+			default:
+				fmt.Fprintln(a.Stdout, "Please enter m, t, e, or q.")
+			}
+		}
+
+		msg := p.Flags["m"]
+		if msg == "" {
+			for msg == "" {
+				fmt.Fprint(a.Stdout, "Reason for decision: ")
+				line, err := reader.ReadString('\n')
+				if err != nil {
+					tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+					return 0, nil, "", tempFiles, nil
+				}
+				norm, nerr := core.NormalizeString(line)
+				if nerr != nil || norm == "" {
+					fmt.Fprintln(a.Stdout, "Reason must not be empty.")
+					continue
+				}
+				msg = norm
+			}
+		} else {
+			var nerr error
+			msg, nerr = core.NormalizeString(msg)
+			if nerr != nil || msg == "" {
+				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+				return 2, nil, "", tempFiles, errors.New("-m message must not be empty")
+			}
+		}
+		decisions[c.ID] = repo.ConflictDecision{ID: c.ID, Req: chosen, Message: msg}
+		decisionMsgs = append(decisionMsgs, msg)
+	}
+
+	// Re-acquire lock before committing
+	lock, lerr := repo.AcquireLock(tx.Repo.GitCommonDir)
+	if lerr != nil {
+		return 2, nil, "", tempFiles, lerr
+	}
+	tx.Lock = lock
+
+	commitMsg := p.Flags["m"]
+	if commitMsg == "" {
+		commitMsg = strings.Join(decisionMsgs, "; ")
+	}
+	return 0, decisions, commitMsg, tempFiles, nil
+}
+
+// editConflictInEditor opens the Git editor on a temp file outside the repo with conflict markers.
+// Ref: 3c02b325, ee0d1129, def799d0, 185e5237, bf0d5c2b
+func editConflictInEditor(repoRoot string, c repo.Conflict) (string, *core.Requirement, error) {
+	tf, err := os.CreateTemp("", "shall-conflict-*.txt")
+	if err != nil {
+		return "", nil, err
+	}
+	tfPath := tf.Name()
+
+	var b strings.Builder
+	m, t := c.Mine.Req, c.Theirs.Req
+	writeField := func(name, mv, tv string) {
+		if mv == tv {
+			return
+		}
+		fmt.Fprintf(&b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
+	}
+	writeField("text", m.Content.Text, t.Content.Text)
+	writeField("formal", m.Content.Formal, t.Content.Formal)
+	writeField("formal-language", m.Content.FormalLanguage, t.Content.FormalLanguage)
+	writeField("status", m.Status, t.Status)
+	writeField("group", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
+	writeField("labels", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
+	writeField("rationale", m.Rationale, t.Rationale)
+
+	if _, err := tf.WriteString(b.String()); err != nil {
+		_ = tf.Close()
+		return tfPath, nil, err
+	}
+	_ = tf.Close()
+
+	editor := gitx.Editor(repoRoot)
+	cmd := exec.Command("sh", "-c", editor+` "$1"`, "--", tfPath)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return tfPath, nil, fmt.Errorf("editor failed: %w", err)
+	}
+
+	edited, err := os.ReadFile(tfPath)
+	if err != nil {
+		return tfPath, nil, err
+	}
+	text := string(edited)
+	if strings.Contains(text, "<<<<<<<") || strings.Contains(text, "=======") || strings.Contains(text, ">>>>>>>") {
+		return tfPath, nil, errors.New("conflict markers still present in edited file")
+	}
+
+	res := m.Clone()
+	var curField string
+	var curLines []string
+	flush := func() error {
+		if curField == "" {
+			return nil
+		}
+		val, err := core.NormalizeString(strings.Join(curLines, "\n"))
+		if err != nil {
+			return err
+		}
+		switch curField {
+		case "text":
+			if val == "" {
+				return errors.New("text must not be empty")
+			}
+			res.Content.Text = val
+		case "formal":
+			res.Content.Formal = val
+		case "formal-language":
+			res.Content.FormalLanguage = val
+		case "status":
+			if !core.IsValidStatus(val) {
+				return fmt.Errorf("invalid status %q", val)
+			}
+			res.Status = val
+		case "group":
+			gp, err := core.ParseGroupPath(val)
+			if err != nil {
+				return err
+			}
+			res.Group = gp
+		case "labels":
+			if val == "" {
+				res.Labels = nil
+			} else {
+				var ls []string
+				for _, x := range strings.Split(val, ",") {
+					ls = append(ls, strings.TrimSpace(x))
+				}
+				sort.Strings(ls)
+				res.Labels = ls
+			}
+		case "rationale":
+			res.Rationale = val
+		}
+		return nil
+	}
+
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(line, "# field: ") {
+			if err := flush(); err != nil {
+				return tfPath, nil, err
+			}
+			curField = strings.TrimSpace(strings.TrimPrefix(line, "# field: "))
+			curLines = nil
+		} else if curField != "" {
+			curLines = append(curLines, line)
+		}
+	}
+	if err := flush(); err != nil {
+		return tfPath, nil, err
+	}
+	return tfPath, res, nil
+}
+
+// computeIncomingAffected reports affected requirements for changes arriving via sync or plumbing merge (2c1bf788).
+func computeIncomingAffected(plan *repo.MergePlan, after *repo.Repository) []repo.Finding {
+	if plan.OursRepo == nil || after == nil {
+		return nil
+	}
+	trigger := map[string]bool{}
+	contentChanged := map[string]bool{}
+	for id, newLR := range after.Reqs {
+		if newLR.Req == nil {
+			continue
+		}
+		oldLR, existed := plan.OursRepo.Reqs[id]
+		if !existed || oldLR.Req == nil {
+			continue
+		}
+		if oldLR.Version != newLR.Version {
+			trigger[id] = true
+			contentChanged[id] = true
+		}
+		becameEnded := (oldLR.Req.Status != core.StatusRejected && oldLR.Req.Status != core.StatusRetired) &&
+			(newLR.Req.Status == core.StatusRejected || newLR.Req.Status == core.StatusRetired)
+		if becameEnded {
+			trigger[id] = true
+		}
+	}
+	if aff := repo.ComputeAffectedNotice(after, trigger, contentChanged); aff != nil {
+		return []repo.Finding{*aff}
+	}
+	return nil
+}

@@ -101,6 +101,14 @@ func (a *App) Run(args []string) int {
 		code, err = a.cmdPrime(rest)
 	case "recover":
 		code, err = a.cmdRecover(rest)
+	case "remote":
+		code, err = a.cmdRemote(rest)
+	case "clone":
+		code, err = a.cmdClone(rest)
+	case "sync":
+		code, err = a.cmdSync(rest)
+	case "plumbing":
+		code, err = a.cmdPlumbing(rest)
 	default:
 		err = fmt.Errorf("unknown command %q (run shall --help)", cmd)
 		code = 2

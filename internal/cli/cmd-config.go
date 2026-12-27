@@ -391,7 +391,15 @@ func (a *App) cmdField(args []string) (int, error) {
 	if changed {
 		msg := p.Flags["m"]
 		if msg == "" {
-			msg = fmt.Sprintf("field %s %s", action, name)
+			if action == "add" {
+				parts := []string{"field", "add", name, "--type", p.Flags["type"], "--default", p.Flags["default"]}
+				if p.Bools["content"] {
+					parts = append(parts, "--content")
+				}
+				msg = strings.Join(parts, " ")
+			} else {
+				msg = fmt.Sprintf("field %s %s", action, name)
+			}
 		} else {
 			msg, err = core.NormalizeString(msg)
 			if err != nil || msg == "" {

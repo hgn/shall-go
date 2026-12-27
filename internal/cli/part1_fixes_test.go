@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -232,6 +234,52 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		}
 		if len(errs) != 1 || errs[0].Code != "index" {
 			t.Fatalf("expected 1 index error for missing requirement, got %d: %+v", len(errs), errs)
+		}
+	})
+}
+
+// Checks:
+// - 4797c699-56b5-4b6b-beec-85c80ecca9b0:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
+func TestDefaultCommitMessages4797c699(t *testing.T) {
+	t.Run("field-add-includes-options", func(t *testing.T) {
+		dir := initTestRepo(t)
+		code, out, errOut := runCLI(t, dir, "", "field", "add", "x-prio", "--type", "integer", "--default", "1", "--content", "--json")
+		if code != 0 {
+			t.Fatalf("field add failed: %d %s %s", code, out, errOut)
+		}
+		msg, err := gitx.Run(dir, nil, "log", "-1", "--format=%s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg = strings.TrimSpace(msg)
+		for _, want := range []string{"field add x-prio", "--type integer", "--default 1", "--content"} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("field add default commit message %q missing %q", msg, want)
+			}
+		}
+	})
+
+	t.Run("recover-no-invented-commit-id", func(t *testing.T) {
+		dir := initTestRepo(t)
+		if code, out, errOut := runCLI(t, dir, "", "new", "--text", "Good", "-m", "add", "--json"); code != 0 {
+			t.Fatalf("new failed: %d %s %s", code, out, errOut)
+		}
+		// Break shall.toml in a bad commit
+		_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("broken = [\n"), 0644)
+		_, _ = gitx.Run(dir, nil, "add", "shall.toml")
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "bad commit")
+
+		code, out, errOut := runCLI(t, dir, "", "recover", "--json")
+		if code != 0 {
+			t.Fatalf("recover failed: %d %s %s", code, out, errOut)
+		}
+		msg, err := gitx.Run(dir, nil, "log", "-1", "--format=%s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg = strings.TrimSpace(msg)
+		if msg != "recover" {
+			t.Errorf("recover default commit message = %q, want %q", msg, "recover")
 		}
 	})
 }

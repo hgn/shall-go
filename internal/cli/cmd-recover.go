@@ -174,7 +174,14 @@ func (a *App) cmdRecover(args []string) (int, error) {
 
 		msg := p.Flags["m"]
 		if msg == "" {
-			msg = fmt.Sprintf("recover %s", Shorten(targetCommit, 8))
+			parts := []string{"recover"}
+			if p.Bools["history"] {
+				parts = append(parts, "--history")
+			}
+			if p.Bools["discard"] {
+				parts = append(parts, "--discard")
+			}
+			msg = strings.Join(parts, " ")
 		} else {
 			msg, err = core.NormalizeString(msg)
 			if err != nil || msg == "" {

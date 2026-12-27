@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/repo"
@@ -229,8 +228,4 @@ func nonNilFindings(f []repo.Finding) []repo.Finding {
 		return []repo.Finding{}
 	}
 	return f
-}
-
-func trimSpace(s string) string {
-	return strings.TrimSpace(s)
 }

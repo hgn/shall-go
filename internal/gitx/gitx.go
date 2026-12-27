@@ -414,33 +414,15 @@ func InstallHooks(gitCommonDir string) error {
 	}
 	for _, name := range []string{"pre-commit", "pre-merge-commit"} {
 		p := filepath.Join(hooksDir, name)
-		existing, err := os.ReadFile(p)
-		if err != nil && !os.IsNotExist(err) {
+		// vpsvrnkz, gxmrmvgj: existing hooks are kept unchanged.
+		if _, err := os.Stat(p); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
 			return err
 		}
-		if bytes.Contains(existing, []byte(hookMarkerStart)) {
-			continue
-		}
 		var out bytes.Buffer
-		if len(existing) == 0 {
-			out.WriteString("#!/bin/sh\n")
-			out.WriteString(hookScriptSnippet)
-		} else {
-			// Insert after shebang line if present, keeping existing hook intact
-			lines := strings.SplitN(string(existing), "\n", 2)
-			if strings.HasPrefix(lines[0], "#!") {
-				out.WriteString(lines[0])
-				out.WriteByte('\n')
-				out.WriteString(hookScriptSnippet)
-				if len(lines) > 1 {
-					out.WriteString(lines[1])
-				}
-			} else {
-				out.WriteString("#!/bin/sh\n")
-				out.WriteString(hookScriptSnippet)
-				out.Write(existing)
-			}
-		}
+		out.WriteString("#!/bin/sh\n")
+		out.WriteString(hookScriptSnippet)
 		if err := os.WriteFile(p, out.Bytes(), 0755); err != nil {
 			return err
 		}

@@ -2,3 +2,6 @@
 	path = requirements
 	url = https://github.com/hgn/shall-requirements.git
 	branch = main
+[submodule "tests"]
+	path = tests
+	url = https://github.com/hgn/shall-tests.git

@@ -60,7 +60,7 @@ func (a *App) Run(args []string) int {
 	rest := args[1:]
 
 	// Determine whether --json was requested (only for error formatting on failure)
-	wantJSON := hasJSONFlag(rest) && cmd != "prime"
+	wantJSON := hasJSONFlag(rest)
 
 	var code int
 	var err error

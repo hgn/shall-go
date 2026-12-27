@@ -169,6 +169,20 @@ func ValidateTermDescription(s string) error {
 	return nil
 }
 
+// ExtractTermName leniently extracts the "term" string from a TOML file if readable
+// and valid, for reporting Finding.Terms on damaged term files (d1d5541c).
+func ExtractTermName(data []byte) string {
+	var raw map[string]any
+	if _, err := toml.Decode(string(data), &raw); err != nil {
+		return ""
+	}
+	s, ok := raw["term"].(string)
+	if !ok || ValidateTermName(s, 128, "term") != nil {
+		return ""
+	}
+	return s
+}
+
 // ParseTerm strictly parses a terms/<hash>.toml file (9aa026d6, 3ba42c5c, bec73235, 2fcb5870, a66ddc99).
 func ParseTerm(data []byte) (*Term, error) {
 	var raw map[string]any

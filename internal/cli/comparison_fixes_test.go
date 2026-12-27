@@ -142,3 +142,57 @@ func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
 		})
 	}
 }
+
+// Checks:
+// - d1d5541c-1414-46a1-b28c-5018daaf4cea:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5
+// - 53ff3d44-fec5-44fe-aa4b-7793d7a16734:81f20fb66b8991d2e19442078eab891cfd234961555786f6db6db3d7c4437d6f
+func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
+	dir := initTestRepo(t)
+	runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "--abbreviation", "A", "-m", "add")
+	h := core.TermHash("Alpha")
+	p := filepath.Join(dir, "terms", h+".toml")
+	orig, _ := os.ReadFile(p)
+
+	// 1. Unknown key in term file -> format finding MUST include terms:["Alpha"]
+	t.Run("unknown-key", func(t *testing.T) {
+		_ = os.WriteFile(p, append(append([]byte(nil), orig...), []byte("\nextra = 1\n")...), 0644)
+		defer os.WriteFile(p, orig, 0644)
+		code, out, _ := runCLI(t, dir, "", "check", "--json")
+		if code != 1 || !strings.Contains(out, `"terms":["Alpha"]`) {
+			t.Errorf("expected terms:[\"Alpha\"] for unknown key, got %d: %s", code, out)
+		}
+	})
+
+	// 2. Wrong status in term file -> format finding MUST include terms:["Alpha"]
+	t.Run("wrong-status", func(t *testing.T) {
+		bad := strings.Replace(string(orig), `status = "active"`, `status = "bogus"`, 1)
+		_ = os.WriteFile(p, []byte(bad), 0644)
+		defer os.WriteFile(p, orig, 0644)
+		code, out, _ := runCLI(t, dir, "", "check", "--json")
+		if code != 1 || !strings.Contains(out, `"terms":["Alpha"]`) {
+			t.Errorf("expected terms:[\"Alpha\"] for wrong status, got %d: %s", code, out)
+		}
+	})
+
+	// 3. No log in term file -> format finding MUST include terms:["Alpha"]
+	t.Run("no-log", func(t *testing.T) {
+		idx := strings.Index(string(orig), "[[entry]]")
+		_ = os.WriteFile(p, orig[:idx], 0644)
+		defer os.WriteFile(p, orig, 0644)
+		code, out, _ := runCLI(t, dir, "", "check", "--json")
+		if code != 1 || !strings.Contains(out, `"terms":["Alpha"]`) {
+			t.Errorf("expected terms:[\"Alpha\"] for missing log, got %d: %s", code, out)
+		}
+	})
+
+	// 4. term-duplicate on add with colliding abbreviation -> MUST name BOTH terms
+	t.Run("term-duplicate-names-both", func(t *testing.T) {
+		code, out, _ := runCLI(t, dir, "", "term", "add", "Beta", "--description", "Second.", "--abbreviation", "A", "-m", "dup", "--json")
+		if code != 2 {
+			t.Fatalf("expected exit 2, got %d: %s", code, out)
+		}
+		if !strings.Contains(out, `"terms":["Alpha","Beta"]`) {
+			t.Errorf("expected terms:[\"Alpha\",\"Beta\"] on term-duplicate, got: %s", out)
+		}
+	})
+}

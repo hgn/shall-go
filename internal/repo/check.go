@@ -282,10 +282,15 @@ func (r *Repository) checkTermsDir(res *CheckResult) {
 		}
 		t, perr := core.ParseTerm(b)
 		if perr != nil {
+			var terms []string
+			if name := core.ExtractTermName(b); name != "" {
+				terms = []string{name}
+			}
 			res.Errors = append(res.Errors, Finding{
 				Code:    "format",
 				Message: fmt.Sprintf("terms/%s: %v", e.Name, perr),
 				IDs:     []string{},
+				Terms:   terms,
 			})
 			continue
 		}

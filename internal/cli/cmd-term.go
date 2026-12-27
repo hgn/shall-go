@@ -217,15 +217,19 @@ func (a *App) cmdTermAdd(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	// Check if term or abbreviation collides with any active term (431bcbee, 685e3d6a, 9a8a674a)
+	// Check if term or abbreviation collides with any active term (431bcbee, 685e3d6a, 9a8a674a, d1d5541c)
 	if conflict := findActiveTermConflict(tx.Repo.Terms, "", termStr, abbrStr); conflict != nil {
+		terms := []string{conflict.Term.Term}
+		if termStr != conflict.Term.Term {
+			terms = append(terms, termStr)
+		}
 		return 2, ErrWithFindings(
 			fmt.Sprintf("name already used by active term %q", conflict.Term.Term),
 			[]repo.Finding{{
 				Code:    "term-duplicate",
 				Message: fmt.Sprintf("name already used by active term %q", conflict.Term.Term),
 				IDs:     []string{},
-				Terms:   []string{conflict.Term.Term},
+				Terms:   terms,
 			}},
 		)
 	}
@@ -346,13 +350,17 @@ func (a *App) cmdTermModify(args []string) (int, error) {
 				return 2, fmt.Errorf("abbreviation %q must differ from term %q", newAbbr, t.Term)
 			}
 			if conflict := findActiveTermConflict(tx.Repo.Terms, lt.Hash, "", newAbbr); conflict != nil {
+				terms := []string{conflict.Term.Term}
+				if t.Term != conflict.Term.Term {
+					terms = append(terms, t.Term)
+				}
 				return 2, ErrWithFindings(
 					fmt.Sprintf("abbreviation %q already used by active term %q", newAbbr, conflict.Term.Term),
 					[]repo.Finding{{
 						Code:    "term-duplicate",
 						Message: fmt.Sprintf("abbreviation %q already used by active term %q", newAbbr, conflict.Term.Term),
 						IDs:     []string{},
-						Terms:   []string{conflict.Term.Term},
+						Terms:   terms,
 					}},
 				)
 			}

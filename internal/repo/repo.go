@@ -120,7 +120,7 @@ func OpenAtCommit(gitDir, commit, gitCommonDir string) (*Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LoadFromStore(store, "", gitCommonDir, false)
+	return LoadFromStore(store, gitDir, gitCommonDir, false)
 }
 
 // PartnerCacheDir returns the bare git repo path inside <gitCommonDir>/shall/partners/<hash>
@@ -252,7 +252,13 @@ func (r *Repository) loadPartners(remotes []core.RemoteDecl, baseDir, gitCommonD
 			r.Partners = append(r.Partners, pr)
 			continue
 		}
-		pRepo, err := OpenAtCommit(cacheDir, item.decl.Commit, gitCommonDir)
+		pStore, serr := NewGitTreeStore(cacheDir, item.decl.Commit)
+		if serr != nil {
+			pr.Missing = true
+			r.Partners = append(r.Partners, pr)
+			continue
+		}
+		pRepo, err := LoadFromStore(pStore, "", gitCommonDir, true)
 		if err != nil {
 			pr.Missing = true
 			r.Partners = append(r.Partners, pr)

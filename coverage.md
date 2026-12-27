@@ -1,9 +1,10 @@
 # Requirement Test Coverage
 
-Generated against `requirements/` commit `04cab4505cabea2a1aee9a37583fb1a4b9116da1`.
-- Total active requirements: **540**
-- Directly tested (named by full anchor in `*_test.go`): **521**
-- Not tested (non-programmatically-testable goals, decisions, meta-rules, or build/platform properties): **19**
+Generated against `requirements/` commit `98f2a60746aa6f9699e77e80dedef045eecdb2c2`.
+- Total active requirements: **558**
+- Directly tested (named by full anchor in `*_test.go`): **522**
+- Open / not implemented yet (`commands:graph`, deferred per user instruction): **16**
+- Not tested (non-programmatically-testable goals, decisions, meta-rules, or build/platform properties): **20**
 
 ## attachments
 
@@ -26,6 +27,7 @@ Generated against `requirements/` commit `04cab4505cabea2a1aee9a37583fb1a4b9116d
 - `hvwthhpvwyhwrqkh:9f6c420cb0ddccf842627335c5fd7ba12ba5794effe739a89d2db6d9d12bb11f` — `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
 - `jrjjnhmwnwyhqjnp:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640` — `internal/cli/review_fixes_test.go:TestOutdatedAgainstSnapshotNewerAnchorIsUnknown`
 - `kpqtwnhhqxsvyzkg:bfe63d9a8df6285d6a6b956de69acdd029f0e13ade2ed6f207bf913fdade5f25` — `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
+- `kykpzqnwtwnjtzxw:e8ae7cd1f31534ecaeed88a56683b81e227ed38ead92d4f555b3feb29c658ae4` — `internal/cli/comparison_fixes_test.go:TestOutdatedPartnerAnchorsKykpzqnw`
 - `kyzytphqvzrmqkjg:65914b060fd13afeea3c3dc51db7d736d2ac6524eccb563f9d176abd0eb50590` — `internal/cli/coverage_commands_test.go:TestCommandsCompareCoverage`
 - `kzsgjjxjqjgktzwx:5047d3e78dd25fccf4f2ec4372432d7720869b9306f1bde13706319430cc026c` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`
 - `mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`, `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`, `internal/cli/terms_and_refs_test.go:TestCommitAndBranchRefRules`
@@ -80,6 +82,25 @@ Generated against `requirements/` commit `04cab4505cabea2a1aee9a37583fb1a4b9116d
 - `yprmyrmnvvsgntqw:de3141aba02857035e9c0343c88ddb24a5907a8eac2744d52b7b180fd2607164` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`
 - `yvthprmxngwykngq:b0ac6fbdef721ccc0af3307f6f91cce852dda5fee019270a9ca73c9190d21dd5` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
 - `zvkmsngpvmjqgsww:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e` — `internal/cli/cli_test.go:TestHelpVersionAndFlagValidation`, `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
+
+## commands:graph
+
+- `jnvgvthjrksnhspn:ff0d535e5aba632d1944ab5a74dafbb8b6672b5780d3f95e758c32e2fbd9b9a4` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `jxwrrsjwmpwkmyjm:6397438d15509b49690bee80ceff674578b65f094bef264f23830dda87510c41` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `kjtgmnpgvgqwjzhq:39856c4be11b111f68eec1047b852c8fc375f91f25becb9a57d67dbbb5a19fd9` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `kqzpjxkwtjhxxwjm:a779c1fdacb168354ec7c5f868de91a065aa5140ab4df74231dd402ca9821707` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `nnkhgtgjnngyvkmh:46a7778b42026271de8031ff71800797bac293c00edc269291ab76d143740d07` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `pwpzjwygxghxwykq:69ec05c9a27fcac43f80042c600ca6c6d2dd7bf197918faaa22d5d24370c4eb1` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `pynthvrmqjvmrwvw:8ee6a740fdf6e337d9df63a7d95644dac7b2d2da36ed017e493804ae634e38d4` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `pzhstpwmnsjzshnk:ef4a53a5db9b2e48c51e21da9028897c448bd9daab0e87d2c69b7c0298c32dbd` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `rhmgwpqphxqrtqyg:a086a60ec21f9e5b1f7733029ac8b4fbe01efb2a6629ffaf897b789b69f74be9` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `rhpqwxqnsvszpjpt:94ac12020bdbdb61748dac622df2347d15894aa80299f4c3b9850b551ca2c713` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `symrynnmjhxpmzvs:ce61bae2b36b27979c5e2758af3bfb81d6083b5cc39a723211dedcfc73caca72` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `tgrpgyjvwmvhnxvs:cde4719b448940b4812dae66abd7d20efef14e0f20323ad90437c1f5173b90b7` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `tyxstpsmpjwktznm:b82e951aa5b19701eb32b5eec6ec34ddec6dd83ee327979981fd196e7cfe3be9` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `vkyrxxwwpqkkhvtq:b64368f204d683ec11c75a4126e6134bf8b121fccd9b3e1db7afd7d6e1a90a0f` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `wqjqwrrgjqszwqqq:92da209144e2ef6ef31443e9e60f1a3a7ef2e1996f17a091473735a2edc18b12` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
+- `ywttntwwwkwhsrtj:bccdf28e6e94ee304334e118a14d5c5bb5fb2d7a459a55dd90b73e23acf74abf` — not tested (open: `commands:graph` not implemented yet, deferred to a later order)
 
 ## commands:partners
 
@@ -524,6 +545,7 @@ Generated against `requirements/` commit `04cab4505cabea2a1aee9a37583fb1a4b9116d
 - `srktqxxjtqprqzmg:eb63b3edd959f8a6a4e150236299fce3366ed6992bdcea6fce4a55b69545cdf1` — `internal/cli/links_attachments_test.go:TestLinksCyclesAndAffected`
 - `txtrjyjvymwmmrgw:6eec0237791ce83cff17aa3965d078b3fb7c5de1f7b45e5bc1134b438dba2d08` — `internal/cli/coverage_read_fields_links_test.go:TestLinksCoverage`
 - `wsvsmrgywktxyhvj:db272a891597a364301ab5fd054ee5bffde3ed0d029c57e2393537e70943f792` — `internal/cli/coverage_read_fields_links_test.go:TestLinksCoverage`
+- `xtzvhkpmpmxvzrjx:68b745f460bbf07d23c17655550f730354f3c4fe01468eded556946253f82e81` — not tested — high-level goal (hlr) refined by `commands:graph` (deferred to a later order)
 - `xwhkpsqhnjwwmhrk:4bf6ee06a427134cfa05c861b1cf99f39c10e19a21c58fc3bbf21233efbed9ad` — `internal/cli/coverage_read_fields_links_test.go:TestLinksCoverage`
 - `ywyhtpvyrjgvrhpp:774847db1b09e32d43fc61037395fb15fe1ea08de93e62b9cc71f2c7b5cb8257` — `internal/cli/coverage_read_fields_links_test.go:TestLinksCoverage`
 

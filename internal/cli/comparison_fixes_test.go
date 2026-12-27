@@ -610,3 +610,46 @@ func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
 		t.Fatalf("expected history-repaired notice, got: %s", chkOut)
 	}
 }
+
+// Checks:
+// - kykpzqnwtwnjtzxw:e8ae7cd1f31534ecaeed88a56683b81e227ed38ead92d4f555b3feb29c658ae4
+func TestOutdatedPartnerAnchorsKykpzqnw(t *testing.T) {
+	base := t.TempDir()
+	partner := filepath.Join(base, "partner")
+	runCLI(t, base, "", "init", partner)
+	_, pOut, _ := runCLI(t, partner, "", "new", "--text", "Partner v1", "-m", "add", "--json")
+	var pr struct{ Changed []struct{ ID string } }
+	_ = json.Unmarshal([]byte(pOut), &pr)
+	pid := pr.Changed[0].ID
+	_, showP1, _ := runCLI(t, partner, "", "show", pid, "--json")
+	var sp1 struct{ Requirement struct{ Version string } }
+	_ = json.Unmarshal([]byte(showP1), &sp1)
+	v1 := sp1.Requirement.Version
+
+	mainRepo := filepath.Join(base, "main")
+	runCLI(t, base, "", "init", mainRepo)
+	// Relative URL to partner
+	code, out, errOut := runCLI(t, mainRepo, "", "remote", "add", "sys", "../partner", "-m", "add partner", "--json")
+	if code != 0 {
+		t.Fatalf("remote add: %d %s %s", code, out, errOut)
+	}
+	runCLI(t, mainRepo, "", "snapshot", "new", "--name", "before", "-m", "snap")
+
+	// Partner changes, main has NOT updated yet -> anchor is still current at recorded commit
+	runCLI(t, partner, "", "modify", pid, "--text", "Partner v2", "-m", "partner edit")
+	code, out, errOut = runCLI(t, mainRepo, "", "outdated", pid+":"+v1, "--json")
+	if code != 0 || !strings.Contains(out, `"current":1`) {
+		t.Fatalf("expected partner anchor current before remote update, got %d: %s %s", code, out, errOut)
+	}
+
+	// After remote update -> anchor is changed, while --snapshot before is still current
+	runCLI(t, mainRepo, "", "remote", "update", "sys", "-m", "update partner")
+	code, out, _ = runCLI(t, mainRepo, "", "outdated", pid+":"+v1, "--json")
+	if code != 1 || !strings.Contains(out, `"changed"`) || !strings.Contains(out, "partner edit") {
+		t.Fatalf("expected partner anchor changed after remote update, got %d: %s", code, out)
+	}
+	code, out, errOut = runCLI(t, mainRepo, "", "outdated", "--snapshot", "before", pid+":"+v1, "--json")
+	if code != 0 || !strings.Contains(out, `"current":1`) {
+		t.Fatalf("expected partner anchor current against snapshot before, got %d: %s %s", code, out, errOut)
+	}
+}

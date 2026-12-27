@@ -1,7 +1,7 @@
 # Implementation Progress
 
 ## Status
-All active requirements at `requirements/` commit `04cab4505cabea2a1aee9a37583fb1a4b9116da1` (540 active requirements, with 16-letter consonant requirement IDs from `ghjkmnpqrstvwxyz`) are implemented and built to `./bin/shall`.
+All active requirements at `requirements/` commit `98f2a60746aa6f9699e77e80dedef045eecdb2c2` except the deferred `commands:graph` group (541 / 558 active requirements, with 16-letter consonant requirement IDs from `ghjkmnpqrstvwxyz`) are implemented and built to `./bin/shall`.
 
 - **Core (`internal/core`):** RFC 8785 canonical JSON, SHA-256 hashing, Unicode NFC normalization, 16-letter random IDs (`ghjkmnpqrstvwxyz`), TOML 1.0 parsers/formatters (requirements, config, logs, snapshots, and glossary terms `terms/<hash>.toml` with default terms), log DAG validation and replay. Verified against all attached example hashes.
 - **Git & Repo (`internal/gitx`, `internal/repo`):** `FSStore`, `GitTreeStore`, persistent `git --no-replace-objects cat-file --batch` reader with native Git tree parsing and tree-OID/blob-OID caching, strict commit ID and local/`origin/` branch resolution, `flock` locking on `<git-common-dir>/shall.lock`, `SHALL_COMMIT` hooks with byte-for-byte renewal of outdated hooks on write commands (skipped in Git submodules), `git commit --only` scoped to Shall paths (`shall.toml`, `shall.index`, `.gitattributes`, `requirements`, `snapshots`, `terms`), `GIT_AUTHOR_DATE` support, integrity checker (`check`, single-cause reporting), history soundness (`check --history`, including term/term-log monotonicity and pre-push verification in `sync`), partner fetching (including partner terms), snapshot reconstruction, and out-of-tree 3-way semantic merge (`merge-tree` + temporary index + `commit-tree` + `merge --ff-only`, including term log merging and conflict resolution).
@@ -12,4 +12,6 @@ All active requirements at `requirements/` commit `04cab4505cabea2a1aee9a37583fb
 - `gjkgyypxmvgyzsxk:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2`: On a generated repository with 1000 requirements (`TestPerf1000Requirements0230ee6d`), `shall list --json` took **133 ms**, `shall show <id> --json` took **134 ms**, and `shall modify <id> ... --json` took **338 ms** (under `go test -race`: 572 ms / 495 ms / 1.04 s).
 
 ## Known Limitations / Open Items
-- **Direct test coverage:** 521 / 540 active requirements have dedicated tests naming their full anchor in `*_test.go`; the remaining 19 are non-programmatically-testable goals (`hlr`), architecture decisions (`adr`), meta-rules, or build/platform properties, each documented with its reason in `coverage.md`.
+- **Deferred feature:** `commands:graph` (16 active requirements, plus HLR `xtzvhkpmpmxvzrjx:68b745f460bbf07d23c17655550f730354f3c4fe01468eded556946253f82e81`) is not implemented yet per user instruction.
+- **Direct test coverage:** 522 / 558 active requirements have dedicated tests naming their full anchor in `*_test.go`; 16 are deferred (`commands:graph`); the remaining 20 are non-programmatically-testable goals (`hlr`), architecture decisions (`adr`), meta-rules, or build/platform properties, each documented with its reason in `coverage.md`.
+- **Shared conformance suite (`tests/run.py ./bin/shall`):** 115 / 115 cases passing.

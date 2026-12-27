@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,11 +15,28 @@ import (
 )
 
 // Finding represents an integrity error or notice.
-// Ref: 1b65b15e-f9eb-453c-b520-59c3e5e18033, 906cfb3b-7d77-4700-929c-537f4265ce11
+// Ref: 1b65b15e-f9eb-453c-b520-59c3e5e18033, 906cfb3b-7d77-4700-929c-537f4265ce11, 390be0ce-b420-4807-b6b8-dcbd7b8d0cd5
 type Finding struct {
 	Code    string   `json:"code"`
 	Message string   `json:"message"`
 	IDs     []string `json:"ids"`
+}
+
+// MarshalJSON ensures Finding.IDs is always a sorted non-nil slice in JSON (390be0ce).
+func (f Finding) MarshalJSON() ([]byte, error) {
+	ids := make([]string, len(f.IDs))
+	copy(ids, f.IDs)
+	sort.Strings(ids)
+	type alias struct {
+		Code    string   `json:"code"`
+		Message string   `json:"message"`
+		IDs     []string `json:"ids"`
+	}
+	return json.Marshal(alias{
+		Code:    f.Code,
+		Message: f.Message,
+		IDs:     ids,
+	})
 }
 
 // LoadedReq holds a loaded requirement along with its log, versions, and metadata.

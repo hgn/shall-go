@@ -6,13 +6,29 @@
     "compared-with": {
       "anyOf": [
         {
-          "$ref": "common.json#/$defs/commit"
+          "type": "object",
+          "properties": {
+            "snapshot": {
+              "$ref": "common.json#/$defs/hash"
+            }
+          },
+          "required": [
+            "snapshot"
+          ]
         },
         {
-          "$ref": "common.json#/$defs/hash"
+          "type": "object",
+          "properties": {
+            "commit": {
+              "$ref": "common.json#/$defs/commit"
+            }
+          },
+          "required": [
+            "commit"
+          ]
         }
       ],
-      "description": "The commit, or the ID of the snapshot."
+      "description": "The state the anchors were compared with."
     },
     "current": {
       "type": "integer",

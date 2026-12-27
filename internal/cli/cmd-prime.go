@@ -69,7 +69,7 @@ Requirements are never deleted. Declare groups/labels/fields before use.
 SNAPSHOTS
   shall snapshot new --name release-1.0 --json
   shall list --snapshot release-1.0 --json
-  shall diff release-1.0 --json
+  shall diff --since-snapshot release-1.0 --json
 
 EXCHANGE
   shall sync --json

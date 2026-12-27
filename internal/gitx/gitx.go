@@ -206,21 +206,29 @@ func ShallUncommittedFiles(dir string) ([]string, error) {
 	return files, nil
 }
 
-// StageAndCommit stages all Shall files and creates a Git commit with the given message and UTC date.
+// StageAndCommit stages all Shall files and creates a Git commit containing ONLY Shall files,
+// leaving staged, unstaged, and untracked non-Shall files untouched (9f2b2a26).
 // Returns the new commit hash.
 func StageAndCommit(dir, message string, date time.Time) (string, error) {
-	// Stage all changes in Shall paths (including deletions)
+	// Collect Shall paths that exist in the working tree or are tracked in HEAD/index
+	var commitPaths []string
+	hasHead := HasCommits(dir)
 	for _, p := range ShallPaths {
 		full := filepath.Join(dir, p)
 		_, statErr := os.Stat(full)
-		// Always try git add -A -- <p> if it exists or is tracked
 		if statErr == nil {
 			if _, err := Run(dir, nil, "add", "-A", "--", p); err != nil {
 				return "", err
 			}
-		} else {
-			// Might have been deleted from working tree (e.g. recover)
-			_, _ = Run(dir, nil, "add", "-A", "--", p)
+			commitPaths = append(commitPaths, p)
+			continue
+		}
+		// Might have been deleted from working tree (e.g. recover)
+		if hasHead {
+			if lsOut, err := Run(dir, nil, "ls-tree", "HEAD", "--", p); err == nil && strings.TrimSpace(lsOut) != "" {
+				_, _ = Run(dir, nil, "add", "-A", "--", p)
+				commitPaths = append(commitPaths, p)
+			}
 		}
 	}
 	dateStr := date.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
@@ -229,7 +237,8 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 		"GIT_AUTHOR_DATE=" + dateStr,
 		"GIT_COMMITTER_DATE=" + dateStr,
 	}
-	if _, err := Run(dir, env, "commit", "-m", message); err != nil {
+	args := append([]string{"commit", "--only", "-m", message, "--"}, commitPaths...)
+	if _, err := Run(dir, env, args...); err != nil {
 		return "", err
 	}
 	return HeadCommit(dir)

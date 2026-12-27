@@ -8,53 +8,133 @@ import (
 	"strings"
 
 	"github.com/hgn/shall-go/internal/core"
+	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/hgn/shall-go/internal/repo"
 )
 
-// cmdDiff implements `shall diff <snapshot> [<snapshot>]` and `shall diff <anchor> <anchor>`.
-// Ref: 4e9b992a, 80b795e2, 8ff35796, f8f50e77, 3f9022d2, 1bca116b, 0a652fea, a8207560, 42beaf88, 4e5eda69
+// cmdDiff implements `shall diff --since-snapshot|--since-commit <ref> [--until-snapshot|--until-commit <ref>]`
+// and `shall diff <anchor> <anchor>`.
+// Ref: 4e9b992a, e7716eaa, 12b0dbc7, 80b795e2, f8f50e77, 3f9022d2, 1bca116b, 0a652fea, a8207560, 42beaf88, 4e5eda69, e684e845
 func (a *App) cmdDiff(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
+		{Name: "since-snapshot"},
+		{Name: "since-commit"},
+		{Name: "until-snapshot"},
+		{Name: "until-commit"},
 		{Name: "json", IsBool: true},
 	}, false, a.Stdin, false)
 	if err != nil {
 		return 2, err
 	}
-	if len(p.Args) != 1 && len(p.Args) != 2 {
-		return 2, errors.New("usage: shall diff <snapshot> [<snapshot>] | shall diff <anchor> <anchor>")
-	}
 	jsonMode := p.Bools["json"]
+
+	hasSinceSnap := p.HasFlag("since-snapshot")
+	hasSinceCommit := p.HasFlag("since-commit")
+	hasUntilSnap := p.HasFlag("until-snapshot")
+	hasUntilCommit := p.HasFlag("until-commit")
+	hasStateOpts := hasSinceSnap || hasSinceCommit || hasUntilSnap || hasUntilCommit
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
 		return 2, err
 	}
 
-	// 8ff35796: take argument as complete name or directory name of snapshot first,
-	// then as an anchor, then as a shortened ID of a snapshot.
-	if len(p.Args) == 1 {
-		snap1, err := r.ResolveSnapshot(p.Args[0])
-		if err != nil {
-			return 2, err
+	if hasStateOpts {
+		// e7716eaa: state options cannot be combined with positional anchor arguments
+		if len(p.Args) > 0 {
+			return 2, errors.New("diff state options cannot be combined with anchor arguments")
 		}
-		return a.diffSnapshots(r, snap1, nil, jsonMode)
+		// 4e9b992a: exactly one of --since-snapshot or --since-commit, at most one of --until-*
+		if hasSinceSnap && hasSinceCommit {
+			return 2, errors.New("only one of --since-snapshot and --since-commit may be given")
+		}
+		if !hasSinceSnap && !hasSinceCommit {
+			return 2, errors.New("diff requires --since-snapshot or --since-commit")
+		}
+		if hasUntilSnap && hasUntilCommit {
+			return 2, errors.New("only one of --until-snapshot and --until-commit may be given")
+		}
+
+		var r1 *repo.Repository
+		var errs1 []repo.Finding
+		var fromRef map[string]any
+		if hasSinceSnap {
+			snap, serr := r.ResolveSnapshot(p.Flags["since-snapshot"])
+			if serr != nil {
+				return 2, serr
+			}
+			r1, errs1, err = r.ReconstructAtSnapshot(snap)
+			if err != nil {
+				return 2, err
+			}
+			fromRef = map[string]any{"snapshot": snap.Meta.ID}
+		} else {
+			cr, hash, cerr := openCommitForCompare(r, p.Flags["since-commit"])
+			if cerr != nil {
+				return 2, cerr
+			}
+			r1 = cr
+			fromRef = map[string]any{"commit": hash}
+		}
+
+		var r2 *repo.Repository
+		var errs2 []repo.Finding
+		var toRef any
+		if hasUntilSnap {
+			snap, serr := r.ResolveSnapshot(p.Flags["until-snapshot"])
+			if serr != nil {
+				return 2, serr
+			}
+			r2, errs2, err = r.ReconstructAtSnapshot(snap)
+			if err != nil {
+				return 2, err
+			}
+			toRef = map[string]any{"snapshot": snap.Meta.ID}
+		} else if hasUntilCommit {
+			cr, hash, cerr := openCommitForCompare(r, p.Flags["until-commit"])
+			if cerr != nil {
+				return 2, cerr
+			}
+			r2 = cr
+			toRef = map[string]any{"commit": hash}
+		} else {
+			r2 = r
+			toRef = nil
+		}
+
+		return a.diffStates(r1, r2, fromRef, toRef, append(errs1, errs2...), jsonMode)
 	}
 
-	k1, s1, a1, err := classifyDiffArg(r, p.Args[0])
+	// e7716eaa: positional arguments are two anchors
+	if len(p.Args) != 2 {
+		return 2, errors.New("usage: shall diff --since-snapshot|--since-commit <ref> [--until-snapshot|--until-commit <ref>] | shall diff <anchor> <anchor>")
+	}
+	a1, err := resolveDiffAnchor(r, p.Args[0])
 	if err != nil {
 		return 2, err
 	}
-	k2, s2, a2, err := classifyDiffArg(r, p.Args[1])
+	a2, err := resolveDiffAnchor(r, p.Args[1])
 	if err != nil {
 		return 2, err
-	}
-	if k1 != k2 {
-		return 2, errors.New("cannot diff a snapshot against an anchor")
-	}
-	if k1 == "snapshot" {
-		return a.diffSnapshots(r, s1, s2, jsonMode)
 	}
 	return a.diffAnchors(r, a1, a2, jsonMode)
+}
+
+func openCommitForCompare(r *repo.Repository, ref string) (*repo.Repository, string, error) {
+	out, err := gitx.Run(r.Root, nil, "--no-replace-objects", "rev-parse", "--verify", ref+"^{commit}")
+	if err != nil {
+		return nil, "", fmt.Errorf("unknown commit %q", ref)
+	}
+	commit := strings.TrimSpace(out)
+	// 12b0dbc7: fail if the commit contains no Shall repository
+	if !repo.HasFileInCommit(r.Root, commit, "shall.toml") {
+		return nil, "", fmt.Errorf("commit %s does not contain a Shall repository", commit)
+	}
+	cr, err := repo.OpenAtCommit(r.Root, commit, r.GitCommonDir)
+	if err != nil {
+		return nil, "", err
+	}
+	return cr, commit, nil
 }
 
 type resolvedAnchor struct {
@@ -64,58 +144,34 @@ type resolvedAnchor struct {
 	Content core.Content
 }
 
-func classifyDiffArg(r *repo.Repository, arg string) (kind string, snap *repo.LoadedSnapshot, anc *resolvedAnchor, err error) {
-	// 1. Exact snapshot name or directory name
-	var byName []*repo.LoadedSnapshot
-	for _, s := range r.Snapshots {
-		if s.Meta.Name == arg {
-			byName = append(byName, s)
-		}
-	}
-	if len(byName) == 1 {
-		return "snapshot", byName[0], nil, nil
-	}
-	if len(byName) > 1 {
-		return "", nil, nil, fmt.Errorf("ambiguous snapshot name %q", arg)
-	}
-	for _, s := range r.Snapshots {
-		if s.DirName == arg {
-			return "snapshot", s, nil, nil
-		}
-	}
-
-	// 2. Anchor (or ID -> current version, 163efddd)
+func resolveDiffAnchor(r *repo.Repository, arg string) (*resolvedAnchor, error) {
 	idPart := arg
 	verPart := ""
 	if idx := strings.IndexByte(arg, ':'); idx >= 0 {
 		idPart = arg[:idx]
 		verPart = arg[idx+1:]
 	}
-	if fullID, rerr := r.ResolveID(idPart, true); rerr == nil {
-		lr, _ := r.FindRequirement(fullID)
-		if lr != nil && lr.Req != nil {
-			ver := lr.Version
-			if verPart != "" {
-				ver, err = repo.ResolveVersion(lr, verPart)
-				if err != nil {
-					return "", nil, nil, err
-				}
-			}
-			return "anchor", nil, &resolvedAnchor{
-				ID:      fullID,
-				Version: ver,
-				LR:      lr,
-				Content: lr.Versions[ver],
-			}, nil
+	fullID, err := r.ResolveID(idPart, true)
+	if err != nil {
+		return nil, err
+	}
+	lr, _ := r.FindRequirement(fullID)
+	if lr == nil || lr.Req == nil {
+		return nil, fmt.Errorf("requirement %s cannot be read", fullID)
+	}
+	ver := lr.Version
+	if verPart != "" {
+		ver, err = repo.ResolveVersion(lr, verPart)
+		if err != nil {
+			return nil, err
 		}
 	}
-
-	// 3. Shortened ID of a snapshot
-	if s, serr := r.ResolveSnapshot(arg); serr == nil {
-		return "snapshot", s, nil, nil
-	}
-
-	return "", nil, nil, fmt.Errorf("argument %q is neither a snapshot nor an anchor", arg)
+	return &resolvedAnchor{
+		ID:      fullID,
+		Version: ver,
+		LR:      lr,
+		Content: lr.Versions[ver],
+	}, nil
 }
 
 func (a *App) diffAnchors(r *repo.Repository, a1, a2 *resolvedAnchor, jsonMode bool) (int, error) {
@@ -154,29 +210,7 @@ func (a *App) diffAnchors(r *repo.Repository, a1, a2 *resolvedAnchor, jsonMode b
 	return 0, nil
 }
 
-func (a *App) diffSnapshots(r *repo.Repository, snap1, snap2 *repo.LoadedSnapshot, jsonMode bool) (int, error) {
-	r1, errs1, err := r.ReconstructAtSnapshot(snap1)
-	if err != nil {
-		return 2, err
-	}
-	var r2 *repo.Repository
-	var errs2 []repo.Finding
-	var toID any
-	if snap2 == nil {
-		r2 = r
-		toID = nil
-	} else {
-		r2, errs2, err = r.ReconstructAtSnapshot(snap2)
-		if err != nil {
-			return 2, err
-		}
-		toID = snap2.Meta.ID
-	}
-
-	var allErrs []repo.Finding
-	allErrs = append(allErrs, errs1...)
-	allErrs = append(allErrs, errs2...)
-
+func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef any, allErrs []repo.Finding, jsonMode bool) (int, error) {
 	var newIDs []string
 	var missingIDs []string
 	type diffChanged struct {
@@ -289,8 +323,8 @@ func (a *App) diffSnapshots(r *repo.Repository, snap1, snap2 *repo.LoadedSnapsho
 
 	if jsonMode {
 		out := map[string]any{
-			"from":     snap1.Meta.ID,
-			"to":       toID,
+			"from":     fromRef,
+			"to":       toRef,
 			"new":      newIDs,
 			"missing":  missingIDs,
 			"changed":  changedList,

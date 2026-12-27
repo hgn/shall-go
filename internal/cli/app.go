@@ -182,8 +182,8 @@ Commands:
   field [add <name> --type <t> --default <v> [--content] | remove <name>] [-m <message>]
   remote [add <name> <url> | remove <name> | update <name> [<commit>] [--accept-rewritten]] [-m <message>]
   snapshot [new --name <name> [--description <text>]] [-m <message>]
-  diff (<snapshot> [<snapshot>] | <anchor> <anchor>)
-  outdated <anchor>... [--against <ref>]
+  diff (--since-snapshot|--since-commit <ref> [--until-snapshot|--until-commit <ref>] | <anchor> <anchor>)
+  outdated <anchor>... [--snapshot <snap> | --commit <commit> | --branch <branch>]
   check [--history]
   recover [--history] [--discard] [--dry-run] [-m <message>]
   sync [<url>] [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>]

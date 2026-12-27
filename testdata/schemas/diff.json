@@ -21,7 +21,26 @@
           ]
         },
         {
-          "$ref": "common.json#/$defs/hash"
+          "type": "object",
+          "properties": {
+            "snapshot": {
+              "$ref": "common.json#/$defs/hash"
+            }
+          },
+          "required": [
+            "snapshot"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "$ref": "common.json#/$defs/commit"
+            }
+          },
+          "required": [
+            "commit"
+          ]
         }
       ]
     },
@@ -43,7 +62,26 @@
           ]
         },
         {
-          "$ref": "common.json#/$defs/hash"
+          "type": "object",
+          "properties": {
+            "snapshot": {
+              "$ref": "common.json#/$defs/hash"
+            }
+          },
+          "required": [
+            "snapshot"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "$ref": "common.json#/$defs/commit"
+            }
+          },
+          "required": [
+            "commit"
+          ]
         },
         {
           "type": "null"

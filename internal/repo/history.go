@@ -513,18 +513,19 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			if len(headCS.MissingSnaps) > 0 {
 				parts = append(parts, fmt.Sprintf("missing snapshots: %s", strings.Join(headCS.MissingSnaps, ", ")))
 			}
-			if len(parts) == 0 {
-				parts = append(parts, "current commit has integrity errors")
+			// 5eb2c1dd: only report history error if requirements, log entries, or snapshots are missing;
+			// if HEAD is unsound only due to its own integrity errors, check already reports those.
+			if len(parts) > 0 {
+				sort.Strings(ids)
+				if ids == nil {
+					ids = []string{}
+				}
+				rep.Errors = append(rep.Errors, Finding{
+					Code:    "history",
+					Message: fmt.Sprintf("current commit is not sound: %s", strings.Join(parts, "; ")),
+					IDs:     ids,
+				})
 			}
-			sort.Strings(ids)
-			if ids == nil {
-				ids = []string{}
-			}
-			rep.Errors = append(rep.Errors, Finding{
-				Code:    "history",
-				Message: fmt.Sprintf("current commit is not sound: %s", strings.Join(parts, "; ")),
-				IDs:     ids,
-			})
 		} else {
 			earlierUnsound := false
 			for _, c := range rep.Order {

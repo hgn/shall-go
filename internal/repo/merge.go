@@ -375,7 +375,16 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 
 	if plan.FastForward {
-		// Validate target commit soundness before fast-forwarding (6a1e97ac)
+		// Validate target commit integrity and history soundness before fast-forwarding (00ac0f44, 6a1e97ac)
+		if plan.TheirsRepo != nil {
+			chk := plan.TheirsRepo.Check()
+			if chk.HasBlockingErrors() {
+				return "", nil, nil, &FindingsError{
+					Message:  fmt.Sprintf("incoming commit has integrity errors: %s", chk.Errors[0].Message),
+					Findings: chk.Errors,
+				}
+			}
+		}
 		hRep, herr := AnalyzeHistory(top, gitCommonDir, plan.TheirsCommit, plan.BaseCommit)
 		if herr != nil {
 			return "", nil, nil, herr

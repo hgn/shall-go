@@ -14,13 +14,13 @@ import (
 // - 729225c5-5dd7-4556-86db-2783c8118d4f:e4de8fe3ae7408f6fb9940299dc8153e581f1debe68e711e46935ba87395ce10
 // - 5a42668f-c90a-4c11-a667-b0bb7bc75f04:63a319fa2dc2b0864999e634822f91178ba157464ca615c0c55f58cb19b819be
 // - a8bd264e-cf3e-4af3-872f-7ad7bbc9e328:0e331e7f2f70b7dc9d7b2a62c23805a22a6d3fc12d9985762bea98d777da5988
-// - 4e9b992a-965a-42f9-b150-2684b3149733:270057e67d51f5760d185a61f29514467eaa9dae28ecde44531b16968471c623
+// - 4e9b992a-965a-42f9-b150-2684b3149733:51ae2a2a44770d8fdee106fb8fe476da829bd8b4bae8b88cf2a49db625e064f1
 // - 80b795e2-246a-43bd-a1b1-fa0620529747:bc54a1687d1bf4abfc9f4b61e6dc62b387c5b5ec1fdbb036a94eea647c7982c3
-// - 1bca116b-ce1c-4873-81f4-c1ba06e52fd4:a76fedb6ea203068737dc65bc8b5155e6a258511c06324cd02e37522e67e908e
-// - 42beaf88-7abd-4971-8663-d055c0e07e3a:29ed9fa14cbca7dec31a1bca58c58ebb0fc09678084ac47b656fe685fc549e8a
+// - 1bca116b-ce1c-4873-81f4-c1ba06e52fd4:9f6c420cb0ddccf842627335c5fd7ba12ba5794effe739a89d2db6d9d12bb11f
+// - 42beaf88-7abd-4971-8663-d055c0e07e3a:99b2196dd40f8df682277672f46db2d431c1eafa88b7898bfea56e919719962c
 // - 367ac511-7d9b-4ef3-b0ff-88c7f117b086:bfe63d9a8df6285d6a6b956de69acdd029f0e13ade2ed6f207bf913fdade5f25
 // - 56e9da24-761f-49ff-9849-291416e6ee46:f1907620dbc39e71cccd58c23c44a0b2bb166bb0727f56492462f51b61b59068
-// - ae2d7bad-f1de-4b65-a9f4-46a29cd5e487:2544be2e6e2ecb4e4a9779b0f47cccfdf0d12d9ce38b0122949089dbc27f1353
+// - ae2d7bad-f1de-4b65-a9f4-46a29cd5e487:f14116e1571574e6b82c419d5dbffacce2aff50d871ef49b55a620d547a67e18
 // - 3aef482e-c619-402a-9b36-2bdc5b0af05d:aeced08ea90ad76e141e6512677c672085e137fe380e2b5dd4152542ac993762
 func TestSnapshotDiffAndOutdated(t *testing.T) {
 	dir := initTestRepo(t)
@@ -92,10 +92,10 @@ func TestSnapshotDiffAndOutdated(t *testing.T) {
 	}
 	validateJSONSchema(t, "list", []byte(out))
 
-	// Diff r1 against current state: C is new, A is changed, B is affected
-	code, out, errOut = runCLI(t, dir, "", "diff", "r1", "--json")
+	// Diff --since-snapshot r1 against current state: C is new, A is changed, B is affected
+	code, out, errOut = runCLI(t, dir, "", "diff", "--since-snapshot", "r1", "--json")
 	if code != 0 {
-		t.Fatalf("diff r1 failed: %d %s %s", code, out, errOut)
+		t.Fatalf("diff --since-snapshot r1 failed: %d %s %s", code, out, errOut)
 	}
 	validateJSONSchema(t, "diff", []byte(out))
 	if !strings.Contains(out, idC) || !strings.Contains(out, idA) || !strings.Contains(out, idB) {
@@ -120,10 +120,10 @@ func TestSnapshotDiffAndOutdated(t *testing.T) {
 		t.Errorf("unexpected outdated output: %s", out)
 	}
 
-	// Outdated --against r1: both A:v1 and B:v1 are current -> exit 0
-	code, out, _ = runCLI(t, dir, "", "outdated", idA+":"+verA1, idB+":"+verB1, "--against", "r1", "--json")
+	// Outdated --snapshot r1: both A:v1 and B:v1 are current -> exit 0
+	code, out, _ = runCLI(t, dir, "", "outdated", idA+":"+verA1, idB+":"+verB1, "--snapshot", "r1", "--json")
 	if code != 0 {
-		t.Fatalf("expected exit 0 from outdated --against r1, got %d: %s", code, out)
+		t.Fatalf("expected exit 0 from outdated --snapshot r1, got %d: %s", code, out)
 	}
 	validateJSONSchema(t, "outdated", []byte(out))
 }

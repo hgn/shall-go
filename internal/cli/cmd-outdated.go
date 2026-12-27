@@ -19,18 +19,33 @@ type outdatedEntry struct {
 	Messages []string `json:"messages,omitempty"`
 }
 
-// cmdOutdated implements `shall outdated <anchor>... [--against <ref>] [--json]`.
-// Ref: 367ac511, 904294ee, 5e108f43, 2822514c, ee4611d6, 89ddb3f7, 52973142, 56e9da24, 9d5f32bf, 99b55e14, 3efea617, ae2d7bad, 162fde69, 3aef482e, 7590206c
+// cmdOutdated implements `shall outdated <anchor>... [--snapshot <snap> | --commit <c> | --branch <b>] [--json]`.
+// Ref: 367ac511, 904294ee, 5e108f43, 2822514c, ee4611d6, 89ddb3f7, 52973142, 56e9da24, 9d5f32bf, 12b0dbc7, 99b55e14, 3efea617, ae2d7bad, 162fde69, 3aef482e, 7590206c, e684e845
 func (a *App) cmdOutdated(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
-		{Name: "against"},
+		{Name: "snapshot"},
+		{Name: "commit"},
+		{Name: "branch"},
 		{Name: "json", IsBool: true},
 	}, false, a.Stdin, false)
 	if err != nil {
 		return 2, err
 	}
 	if len(p.Args) == 0 {
-		return 2, errors.New("usage: shall outdated <anchor>... [--against <ref>]")
+		return 2, errors.New("usage: shall outdated <anchor>... [--snapshot <snapshot> | --commit <commit> | --branch <branch>]")
+	}
+	stateOptCount := 0
+	if p.HasFlag("snapshot") {
+		stateOptCount++
+	}
+	if p.HasFlag("commit") {
+		stateOptCount++
+	}
+	if p.HasFlag("branch") {
+		stateOptCount++
+	}
+	if stateOptCount > 1 {
+		return 2, errors.New("only one of --snapshot, --commit, and --branch may be given")
 	}
 
 	// Expand "-" from stdin (52973142)
@@ -66,50 +81,62 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 	}
 
 	var targetRepo *repo.Repository
-	var comparedWith string
+	var comparedWith map[string]any
 	var extraErrs []repo.Finding
+	isCommitTarget := false
 
-	if p.HasFlag("against") {
-		ref := p.Flags["against"]
-		// 9d5f32bf: snapshot comes before branch with same name
-		if snap, serr := r.ResolveSnapshot(ref); serr == nil {
-			sr, sErrs, rerr := r.ReconstructAtSnapshot(snap)
-			if rerr != nil {
-				return 2, rerr
-			}
-			targetRepo = sr
-			comparedWith = snap.Meta.ID
-			extraErrs = append(extraErrs, sErrs...)
-		} else {
-			commit, cerr := gitx.Run(r.Root, nil, "rev-parse", "--verify", ref+"^{commit}")
-			if cerr != nil {
-				return 2, fmt.Errorf("cannot resolve --against %q as snapshot, branch, or commit", ref)
-			}
-			commit = strings.TrimSpace(commit)
-			cr, oerr := repo.OpenAtCommit(r.Root, commit, r.GitCommonDir)
-			if oerr != nil {
-				return 2, oerr
-			}
-			targetRepo = cr
-			comparedWith = commit
+	switch {
+	case p.HasFlag("snapshot"):
+		snap, serr := r.ResolveSnapshot(p.Flags["snapshot"])
+		if serr != nil {
+			return 2, serr
 		}
-	} else {
+		sr, sErrs, rerr := r.ReconstructAtSnapshot(snap)
+		if rerr != nil {
+			return 2, rerr
+		}
+		targetRepo = sr
+		comparedWith = map[string]any{"snapshot": snap.Meta.ID}
+		extraErrs = append(extraErrs, sErrs...)
+	case p.HasFlag("commit"):
+		cr, commit, cerr := openCommitForCompare(r, p.Flags["commit"])
+		if cerr != nil {
+			return 2, cerr
+		}
+		targetRepo = cr
+		comparedWith = map[string]any{"commit": commit}
+		isCommitTarget = true
+	case p.HasFlag("branch"):
+		brName := p.Flags["branch"]
+		commitOut, cerr := gitx.Run(r.Root, nil, "--no-replace-objects", "rev-parse", "--verify", "refs/heads/"+brName)
+		if cerr != nil {
+			return 2, fmt.Errorf("unknown branch %q", brName)
+		}
+		cr, commit, cerr := openCommitForCompare(r, strings.TrimSpace(commitOut))
+		if cerr != nil {
+			return 2, cerr
+		}
+		targetRepo = cr
+		comparedWith = map[string]any{"commit": commit}
+		isCommitTarget = true
+	default:
 		// Compare with checked-out commit (9d5f32bf)
 		head, herr := gitx.HeadCommit(r.Root)
 		if herr != nil {
 			return 2, herr
 		}
-		cr, oerr := repo.OpenAtCommit(r.Root, head, r.GitCommonDir)
-		if oerr != nil {
-			return 2, oerr
+		cr, commit, cerr := openCommitForCompare(r, head)
+		if cerr != nil {
+			return 2, cerr
 		}
 		targetRepo = cr
-		comparedWith = head
+		comparedWith = map[string]any{"commit": commit}
+		isCommitTarget = true
 	}
 
 	// Check errors for requirements referenced by anchors (3efea617)
 	var chk *repo.CheckResult
-	if !p.HasFlag("against") || core.IsValidCommit(comparedWith) {
+	if isCommitTarget {
 		chk = targetRepo.Check()
 	}
 

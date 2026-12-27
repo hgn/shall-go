@@ -390,7 +390,7 @@ func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
 	v2 := m.Changed[0].To
 
 	// v2 did not exist in snapshot s1 -> MUST be reported as "unknown", NOT "changed"
-	code, out, _ := runCLI(t, dir, "", "outdated", id+":"+v2, "--against", "s1", "--json")
+	code, out, _ := runCLI(t, dir, "", "outdated", id+":"+v2, "--snapshot", "s1", "--json")
 	if code != 1 {
 		t.Fatalf("expected exit 1, got %d: %s", code, out)
 	}

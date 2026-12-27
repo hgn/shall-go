@@ -85,11 +85,24 @@ func (a *App) cmdGroup(args []string) (int, error) {
 				return 2, fmt.Errorf("cannot remove group %q: subgroup %q is still declared", p.Args[1], core.FormatGroupPath(g))
 			}
 		}
-		// Cannot remove if current state of any requirement uses it (3eaf99ca)
+		// Cannot remove if current state of any requirement uses it (3eaf99ca, 9a8a674a)
+		var usedIDs []string
 		for id, lr := range tx.Repo.Reqs {
 			if lr.Req != nil && core.EqualStringSlice(lr.Req.Group, path) {
-				return 2, fmt.Errorf("cannot remove group %q: used by requirement %s", p.Args[1], id)
+				usedIDs = append(usedIDs, id)
 			}
+		}
+		if len(usedIDs) > 0 {
+			sort.Strings(usedIDs)
+			var findings []repo.Finding
+			for _, id := range usedIDs {
+				findings = append(findings, repo.Finding{
+					Code:    "undeclared",
+					Message: fmt.Sprintf("requirement %s uses group %s", id, p.Args[1]),
+					IDs:     []string{id},
+				})
+			}
+			return 2, ErrWithFindings(fmt.Sprintf("cannot remove group %q: used by %d requirement(s)", p.Args[1], len(usedIDs)), findings)
 		}
 		var kept [][]string
 		for _, g := range cfg.Groups {
@@ -211,15 +224,30 @@ func (a *App) cmdLabel(args []string) (int, error) {
 		if !cfg.HasLabel(label) {
 			return 2, fmt.Errorf("label %q is not declared", label)
 		}
+		// Cannot remove if current state of any requirement uses it (3eaf99ca, 9a8a674a)
+		var usedIDs []string
 		for id, lr := range tx.Repo.Reqs {
 			if lr.Req == nil {
 				continue
 			}
 			for _, l := range lr.Req.Labels {
 				if l == label {
-					return 2, fmt.Errorf("cannot remove label %q: used by requirement %s", label, id)
+					usedIDs = append(usedIDs, id)
+					break
 				}
 			}
+		}
+		if len(usedIDs) > 0 {
+			sort.Strings(usedIDs)
+			var findings []repo.Finding
+			for _, id := range usedIDs {
+				findings = append(findings, repo.Finding{
+					Code:    "undeclared",
+					Message: fmt.Sprintf("requirement %s uses label %s", id, label),
+					IDs:     []string{id},
+				})
+			}
+			return 2, ErrWithFindings(fmt.Sprintf("cannot remove label %q: used by %d requirement(s)", label, len(usedIDs)), findings)
 		}
 		var kept []string
 		for _, l := range cfg.Labels {

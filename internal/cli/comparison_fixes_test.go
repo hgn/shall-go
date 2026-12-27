@@ -438,3 +438,89 @@ func TestConflictSideOmittedBacklinks(t *testing.T) {
 		t.Errorf("theirs.omitted must include backlinks when requirement has backlinks, got %v", mRes.Conflicts[0].Theirs.Omitted)
 	}
 }
+
+// Checks:
+// - xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5
+func TestHistoryRepairedNamesTerms(t *testing.T) {
+	t.Run("deleted-term-repaired", func(t *testing.T) {
+		dir := initTestRepo(t)
+		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First term.", "-m", "add alpha")
+		h := core.TermHash("Alpha")
+		termPath := filepath.Join(dir, "terms", h+".toml")
+		_ = os.Remove(termPath)
+		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "delete alpha")
+
+		code, recOut, errOut := runCLI(t, dir, "", "recover", "--history", "-m", "restore alpha", "--json")
+		if code != 0 {
+			t.Fatalf("recover failed: %d %s %s", code, recOut, errOut)
+		}
+
+		code, chkOut, errOut := runCLI(t, dir, "", "check", "--history", "--json")
+		if code != 0 {
+			t.Fatalf("check --history after recover should exit 0, got %d: %s %s", code, chkOut, errOut)
+		}
+		validateJSONSchema(t, "check", []byte(chkOut))
+		var res struct {
+			Notices []struct {
+				Code  string   `json:"code"`
+				Terms []string `json:"terms"`
+			} `json:"notices"`
+		}
+		_ = json.Unmarshal([]byte(chkOut), &res)
+		found := false
+		for _, n := range res.Notices {
+			if n.Code == "history-repaired" {
+				found = true
+				if len(n.Terms) != 1 || n.Terms[0] != "Alpha" {
+					t.Errorf("history-repaired must name [Alpha] in terms, got %v (full: %s)", n.Terms, chkOut)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("expected history-repaired notice, got: %s", chkOut)
+		}
+	})
+
+	t.Run("damaged-term-repaired", func(t *testing.T) {
+		dir := initTestRepo(t)
+		runCLI(t, dir, "", "term", "add", "Beta", "--description", "Second term.", "-m", "add beta")
+		h := core.TermHash("Beta")
+		termPath := filepath.Join(dir, "terms", h+".toml")
+		orig, _ := os.ReadFile(termPath)
+		// Corrupt term file with an unknown key
+		_ = os.WriteFile(termPath, append(orig, []byte("\nextra = \"bad\"\n")...), 0644)
+		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "corrupt beta")
+
+		// Repair by restoring original content
+		_ = os.WriteFile(termPath, orig, 0644)
+		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "repair beta")
+
+		code, chkOut, errOut := runCLI(t, dir, "", "check", "--history", "--json")
+		if code != 0 {
+			t.Fatalf("check --history after repair should exit 0, got %d: %s %s", code, chkOut, errOut)
+		}
+		validateJSONSchema(t, "check", []byte(chkOut))
+		var res struct {
+			Notices []struct {
+				Code  string   `json:"code"`
+				Terms []string `json:"terms"`
+			} `json:"notices"`
+		}
+		_ = json.Unmarshal([]byte(chkOut), &res)
+		found := false
+		for _, n := range res.Notices {
+			if n.Code == "history-repaired" {
+				found = true
+				if len(n.Terms) != 1 || n.Terms[0] != "Beta" {
+					t.Errorf("history-repaired must name [Beta] in terms, got %v (full: %s)", n.Terms, chkOut)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("expected history-repaired notice, got: %s", chkOut)
+		}
+	})
+}

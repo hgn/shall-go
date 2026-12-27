@@ -23,6 +23,7 @@ type CommitSoundness struct {
 	MissingEntries  map[string][]string // reqID -> missing log entry IDs
 	MissingSnaps    []string
 	MissingTerms    []string // term names whose file or log entries are missing (0174dd4b, 5eb2c1dd)
+	BadTerms        []string // term names with integrity errors in this commit (xhxnnmhw)
 }
 
 // HistoryReport holds the full history evaluation from root (or stopCommit) up to headCommit.
@@ -68,8 +69,9 @@ type cachedSnapDir struct {
 }
 
 type cachedTermFile struct {
-	term    *core.Term
-	selfErr bool
+	term          *core.Term
+	extractedName string
+	selfErr       bool
 }
 
 type cachedCfg struct {
@@ -434,13 +436,14 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		}
 
 		// 7b. Check terms/ (cached by blob OID, 0174dd4b)
+		badTermSet := map[string]bool{}
 		if termsDirEntry, exists := rootMap["terms"]; exists {
 			if !termsDirEntry.IsDir {
 				hasErr = true
 			} else if tEntries, terr := batch.ReadTree(termsDirEntry.OID); terr != nil {
 				hasErr = true
 			} else {
-				activeClaims := map[string]int{}
+				activeClaimOwners := map[string][]string{}
 				for _, te := range tEntries {
 					if te.IsDir || !strings.HasSuffix(te.Name, ".toml") {
 						hasErr = true
@@ -460,6 +463,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 							ct.selfErr = true
 						} else if parsed, perr := core.ParseTerm(data); perr != nil {
 							ct.selfErr = true
+							ct.extractedName = core.ExtractTermName(data)
 						} else {
 							ct.term = parsed
 							if !validHashName || core.TermHash(parsed.Term) != h || parsed.LastEntryMatchesState() != nil {
@@ -470,6 +474,11 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					}
 					if ct.selfErr {
 						hasErr = true
+						if ct.term != nil {
+							badTermSet[ct.term.Term] = true
+						} else if ct.extractedName != "" {
+							badTermSet[ct.extractedName] = true
+						}
 					}
 					if ct.term != nil {
 						// Key by real term hash (not filename hash) so a wrongly named term file
@@ -480,15 +489,21 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 						inv.termEntries[realHash] = ct.term.Entries
 						if ct.term.Status == core.TermStatusActive {
 							lowT := core.TermLower(ct.term.Term)
-							activeClaims[lowT]++
-							if activeClaims[lowT] > 1 {
+							activeClaimOwners[lowT] = append(activeClaimOwners[lowT], ct.term.Term)
+							if len(activeClaimOwners[lowT]) > 1 {
 								hasErr = true
+								for _, owner := range activeClaimOwners[lowT] {
+									badTermSet[owner] = true
+								}
 							}
 							if ct.term.Abbreviation != "" {
 								lowA := core.TermLower(ct.term.Abbreviation)
-								activeClaims[lowA]++
-								if activeClaims[lowA] > 1 {
+								activeClaimOwners[lowA] = append(activeClaimOwners[lowA], ct.term.Term)
+								if len(activeClaimOwners[lowA]) > 1 {
 									hasErr = true
+									for _, owner := range activeClaimOwners[lowA] {
+										badTermSet[owner] = true
+									}
 								}
 							}
 						}
@@ -498,6 +513,10 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				}
 			}
 		}
+		for tn := range badTermSet {
+			cs.BadTerms = append(cs.BadTerms, tn)
+		}
+		sort.Strings(cs.BadTerms)
 
 		cs.HasBlockingErrs = hasErr
 		inventories[c] = inv
@@ -658,6 +677,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			}
 		} else {
 			earlierUnsound := false
+			repairedTermSet := map[string]bool{}
 			for _, c := range rep.Order {
 				if c == headCommit {
 					continue
@@ -665,14 +685,25 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				cs := rep.ByCommit[c]
 				if cs != nil && !cs.Ignored && !cs.Sound {
 					earlierUnsound = true
-					break
+					for _, tn := range cs.MissingTerms {
+						repairedTermSet[tn] = true
+					}
+					for _, tn := range cs.BadTerms {
+						repairedTermSet[tn] = true
+					}
 				}
 			}
 			if earlierUnsound {
+				var repairedTerms []string
+				for tn := range repairedTermSet {
+					repairedTerms = append(repairedTerms, tn)
+				}
+				sort.Strings(repairedTerms)
 				rep.Notices = append(rep.Notices, Finding{
 					Code:    "history-repaired",
 					Message: "an earlier commit was not sound, but the current commit is sound",
 					IDs:     []string{},
+					Terms:   repairedTerms,
 				})
 			}
 		}

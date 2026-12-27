@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -403,92 +404,136 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		}
 	}
 
-	// 1. Check non-Shall files via `git merge --no-commit --no-ff` in a temporary index/worktree?
-	// Even cleaner: use `git merge-tree --write-tree --name-only` (Git 2.38+) to detect non-Shall conflicts,
-	// OR start `git merge --no-commit --no-ff theirsCommit`, check non-Shall conflicts, then overwrite Shall files!
-	// If anything fails, `git merge --abort` leaves the working tree and branch completely unchanged!
-	_, mergeErr := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--no-commit", "--no-ff", plan.TheirsCommit)
-	abort := func() {
-		_, _ = gitx.Run(top, nil, "merge", "--abort")
-		_, _ = gitx.Run(top, nil, "reset", "--hard", plan.OursCommit)
-		for _, sp := range gitx.ShallPaths {
-			_, _ = gitx.Run(top, nil, "clean", "-fd", "--", sp)
-		}
-	}
+	// Compute and validate the entire merge out-of-tree so a failed merge never
+	// touches the working tree, index, or HEAD (bb4a4e05, 03558915, 00ac0f44).
 
-	if mergeErr != nil {
-		// Check if any non-Shall file has a merge conflict (70798129)
-		unmergedOut, _ := gitx.Run(top, nil, "diff", "--name-only", "--diff-filter=U")
-		var nonShallConflicts []string
-		for _, f := range strings.Split(strings.TrimSpace(unmergedOut), "\n") {
-			if f == "" {
-				continue
-			}
-			if !isShallPath(f) {
-				nonShallConflicts = append(nonShallConflicts, f)
-			}
-		}
-		if len(nonShallConflicts) > 0 {
-			abort()
-			return "", nil, nil, fmt.Errorf("non-Shall file conflicts: %s", strings.Join(nonShallConflicts, ", "))
-		}
-	}
-
-	// 2. Write all merged Shall files cleanly (never leaving conflict markers, 71185ecf)
-	if err := writeMergedShallFiles(top, plan, decisions, author, agent, now); err != nil {
-		abort()
-		return "", nil, nil, err
-	}
-
-	// 3. Reload and check merged state (00ac0f44)
-	after, err = LoadFromStore(&FSStore{Root: top}, top, gitCommonDir, false)
+	// 1. Write all merged Shall files into a temporary staging directory and validate them.
+	stagingDir, err := os.MkdirTemp("", "shall-merge-stage-*")
 	if err != nil {
-		abort()
 		return "", nil, nil, err
 	}
-	chk := after.Check()
+	defer os.RemoveAll(stagingDir)
+
+	if err := writeMergedShallFiles(stagingDir, plan, decisions, author, agent, now); err != nil {
+		return "", nil, nil, err
+	}
+
+	stagedRepo, err := LoadFromStore(&FSStore{Root: stagingDir}, top, gitCommonDir, false)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	chk := stagedRepo.Check()
 	if chk.HasBlockingErrors() {
-		abort()
 		return "", nil, nil, &FindingsError{
 			Message:  fmt.Sprintf("merge result has integrity errors: %s", chk.Errors[0].Message),
 			Findings: chk.Errors,
 		}
 	}
 
-	// 4. Stage all Shall files and create the merge commit
-	for _, p := range gitx.ShallPaths {
-		_, _ = gitx.Run(top, nil, "add", "-A", "--", p)
+	// 2. Compute the 3-way Git tree merge in memory/object-DB and detect non-Shall conflicts (70798129).
+	mtOut, mtErr := gitx.Run(top, nil, "merge-tree", "--write-tree", "--name-only", plan.OursCommit, plan.TheirsCommit)
+	if mtErr != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(mtErr, &exitErr) || exitErr.ExitCode() != 1 {
+			return "", nil, nil, mtErr
+		}
 	}
+	mtLines := strings.Split(strings.TrimRight(mtOut, "\r\n"), "\n")
+	if len(mtLines) == 0 || strings.TrimSpace(mtLines[0]) == "" {
+		return "", nil, nil, fmt.Errorf("unexpected git merge-tree output")
+	}
+	mergedTreeOID := strings.TrimSpace(mtLines[0])
+	if mtErr != nil {
+		var nonShallConflicts []string
+		for _, f := range mtLines[1:] {
+			if f == "" {
+				break // blank line separates conflicted path list from informational messages
+			}
+			if !isShallPath(f) {
+				nonShallConflicts = append(nonShallConflicts, f)
+			}
+		}
+		if len(nonShallConflicts) > 0 {
+			return "", nil, nil, fmt.Errorf("non-Shall file conflicts: %s", strings.Join(nonShallConflicts, ", "))
+		}
+	}
+
+	// 3. Build the final tree in a temporary Git index: merged non-Shall files + validated Shall files.
+	tmpIdxDir, err := os.MkdirTemp("", "shall-merge-idx-*")
+	if err != nil {
+		return "", nil, nil, err
+	}
+	defer os.RemoveAll(tmpIdxDir)
+	tmpIdx := filepath.Join(tmpIdxDir, "index")
+	idxEnv := []string{"GIT_INDEX_FILE=" + tmpIdx}
+
+	if _, err := gitx.Run(top, idxEnv, "read-tree", mergedTreeOID); err != nil {
+		return "", nil, nil, err
+	}
+	rmArgs := append([]string{"rm", "-f", "-r", "--cached", "--ignore-unmatch", "--"}, gitx.ShallPaths...)
+	if _, err := gitx.Run(top, idxEnv, rmArgs...); err != nil {
+		return "", nil, nil, err
+	}
+
+	absGitDirOut, err := gitx.Run(top, nil, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", nil, nil, err
+	}
+	absGitDir := strings.TrimSpace(absGitDirOut)
+
+	var existingShall []string
+	for _, sp := range gitx.ShallPaths {
+		if _, statErr := os.Stat(filepath.Join(stagingDir, sp)); statErr == nil {
+			existingShall = append(existingShall, sp)
+		}
+	}
+	if len(existingShall) > 0 {
+		addArgs := append([]string{"--git-dir=" + absGitDir, "--work-tree=" + stagingDir, "add", "-A", "--"}, existingShall...)
+		if _, err := gitx.Run(stagingDir, idxEnv, addArgs...); err != nil {
+			return "", nil, nil, err
+		}
+	}
+
+	finalTreeOut, err := gitx.Run(top, idxEnv, "write-tree")
+	if err != nil {
+		return "", nil, nil, err
+	}
+	finalTreeOID := strings.TrimSpace(finalTreeOut)
+
+	// 4. Create the merge commit in Git's object DB without touching HEAD or the working tree.
 	dateStr := now.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
-	env := []string{
+	commitEnv := []string{
 		"SHALL_COMMIT=1",
 		"GIT_AUTHOR_DATE=" + dateStr,
 		"GIT_COMMITTER_DATE=" + dateStr,
 	}
-	if _, err := gitx.Run(top, env, "commit", "-m", commitMsg); err != nil {
-		abort()
-		return "", nil, nil, err
-	}
-
-	newHead, err := gitx.HeadCommit(top)
+	newHeadOut, err := gitx.Run(top, commitEnv, "commit-tree", finalTreeOID, "-p", plan.OursCommit, "-p", plan.TheirsCommit, "-m", commitMsg)
 	if err != nil {
 		return "", nil, nil, err
 	}
+	newHead := strings.TrimSpace(newHeadOut)
 
-	// 5. Verify history soundness from baseCommit to newHead (6a1e97ac)
+	// 5. Verify history soundness from baseCommit to newHead before updating HEAD (6a1e97ac).
 	hRep, herr := AnalyzeHistory(top, gitCommonDir, newHead, plan.BaseCommit)
-	if herr != nil || len(hRep.Errors) > 0 {
-		// Roll back merge commit!
-		_, _ = gitx.Run(top, nil, "reset", "--hard", plan.OursCommit)
-		if herr != nil {
-			return "", nil, nil, herr
-		}
+	if herr != nil {
+		return "", nil, nil, herr
+	}
+	if len(hRep.Errors) > 0 {
 		return "", nil, nil, &FindingsError{
 			Message:  fmt.Sprintf("merge result is not sound: %s", hRep.Errors[0].Message),
 			Findings: hRep.Errors,
 		}
 	}
 
+	// 6. Advance current branch via fast-forward to newHead; preserves all dirty foreign files.
+	if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", newHead); err != nil {
+		return "", nil, nil, err
+	}
+
+	after, err = Open(top)
+	if err != nil {
+		return "", nil, nil, err
+	}
 	notices = append(notices, plan.Notices...)
 	return newHead, after, notices, nil
 }

@@ -246,3 +246,36 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 		}
 	})
 }
+
+// Checks:
+// - d9edeeb6-607b-46af-a40e-c1b3986fdaa5:f18952e3a10d2a5a912a98817fc3789861f773bb8c1bfaa2a4dcdf502f1b3f3c
+func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	dir := initTestRepo(t)
+	_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Base", "-m", "base", "--json")
+	var r struct {
+		Changed []struct{ ID string }
+	}
+	_ = json.Unmarshal([]byte(newOut), &r)
+	id := r.Changed[0].ID
+	runCLI(t, dir, "", "sync", bare)
+
+	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
+	var br struct{ Current string }
+	_ = json.Unmarshal([]byte(brOut), &br)
+
+	runCLI(t, dir, "", "plumbing", "branch", "side")
+	runCLI(t, dir, "", "modify", id, "--text", "Side", "-m", "side")
+	runCLI(t, dir, "", "plumbing", "branch", br.Current)
+	runCLI(t, dir, "", "modify", id, "--text", "Main", "-m", "main")
+
+	code, out, _ := runCLI(t, dir, "", "plumbing", "merge", "side", "--json")
+	if code != 1 {
+		t.Fatalf("expected exit 1 on conflict, got %d: %s", code, out)
+	}
+	validateJSONSchema(t, "plumbing-merge", []byte(out))
+	if !strings.Contains(out, `"sync-needed"`) {
+		t.Errorf("expected sync-needed in plumbing merge conflict JSON, got: %s", out)
+	}
+}

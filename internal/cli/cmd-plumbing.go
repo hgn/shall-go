@@ -277,14 +277,20 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 			if code == 1 {
 				conflictsJSON := buildConflictsJSON(plan)
 				termConflictsJSON := buildTermConflictsJSON(plan)
+				sn := gitx.SyncNeeded(top)
 				if jsonMode {
-					return 1, WriteJSON(a.Stdout, map[string]any{
+					out := map[string]any{
 						"commit":         nil,
 						"conflicts":      conflictsJSON,
 						"term-conflicts": termConflictsJSON,
-					})
+					}
+					if sn != nil {
+						out["sync-needed"] = sn
+					}
+					return 1, WriteJSON(a.Stdout, out)
 				}
 				fmt.Fprintf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts)+len(plan.TermConflicts))
+				PrintSyncNeededText(a.Stdout, sn)
 				return 1, nil
 			}
 			authorDate, derr := gitx.AuthorDate()

@@ -30,11 +30,20 @@ RULES
 - Set SHALL_AGENT to your name so the log records agent changes.
 
 START
+  shall term --json            project glossary (read before reading/writing requirements)
   shall list --json            draft and active requirements
   shall show <id> --json       one requirement with links and attachments
 If notice view-attachments appears, extract and inspect those files first using the
 command named in the notice (without --json).
 "omitted" lists non-empty keys left out; retrieve them with --full, --log, or --versions.
+
+TERMS (GLOSSARY)
+  Terms define project words, abbreviations, and keywords with one meaning across the
+  repository. Read them with shall term --json before reading or writing requirements,
+  and use them with exactly that meaning.
+  A term description explains what is meant and states nothing that has to hold (rules
+  belong in requirements). Propose a missing or unclear term to a person instead of
+  inventing a meaning, and add, change, or remove a term only if a person decided so.
 
 A REQUIREMENT
   text        what must hold (one checkable statement)
@@ -151,7 +160,7 @@ func (a *App) cmdPrime(args []string) (int, error) {
 		}
 	}
 
-	// Counts by status + snapshots (5ec0efc1)
+	// Counts by status + snapshots + active terms (5ec0efc1)
 	counts := map[string]int{
 		core.StatusDraft:    0,
 		core.StatusActive:   0,
@@ -165,8 +174,25 @@ func (a *App) cmdPrime(args []string) (int, error) {
 			total++
 		}
 	}
-	fmt.Fprintf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots.\n",
-		total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots))
+	ownActiveTerms := 0
+	for _, lt := range r.Terms {
+		if lt.Term != nil && lt.Term.Status == core.TermStatusActive {
+			ownActiveTerms++
+		}
+	}
+	partnerActiveTerms := 0
+	for _, lt := range r.PartnerTerms {
+		if lt.Term != nil && lt.Term.Status == core.TermStatusActive {
+			partnerActiveTerms++
+		}
+	}
+	if partnerActiveTerms > 0 {
+		fmt.Fprintf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms (%d partner terms).\n",
+			total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms, partnerActiveTerms)
+	} else {
+		fmt.Fprintf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms.\n",
+			total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms)
+	}
 
 	return 0, nil
 }

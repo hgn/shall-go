@@ -146,6 +146,16 @@ func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
 	return os.WriteFile(filepath.Join(tx.Repo.Root, "shall.toml"), b, 0644)
 }
 
+// WriteTermFile writes terms/<hash>.toml to disk.
+func (tx *WriteTx) WriteTermFile(t *core.Term) error {
+	dir := filepath.Join(tx.Repo.Root, "terms")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	h := core.TermHash(t.Term)
+	return os.WriteFile(filepath.Join(dir, h+".toml"), core.FormatTermTOML(t), 0644)
+}
+
 // WriteRequirementFiles writes requirement.toml, log.toml, optional old version file, and updates shall.index.
 func (tx *WriteTx) WriteRequirementFiles(req *core.Requirement, logEntries []core.LogEntry, saveOldVersion *core.Content, oldVerHash string) error {
 	reqDir := filepath.Join(tx.Repo.Root, "requirements", req.ID)

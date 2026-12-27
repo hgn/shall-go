@@ -22,6 +22,7 @@ type CommitSoundness struct {
 	MissingReqs     []string
 	MissingEntries  map[string][]string // reqID -> missing log entry IDs
 	MissingSnaps    []string
+	MissingTerms    []string // term names whose file or log entries are missing (0174dd4b, 5eb2c1dd)
 }
 
 // HistoryReport holds the full history evaluation from root (or stopCommit) up to headCommit.
@@ -63,6 +64,11 @@ type cachedReqDir struct {
 type cachedSnapDir struct {
 	id      string
 	refs    []core.SnapshotRef
+	selfErr bool
+}
+
+type cachedTermFile struct {
+	term    *core.Term
 	selfErr bool
 }
 
@@ -134,12 +140,16 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	cfgCache := map[string]*cachedCfg{}            // blobOID -> parsed config
 	reqCache := map[string]*cachedReqDir{}         // id + ":" + treeOID -> parsed & self-checked req
 	snapCache := map[string]*cachedSnapDir{}       // dirName + ":" + treeOID -> parsed & self-checked snap
+	termCache := map[string]*cachedTermFile{}      // filename + ":" + blobOID -> parsed & self-checked term
 	partnerIDCache := map[string]map[string]bool{} // partnerKey -> set of req IDs
 
 	type commitInventory struct {
-		reqTrees   map[string]string          // reqID -> treeOID (fast equality skip!)
-		logEntries map[string]map[string]bool // reqID -> set of log entry IDs
-		snapshots  map[string]bool            // snapshot IDs
+		reqTrees    map[string]string              // reqID -> treeOID (fast equality skip!)
+		logEntries  map[string]map[string]bool     // reqID -> set of log entry IDs
+		snapshots   map[string]bool                // snapshot IDs
+		termBlobs   map[string]string              // termHash -> blobOID (fast equality skip!)
+		termNames   map[string]string              // termHash -> term spelling
+		termEntries map[string][]core.TermLogEntry // termHash -> log entries
 	}
 
 	hasShall := map[string]bool{}
@@ -259,9 +269,12 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		reqObjs := map[string]*core.Requirement{}
 		reqInfo := map[string]*cachedReqDir{}
 		inv := &commitInventory{
-			reqTrees:   map[string]string{},
-			logEntries: map[string]map[string]bool{},
-			snapshots:  map[string]bool{},
+			reqTrees:    map[string]string{},
+			logEntries:  map[string]map[string]bool{},
+			snapshots:   map[string]bool{},
+			termBlobs:   map[string]string{},
+			termNames:   map[string]string{},
+			termEntries: map[string][]core.TermLogEntry{},
 		}
 
 		if reqDirEntry, exists := rootMap["requirements"]; exists {
@@ -410,6 +423,67 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			}
 		}
 
+		// 7b. Check terms/ (cached by blob OID, 0174dd4b)
+		if termsDirEntry, exists := rootMap["terms"]; exists {
+			if !termsDirEntry.IsDir {
+				hasErr = true
+			} else if tEntries, terr := batch.ReadTree(termsDirEntry.OID); terr != nil {
+				hasErr = true
+			} else {
+				activeClaims := map[string]int{}
+				for _, te := range tEntries {
+					if te.IsDir || !strings.HasSuffix(te.Name, ".toml") {
+						hasErr = true
+						continue
+					}
+					h := strings.TrimSuffix(te.Name, ".toml")
+					if !core.IsValidHash(h) {
+						hasErr = true
+						continue
+					}
+					cacheKey := h + ":" + te.OID
+					ct, cached := termCache[cacheKey]
+					if !cached {
+						ct = &cachedTermFile{}
+						_, _, data, rerr := batch.ReadObject(te.OID)
+						if rerr != nil {
+							ct.selfErr = true
+						} else if parsed, perr := core.ParseTerm(data); perr != nil {
+							ct.selfErr = true
+						} else {
+							ct.term = parsed
+							if core.TermHash(parsed.Term) != h || parsed.LastEntryMatchesState() != nil {
+								ct.selfErr = true
+							}
+						}
+						termCache[cacheKey] = ct
+					}
+					if ct.selfErr {
+						hasErr = true
+					}
+					if ct.term != nil {
+						inv.termBlobs[h] = te.OID
+						inv.termNames[h] = ct.term.Term
+						inv.termEntries[h] = ct.term.Entries
+						if ct.term.Status == core.TermStatusActive {
+							lowT := core.TermLower(ct.term.Term)
+							activeClaims[lowT]++
+							if activeClaims[lowT] > 1 {
+								hasErr = true
+							}
+							if ct.term.Abbreviation != "" {
+								lowA := core.TermLower(ct.term.Abbreviation)
+								activeClaims[lowA]++
+								if activeClaims[lowA] > 1 {
+									hasErr = true
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
 		cs.HasBlockingErrs = hasErr
 		inventories[c] = inv
 
@@ -417,6 +491,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		missingReqSet := map[string]bool{}
 		missingEntrySet := map[string]map[string]bool{}
 		missingSnapSet := map[string]bool{}
+		missingTermSet := map[string]bool{}
 
 		for _, anc := range nsList {
 			ancInv := inventories[anc]
@@ -447,6 +522,30 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					missingSnapSet[sid] = true
 				}
 			}
+			for th, ancBlobOID := range ancInv.termBlobs {
+				// Fast path: identical blob OID means identical term and log entries
+				if curBlobOID, ok := inv.termBlobs[th]; ok && curBlobOID == ancBlobOID {
+					continue
+				}
+				curTermEntries, ok := inv.termEntries[th]
+				if !ok {
+					missingTermSet[ancInv.termNames[th]] = true
+					continue
+				}
+				for _, ancE := range ancInv.termEntries[th] {
+					found := false
+					for _, curE := range curTermEntries {
+						if ancE.Equal(curE) {
+							found = true
+							break
+						}
+					}
+					if !found {
+						missingTermSet[ancInv.termNames[th]] = true
+						break
+					}
+				}
+			}
 		}
 
 		for id := range missingReqSet {
@@ -465,8 +564,12 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			cs.MissingSnaps = append(cs.MissingSnaps, sid)
 		}
 		sort.Strings(cs.MissingSnaps)
+		for tn := range missingTermSet {
+			cs.MissingTerms = append(cs.MissingTerms, tn)
+		}
+		sort.Strings(cs.MissingTerms)
 
-		if !cs.HasBlockingErrs && len(cs.MissingReqs) == 0 && len(cs.MissingEntries) == 0 && len(cs.MissingSnaps) == 0 {
+		if !cs.HasBlockingErrs && len(cs.MissingReqs) == 0 && len(cs.MissingEntries) == 0 && len(cs.MissingSnaps) == 0 && len(cs.MissingTerms) == 0 {
 			cs.Sound = true
 		}
 	}
@@ -513,7 +616,10 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			if len(headCS.MissingSnaps) > 0 {
 				parts = append(parts, fmt.Sprintf("missing snapshots: %s", strings.Join(headCS.MissingSnaps, ", ")))
 			}
-			// 5eb2c1dd: only report history error if requirements, log entries, or snapshots are missing;
+			if len(headCS.MissingTerms) > 0 {
+				parts = append(parts, fmt.Sprintf("missing terms or term log entries: %s", strings.Join(headCS.MissingTerms, ", ")))
+			}
+			// 5eb2c1dd: only report history error if requirements, log entries, terms, or snapshots are missing;
 			// if HEAD is unsound only due to its own integrity errors, check already reports those.
 			if len(parts) > 0 {
 				sort.Strings(ids)
@@ -524,6 +630,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					Code:    "history",
 					Message: fmt.Sprintf("current commit is not sound: %s", strings.Join(parts, "; ")),
 					IDs:     ids,
+					Terms:   headCS.MissingTerms,
 				})
 			}
 		} else {

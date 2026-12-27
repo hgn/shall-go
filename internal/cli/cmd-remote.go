@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
@@ -213,12 +212,12 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 		}
 		newCommit = tip
 	} else {
-		// Resolve commit prefix in partner cache
-		out, err := gitx.Run(cacheDir, nil, "rev-parse", "--verify", targetRef+"^{commit}")
+		// Resolve commit strictly by hex ID in partner cache (6c424574)
+		resolvedCommit, err := gitx.ResolveCommitID(cacheDir, targetRef)
 		if err != nil {
-			return 2, fmt.Errorf("commit %q not found in partner %q", targetRef, name)
+			return 2, fmt.Errorf("partner %q: %w", name, err)
 		}
-		newCommit = strings.TrimSpace(out)
+		newCommit = resolvedCommit
 	}
 
 	if newCommit == rem.Commit {

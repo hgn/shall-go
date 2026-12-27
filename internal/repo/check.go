@@ -231,7 +231,116 @@ func (r *Repository) Check() *CheckResult {
 		addErr("format", fmt.Sprintf("cannot read snapshots/: %v", err))
 	}
 
+	// 8. Check terms/ (d005dba0, ce2ae623, 66ecccfb, 53ff3d44, d1d5541c)
+	r.checkTermsDir(res)
+
 	return res
+}
+
+func (r *Repository) checkTermsDir(res *CheckResult) {
+	entries, err := r.Store.ListDir("terms")
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("cannot read terms/: %v", err),
+				IDs:     []string{},
+			})
+		}
+		return
+	}
+
+	// Map lowercase name/abbreviation -> list of active term spellings claiming it
+	activeClaims := map[string][]string{}
+
+	for _, e := range entries {
+		if e.IsDir || !strings.HasSuffix(e.Name, ".toml") {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("unexpected entry terms/%s", e.Name),
+				IDs:     []string{},
+			})
+			continue
+		}
+		h := strings.TrimSuffix(e.Name, ".toml")
+		if !core.IsValidHash(h) {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("invalid term filename terms/%s", e.Name),
+				IDs:     []string{},
+			})
+			continue
+		}
+		b, rerr := r.Store.ReadFile("terms/" + e.Name)
+		if rerr != nil {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("cannot read terms/%s: %v", e.Name, rerr),
+				IDs:     []string{},
+			})
+			continue
+		}
+		t, perr := core.ParseTerm(b)
+		if perr != nil {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("terms/%s: %v", e.Name, perr),
+				IDs:     []string{},
+			})
+			continue
+		}
+		if expected := core.TermHash(t.Term); expected != h {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("terms/%s filename does not match term %q (expected %s.toml)", e.Name, t.Term, expected),
+				IDs:     []string{},
+				Terms:   []string{t.Term},
+			})
+		}
+		if merr := t.LastEntryMatchesState(); merr != nil {
+			res.Errors = append(res.Errors, Finding{
+				Code:    "log-replay",
+				Message: fmt.Sprintf("term %q: %v", t.Term, merr),
+				IDs:     []string{},
+				Terms:   []string{t.Term},
+			})
+		}
+		if t.Status == core.TermStatusActive {
+			lowTerm := core.TermLower(t.Term)
+			activeClaims[lowTerm] = append(activeClaims[lowTerm], t.Term)
+			if t.Abbreviation != "" {
+				lowAbbr := core.TermLower(t.Abbreviation)
+				if lowAbbr == lowTerm {
+					res.Errors = append(res.Errors, Finding{
+						Code:    "term-duplicate",
+						Message: fmt.Sprintf("term %q has abbreviation %q equal to itself", t.Term, t.Abbreviation),
+						IDs:     []string{},
+						Terms:   []string{t.Term},
+					})
+				} else {
+					activeClaims[lowAbbr] = append(activeClaims[lowAbbr], t.Term)
+				}
+			}
+		}
+	}
+
+	var claimKeys []string
+	for k := range activeClaims {
+		claimKeys = append(claimKeys, k)
+	}
+	sort.Strings(claimKeys)
+	for _, k := range claimKeys {
+		claimants := activeClaims[k]
+		if len(claimants) > 1 {
+			sort.Strings(claimants)
+			res.Errors = append(res.Errors, Finding{
+				Code:    "term-duplicate",
+				Message: fmt.Sprintf("duplicate active term or abbreviation %q used by: %s", k, strings.Join(claimants, ", ")),
+				IDs:     []string{},
+				Terms:   claimants,
+			})
+		}
+	}
 }
 
 func (r *Repository) checkRequirementDir(

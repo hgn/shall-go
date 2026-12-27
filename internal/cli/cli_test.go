@@ -158,7 +158,7 @@ func TestInitAndCheck(t *testing.T) {
 // Checks:
 // - 151c5d8e-cb90-4168-8d8b-12df75d0f18f:7c0529b4edb741965ef823a5ce22138d49a4693150f8f9cc5667d261afd85ec1
 // - 75f4593a-f447-4f05-b82e-d747fcb79539:cd523612dc08a73a15c39b3e0b12aed2805da957100d5d9f7aeccb3d8a5afac6
-// - fb349506-b427-409c-ac85-9deba5df0424:8327ddce7eebbbc2c3553f051971de5b432492c78720552eeea32212271b3920
+// - fb349506-b427-409c-ac85-9deba5df0424:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e
 func TestHelpVersionAndFlagValidation(t *testing.T) {
 	dir := t.TempDir()
 	code, out, _ := runCLI(t, dir, "", "--version")

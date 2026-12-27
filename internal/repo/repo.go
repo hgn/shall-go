@@ -15,28 +15,44 @@ import (
 )
 
 // Finding represents an integrity error or notice.
-// Ref: 1b65b15e-f9eb-453c-b520-59c3e5e18033, 906cfb3b-7d77-4700-929c-537f4265ce11, 390be0ce-b420-4807-b6b8-dcbd7b8d0cd5
+// Ref: 1b65b15e-f9eb-453c-b520-59c3e5e18033, 906cfb3b-7d77-4700-929c-537f4265ce11, 390be0ce-b420-4807-b6b8-dcbd7b8d0cd5, d1d5541c-1414-46a1-b28c-5018daaf4cea
 type Finding struct {
 	Code    string   `json:"code"`
 	Message string   `json:"message"`
 	IDs     []string `json:"ids"`
+	Terms   []string `json:"terms,omitempty"`
 }
 
-// MarshalJSON ensures Finding.IDs is always a sorted non-nil slice in JSON (390be0ce).
+// MarshalJSON ensures Finding.IDs and Finding.Terms are always sorted in JSON (390be0ce, d1d5541c).
 func (f Finding) MarshalJSON() ([]byte, error) {
 	ids := make([]string, len(f.IDs))
 	copy(ids, f.IDs)
 	sort.Strings(ids)
+	var terms []string
+	if len(f.Terms) > 0 {
+		terms = make([]string, len(f.Terms))
+		copy(terms, f.Terms)
+		sort.Strings(terms)
+	}
 	type alias struct {
 		Code    string   `json:"code"`
 		Message string   `json:"message"`
 		IDs     []string `json:"ids"`
+		Terms   []string `json:"terms,omitempty"`
 	}
 	return json.Marshal(alias{
 		Code:    f.Code,
 		Message: f.Message,
 		IDs:     ids,
+		Terms:   terms,
 	})
+}
+
+// LoadedTerm holds a loaded glossary term.
+type LoadedTerm struct {
+	Hash    string
+	Term    *core.Term
+	Partner string // empty for own terms, partner name for partner terms
 }
 
 // LoadedReq holds a loaded requirement along with its log, versions, and metadata.
@@ -69,10 +85,12 @@ type Repository struct {
 	Config         *core.Config
 	Index          []core.IndexEntry
 	Reqs           map[string]*LoadedReq
+	Terms          map[string]*LoadedTerm // keyed by filename hash (64 hex)
 	Snapshots      []*LoadedSnapshot
 	Partners       []*PartnerRepo
 	PartnerReqs    map[string]*LoadedReq   // first-wins lookup of partner requirements by ID
 	AllPartnerReqs map[string][]*LoadedReq // all occurrences across partners (for diverging check)
+	PartnerTerms   []*LoadedTerm           // partner terms in partner search order (4aa6402f)
 }
 
 // PartnerRepo represents a loaded partner repository at a recorded commit.
@@ -133,6 +151,7 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 		GitCommonDir:   gitCommonDir,
 		Store:          store,
 		Reqs:           make(map[string]*LoadedReq),
+		Terms:          make(map[string]*LoadedTerm),
 		PartnerReqs:    make(map[string]*LoadedReq),
 		AllPartnerReqs: make(map[string][]*LoadedReq),
 	}
@@ -166,6 +185,26 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 			}
 			lr := loadSingleRequirement(store, e.Name)
 			r.Reqs[e.Name] = lr
+		}
+	}
+
+	// Read terms/
+	if entries, err := store.ListDir("terms"); err == nil {
+		for _, e := range entries {
+			if e.IsDir || !strings.HasSuffix(e.Name, ".toml") {
+				continue
+			}
+			h := strings.TrimSuffix(e.Name, ".toml")
+			if !core.IsValidHash(h) {
+				continue
+			}
+			lt := &LoadedTerm{Hash: h}
+			if b, rerr := store.ReadFile("terms/" + e.Name); rerr == nil {
+				if parsed, perr := core.ParseTerm(b); perr == nil {
+					lt.Term = parsed
+				}
+			}
+			r.Terms[h] = lt
 		}
 	}
 
@@ -248,6 +287,23 @@ func (r *Repository) loadPartners(remotes []core.RemoteDecl, baseDir, gitCommonD
 			}
 			r.AllPartnerReqs[id] = append(r.AllPartnerReqs[id], lr)
 		}
+
+		// Collect partner terms sorted by lowercase form within this partner (4aa6402f, 518f9a45)
+		var pTerms []*LoadedTerm
+		for _, lt := range pRepo.Terms {
+			if lt.Term == nil {
+				continue
+			}
+			pTerms = append(pTerms, &LoadedTerm{
+				Hash:    lt.Hash,
+				Term:    lt.Term,
+				Partner: item.decl.Name,
+			})
+		}
+		sort.Slice(pTerms, func(i, j int) bool {
+			return core.TermLower(pTerms[i].Term.Term) < core.TermLower(pTerms[j].Term.Term)
+		})
+		r.PartnerTerms = append(r.PartnerTerms, pTerms...)
 
 		// Enqueue transitive partners
 		if pRepo.Config != nil {

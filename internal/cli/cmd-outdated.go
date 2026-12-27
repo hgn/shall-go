@@ -108,11 +108,11 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 		isCommitTarget = true
 	case p.HasFlag("branch"):
 		brName := p.Flags["branch"]
-		commitOut, cerr := gitx.Run(r.Root, nil, "--no-replace-objects", "rev-parse", "--verify", "refs/heads/"+brName)
+		commitHash, cerr := gitx.ResolveBranchCommit(r.Root, brName)
 		if cerr != nil {
-			return 2, fmt.Errorf("unknown branch %q", brName)
+			return 2, cerr
 		}
-		cr, commit, cerr := openCommitForCompare(r, strings.TrimSpace(commitOut))
+		cr, commit, cerr := openExactCommitForCompare(r, commitHash)
 		if cerr != nil {
 			return 2, cerr
 		}
@@ -125,7 +125,7 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 		if herr != nil {
 			return 2, herr
 		}
-		cr, commit, cerr := openCommitForCompare(r, head)
+		cr, commit, cerr := openExactCommitForCompare(r, head)
 		if cerr != nil {
 			return 2, cerr
 		}

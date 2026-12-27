@@ -40,19 +40,40 @@ type ConflictDecision struct {
 	Message string
 }
 
+// TermConflict describes a glossary term modified on both sides of a merge to different states (ae0710d7).
+type TermConflict struct {
+	Hash   string
+	Base   *LoadedTerm
+	Mine   *LoadedTerm
+	Theirs *LoadedTerm
+}
+
+// TermConflictDecision describes the resolved state and message for one term conflict.
+type TermConflictDecision struct {
+	Hash    string
+	Term    *core.Term
+	Message string
+}
+
 // MergePlan holds the analysis of a 3-way merge between oursCommit and theirsCommit.
 type MergePlan struct {
-	BaseCommit   string
-	OursCommit   string
-	TheirsCommit string
-	BaseRepo     *Repository
-	OursRepo     *Repository
-	TheirsRepo   *Repository
-	FastForward  bool
-	UpToDate     bool
-	Conflicts    []Conflict
-	MergedConfig *core.Config
-	Notices      []Finding
+	BaseCommit    string
+	OursCommit    string
+	TheirsCommit  string
+	BaseRepo      *Repository
+	OursRepo      *Repository
+	TheirsRepo    *Repository
+	FastForward   bool
+	UpToDate      bool
+	Conflicts     []Conflict
+	TermConflicts []TermConflict
+	MergedConfig  *core.Config
+	Notices       []Finding
+}
+
+// HasConflicts returns true if there are any requirement or term conflicts.
+func (p *MergePlan) HasConflicts() bool {
+	return len(p.Conflicts) > 0 || len(p.TermConflicts) > 0
 }
 
 // PlanMerge computes the 3-way merge plan between oursCommit and theirsCommit.
@@ -140,6 +161,41 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 			})
 		}
 	}
+
+	// Find term conflicts (ae0710d7, aa173218)
+	allTermHashes := map[string]bool{}
+	for h := range oursRepo.Terms {
+		allTermHashes[h] = true
+	}
+	for h := range theirsRepo.Terms {
+		allTermHashes[h] = true
+	}
+	var sortedTermHashes []string
+	for h := range allTermHashes {
+		sortedTermHashes = append(sortedTermHashes, h)
+	}
+	sort.Strings(sortedTermHashes)
+	for _, h := range sortedTermHashes {
+		bLT := baseRepo.Terms[h]
+		oLT := oursRepo.Terms[h]
+		tLT := theirsRepo.Terms[h]
+
+		oChanged := !loadedTermsEqual(bLT, oLT)
+		tChanged := !loadedTermsEqual(bLT, tLT)
+		if oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil {
+			if !oLT.Term.SameState(tLT.Term) {
+				plan.TermConflicts = append(plan.TermConflicts, TermConflict{
+					Hash:   h,
+					Base:   bLT,
+					Mine:   oLT,
+					Theirs: tLT,
+				})
+			}
+		}
+	}
+	sort.Slice(plan.TermConflicts, func(i, j int) bool {
+		return core.TermLower(plan.TermConflicts[i].Mine.Term.Term) < core.TermLower(plan.TermConflicts[j].Mine.Term.Term)
+	})
 
 	// Merge configuration declarations (1876d4b4, 11c14d6b, 77d0b7b4)
 	mergedCfg, err := mergeConfigs(top, gitCommonDir, baseRepo.Config, oursRepo.Config, theirsRepo.Config)
@@ -367,8 +423,8 @@ func remoteMap(rems []core.RemoteDecl) map[string]core.RemoteDecl {
 
 // ExecuteMerge applies a MergePlan (with decisions for all conflicts) and creates a Git merge commit
 // (or fast-forwards if plan.FastForward).
-// Ref: 1c4aa951, 70798129, 00ac0f44, 6a1e97ac, 6a281bfa, 5bae6611, b92c344a, 0b15fdd8, 68e5e772, 1876d4b4
-func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[string]ConflictDecision, commitMsg, author, agent string, now time.Time) (commit string, after *Repository, notices []Finding, err error) {
+// Ref: 1c4aa951, 70798129, 00ac0f44, 6a1e97ac, 6a281bfa, 5bae6611, b92c344a, 0b15fdd8, 68e5e772, 1876d4b4, aa173218, 6fc103c9
+func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, commitMsg, author, agent string, now time.Time) (commit string, after *Repository, notices []Finding, err error) {
 	if plan.UpToDate {
 		r, rerr := Open(top)
 		return "", r, nil, rerr
@@ -412,6 +468,11 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 			return "", nil, nil, fmt.Errorf("conflict on requirement %s has no decision", c.ID)
 		}
 	}
+	for _, tc := range plan.TermConflicts {
+		if _, ok := termDecisions[tc.Hash]; !ok {
+			return "", nil, nil, fmt.Errorf("conflict on term %q has no decision", tc.Mine.Term.Term)
+		}
+	}
 
 	// Compute and validate the entire merge out-of-tree so a failed merge never
 	// touches the working tree, index, or HEAD (bb4a4e05, 03558915, 00ac0f44).
@@ -423,7 +484,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 	defer os.RemoveAll(stagingDir)
 
-	if err := writeMergedShallFiles(stagingDir, plan, decisions, author, agent, now); err != nil {
+	if err := writeMergedShallFiles(stagingDir, plan, decisions, termDecisions, author, agent, now); err != nil {
 		return "", nil, nil, err
 	}
 
@@ -547,7 +608,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	return newHead, after, notices, nil
 }
 
-func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]ConflictDecision, author, agent string, now time.Time) error {
+func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {
 	// Ensure .gitattributes is valid
 	if ga, err := plan.OursRepo.Store.ReadFile(".gitattributes"); err == nil {
 		if err := os.WriteFile(filepath.Join(top, ".gitattributes"), ga, 0644); err != nil {
@@ -815,7 +876,98 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 		return err
 	}
 
+	// Merge and write all terms (aa173218, 6fc103c9)
+	allTermHashes := map[string]bool{}
+	for h := range plan.OursRepo.Terms {
+		allTermHashes[h] = true
+	}
+	for h := range plan.TheirsRepo.Terms {
+		allTermHashes[h] = true
+	}
+	if len(allTermHashes) > 0 {
+		termsDir := filepath.Join(top, "terms")
+		if err := os.MkdirAll(termsDir, 0755); err != nil {
+			return err
+		}
+		var sortedTH []string
+		for h := range allTermHashes {
+			sortedTH = append(sortedTH, h)
+		}
+		sort.Strings(sortedTH)
+		for _, h := range sortedTH {
+			bLT := plan.BaseRepo.Terms[h]
+			oLT := plan.OursRepo.Terms[h]
+			tLT := plan.TheirsRepo.Terms[h]
+
+			var merged *core.Term
+			if dec, isConflict := termDecisions[h]; isConflict {
+				merged = dec.Term.Clone()
+				merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries)
+				merged.Entries = append(merged.Entries, core.TermLogEntry{
+					Date:         now.UTC().Truncate(time.Second),
+					Author:       author,
+					Agent:        agent,
+					Message:      dec.Message,
+					Term:         merged.Term,
+					Status:       merged.Status,
+					Description:  merged.Description,
+					Abbreviation: merged.Abbreviation,
+				})
+			} else {
+				oChanged := !loadedTermsEqual(bLT, oLT)
+				tChanged := !loadedTermsEqual(bLT, tLT)
+				switch {
+				case oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil:
+					merged = oLT.Term.Clone()
+					merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries)
+				case tChanged && tLT != nil && tLT.Term != nil:
+					merged = tLT.Term.Clone()
+				case oLT != nil && oLT.Term != nil:
+					merged = oLT.Term.Clone()
+				case tLT != nil && tLT.Term != nil:
+					merged = tLT.Term.Clone()
+				}
+			}
+			if merged != nil {
+				if err := os.WriteFile(filepath.Join(termsDir, h+".toml"), core.FormatTermTOML(merged), 0644); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
 	return nil
+}
+
+func loadedTermsEqual(a, b *LoadedTerm) bool {
+	if a == nil || a.Term == nil {
+		return b == nil || b.Term == nil
+	}
+	if b == nil || b.Term == nil {
+		return false
+	}
+	if !a.Term.SameState(b.Term) || len(a.Term.Entries) != len(b.Term.Entries) {
+		return false
+	}
+	for i := range a.Term.Entries {
+		if !a.Term.Entries[i].Equal(b.Term.Entries[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// mergeTermLogs merges two term logs: common prefix first, then remaining mine, then remaining theirs (6fc103c9).
+func mergeTermLogs(mine, theirs []core.TermLogEntry) []core.TermLogEntry {
+	k := 0
+	for k < len(mine) && k < len(theirs) && mine[k].Equal(theirs[k]) {
+		k++
+	}
+	out := make([]core.TermLogEntry, 0, k+(len(mine)-k)+(len(theirs)-k))
+	out = append(out, mine[:k]...)
+	out = append(out, mine[k:]...)
+	out = append(out, theirs[k:]...)
+	return out
 }
 
 func diffForMergeEntry(ours, resolved *core.Requirement) (setMap map[string]any, linkAdd, linkRemove []string) {
@@ -883,5 +1035,5 @@ func isShallPath(relPath string) bool {
 	if relPath == "shall.toml" || relPath == "shall.index" || relPath == ".gitattributes" {
 		return true
 	}
-	return strings.HasPrefix(relPath, "requirements/") || strings.HasPrefix(relPath, "snapshots/")
+	return strings.HasPrefix(relPath, "requirements/") || strings.HasPrefix(relPath, "snapshots/") || strings.HasPrefix(relPath, "terms/")
 }

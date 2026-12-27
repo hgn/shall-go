@@ -11,16 +11,18 @@ import (
 
 // FlagSpec defines an expected CLI flag.
 type FlagSpec struct {
-	Name   string // without leading dashes, e.g. "text", "json", "m"
-	IsBool bool
+	Name       string // without leading dashes, e.g. "text", "json", "m"
+	IsBool     bool
+	Repeatable bool // only true for --mine-term and --theirs-term (fb349506)
 }
 
 // ParsedArgs holds parsed options and positional arguments.
 type ParsedArgs struct {
-	Flags       map[string]string // value flags
-	Bools       map[string]bool   // boolean flags
-	CustomFlags map[string]string // --x-... flags
-	Args        []string          // positional arguments
+	Flags       map[string]string   // value flags
+	MultiFlags  map[string][]string // repeatable value flags
+	Bools       map[string]bool     // boolean flags
+	CustomFlags map[string]string   // --x-... flags
+	Args        []string            // positional arguments
 	StdinUsed   bool
 }
 
@@ -41,6 +43,7 @@ func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Read
 
 	p := &ParsedArgs{
 		Flags:       make(map[string]string),
+		MultiFlags:  make(map[string][]string),
 		Bools:       make(map[string]bool),
 		CustomFlags: make(map[string]string),
 	}
@@ -123,8 +126,10 @@ func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Read
 				p.Bools[name] = true
 				continue
 			}
-			if _, dup := p.Flags[name]; dup {
-				return nil, fmt.Errorf("option --%s given twice", name)
+			if !spec.Repeatable {
+				if _, dup := p.Flags[name]; dup {
+					return nil, fmt.Errorf("option --%s given twice", name)
+				}
 			}
 			if !hasEq {
 				if i+1 >= len(args) {
@@ -139,6 +144,9 @@ func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Read
 					return nil, err
 				}
 				val = s
+			}
+			if spec.Repeatable {
+				p.MultiFlags[name] = append(p.MultiFlags[name], val)
 			}
 			p.Flags[name] = val
 			continue

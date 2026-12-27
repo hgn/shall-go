@@ -12,15 +12,17 @@ import (
 	"github.com/hgn/shall-go/internal/repo"
 )
 
-// cmdDiff implements `shall diff --since-snapshot|--since-commit <ref> [--until-snapshot|--until-commit <ref>]`
+// cmdDiff implements `shall diff --since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>]`
 // and `shall diff <anchor> <anchor>`.
-// Ref: 4e9b992a, e7716eaa, 12b0dbc7, 80b795e2, f8f50e77, 3f9022d2, 1bca116b, 0a652fea, a8207560, 42beaf88, 4e5eda69, e684e845
+// Ref: 4e9b992a, e7716eaa, 12b0dbc7, 6c424574, 6ab403c0, 80b795e2, f8f50e77, 3f9022d2, 1bca116b, 0a652fea, a8207560, 42beaf88, 4e5eda69, e684e845
 func (a *App) cmdDiff(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "since-snapshot"},
 		{Name: "since-commit"},
+		{Name: "since-branch"},
 		{Name: "until-snapshot"},
 		{Name: "until-commit"},
+		{Name: "until-branch"},
 		{Name: "json", IsBool: true},
 	}, false, a.Stdin, false)
 	if err != nil {
@@ -30,9 +32,13 @@ func (a *App) cmdDiff(args []string) (int, error) {
 
 	hasSinceSnap := p.HasFlag("since-snapshot")
 	hasSinceCommit := p.HasFlag("since-commit")
+	hasSinceBranch := p.HasFlag("since-branch")
 	hasUntilSnap := p.HasFlag("until-snapshot")
 	hasUntilCommit := p.HasFlag("until-commit")
-	hasStateOpts := hasSinceSnap || hasSinceCommit || hasUntilSnap || hasUntilCommit
+	hasUntilBranch := p.HasFlag("until-branch")
+	sinceCount := boolCount(hasSinceSnap, hasSinceCommit, hasSinceBranch)
+	untilCount := boolCount(hasUntilSnap, hasUntilCommit, hasUntilBranch)
+	hasStateOpts := sinceCount > 0 || untilCount > 0
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
@@ -44,21 +50,22 @@ func (a *App) cmdDiff(args []string) (int, error) {
 		if len(p.Args) > 0 {
 			return 2, errors.New("diff state options cannot be combined with anchor arguments")
 		}
-		// 4e9b992a: exactly one of --since-snapshot or --since-commit, at most one of --until-*
-		if hasSinceSnap && hasSinceCommit {
-			return 2, errors.New("only one of --since-snapshot and --since-commit may be given")
+		// 4e9b992a: exactly one --since-* option, at most one --until-* option
+		if sinceCount > 1 {
+			return 2, errors.New("only one of --since-snapshot, --since-commit, and --since-branch may be given")
 		}
-		if !hasSinceSnap && !hasSinceCommit {
-			return 2, errors.New("diff requires --since-snapshot or --since-commit")
+		if sinceCount == 0 {
+			return 2, errors.New("diff requires --since-snapshot, --since-commit, or --since-branch")
 		}
-		if hasUntilSnap && hasUntilCommit {
-			return 2, errors.New("only one of --until-snapshot and --until-commit may be given")
+		if untilCount > 1 {
+			return 2, errors.New("only one of --until-snapshot, --until-commit, and --until-branch may be given")
 		}
 
 		var r1 *repo.Repository
 		var errs1 []repo.Finding
 		var fromRef map[string]any
-		if hasSinceSnap {
+		switch {
+		case hasSinceSnap:
 			snap, serr := r.ResolveSnapshot(p.Flags["since-snapshot"])
 			if serr != nil {
 				return 2, serr
@@ -68,8 +75,19 @@ func (a *App) cmdDiff(args []string) (int, error) {
 				return 2, err
 			}
 			fromRef = map[string]any{"snapshot": snap.Meta.ID}
-		} else {
+		case hasSinceCommit:
 			cr, hash, cerr := openCommitForCompare(r, p.Flags["since-commit"])
+			if cerr != nil {
+				return 2, cerr
+			}
+			r1 = cr
+			fromRef = map[string]any{"commit": hash}
+		case hasSinceBranch:
+			commitHash, berr := gitx.ResolveBranchCommit(r.Root, p.Flags["since-branch"])
+			if berr != nil {
+				return 2, berr
+			}
+			cr, hash, cerr := openExactCommitForCompare(r, commitHash)
 			if cerr != nil {
 				return 2, cerr
 			}
@@ -80,7 +98,8 @@ func (a *App) cmdDiff(args []string) (int, error) {
 		var r2 *repo.Repository
 		var errs2 []repo.Finding
 		var toRef any
-		if hasUntilSnap {
+		switch {
+		case hasUntilSnap:
 			snap, serr := r.ResolveSnapshot(p.Flags["until-snapshot"])
 			if serr != nil {
 				return 2, serr
@@ -90,15 +109,35 @@ func (a *App) cmdDiff(args []string) (int, error) {
 				return 2, err
 			}
 			toRef = map[string]any{"snapshot": snap.Meta.ID}
-		} else if hasUntilCommit {
+		case hasUntilCommit:
 			cr, hash, cerr := openCommitForCompare(r, p.Flags["until-commit"])
 			if cerr != nil {
 				return 2, cerr
 			}
 			r2 = cr
 			toRef = map[string]any{"commit": hash}
-		} else {
-			r2 = r
+		case hasUntilBranch:
+			commitHash, berr := gitx.ResolveBranchCommit(r.Root, p.Flags["until-branch"])
+			if berr != nil {
+				return 2, berr
+			}
+			cr, hash, cerr := openExactCommitForCompare(r, commitHash)
+			if cerr != nil {
+				return 2, cerr
+			}
+			r2 = cr
+			toRef = map[string]any{"commit": hash}
+		default:
+			// 4e9b992a: without a second state, compare with the checked-out commit; to is null in JSON (4e5eda69)
+			head, herr := gitx.HeadCommit(r.Root)
+			if herr != nil {
+				return 2, herr
+			}
+			cr, _, cerr := openExactCommitForCompare(r, head)
+			if cerr != nil {
+				return 2, cerr
+			}
+			r2 = cr
 			toRef = nil
 		}
 
@@ -107,7 +146,7 @@ func (a *App) cmdDiff(args []string) (int, error) {
 
 	// e7716eaa: positional arguments are two anchors
 	if len(p.Args) != 2 {
-		return 2, errors.New("usage: shall diff --since-snapshot|--since-commit <ref> [--until-snapshot|--until-commit <ref>] | shall diff <anchor> <anchor>")
+		return 2, errors.New("usage: shall diff --since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>] | shall diff <anchor> <anchor>")
 	}
 	a1, err := resolveDiffAnchor(r, p.Args[0])
 	if err != nil {
@@ -120,12 +159,25 @@ func (a *App) cmdDiff(args []string) (int, error) {
 	return a.diffAnchors(r, a1, a2, jsonMode)
 }
 
-func openCommitForCompare(r *repo.Repository, ref string) (*repo.Repository, string, error) {
-	out, err := gitx.Run(r.Root, nil, "--no-replace-objects", "rev-parse", "--verify", ref+"^{commit}")
-	if err != nil {
-		return nil, "", fmt.Errorf("unknown commit %q", ref)
+func boolCount(bs ...bool) int {
+	n := 0
+	for _, b := range bs {
+		if b {
+			n++
+		}
 	}
-	commit := strings.TrimSpace(out)
+	return n
+}
+
+func openCommitForCompare(r *repo.Repository, ref string) (*repo.Repository, string, error) {
+	commit, err := gitx.ResolveCommitID(r.Root, ref)
+	if err != nil {
+		return nil, "", err
+	}
+	return openExactCommitForCompare(r, commit)
+}
+
+func openExactCommitForCompare(r *repo.Repository, commit string) (*repo.Repository, string, error) {
 	// 12b0dbc7: fail if the commit contains no Shall repository
 	if !repo.HasFileInCommit(r.Root, commit, "shall.toml") {
 		return nil, "", fmt.Errorf("commit %s does not contain a Shall repository", commit)

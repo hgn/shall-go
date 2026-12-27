@@ -104,6 +104,8 @@ func (a *App) Run(args []string) int {
 		code, err = a.cmdRecover(rest)
 	case "remote":
 		code, err = a.cmdRemote(rest)
+	case "term":
+		code, err = a.cmdTerm(rest)
 	case "clone":
 		code, err = a.cmdClone(rest)
 	case "sync":
@@ -181,12 +183,13 @@ Commands:
   label [add <label> | remove <label>] [-m <message>]
   field [add <name> --type <t> --default <v> [--content] | remove <name>] [-m <message>]
   remote [add <name> <url> | remove <name> | update <name> [<commit>] [--accept-rewritten]] [-m <message>]
+  term [--all | show <term> [--log] | add <term> --description <text> [--abbreviation <text>] -m <message> | modify <term> [--description <text>] [--abbreviation <text>] -m <message> | remove <term> -m <message>]
   snapshot [new --name <name> [--description <text>]] [-m <message>]
-  diff (--since-snapshot|--since-commit <ref> [--until-snapshot|--until-commit <ref>] | <anchor> <anchor>)
+  diff (--since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>] | <anchor> <anchor>)
   outdated <anchor>... [--snapshot <snap> | --commit <commit> | --branch <branch>]
   check [--history]
   recover [--history] [--discard] [--dry-run] [-m <message>]
-  sync [<url>] [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>]
+  sync [<url>] [--mine <ids>] [--theirs <ids>] [--mine-term <term>] [--theirs-term <term>] [<field option>...] [-m <message>]
   prime
   plumbing <subcommand>   low-level commands for branches, merges and batches (see shall plumbing --help)
 

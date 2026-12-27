@@ -174,7 +174,8 @@ func AuthorDate() (time.Time, error) {
 }
 
 // ShallPaths are the top-level paths owned by Shall.
-var ShallPaths = []string{"shall.toml", "shall.index", ".gitattributes", "requirements", "snapshots"}
+// Ref: 53fe741f-0b23-44f5-945b-b5911c92c5df
+var ShallPaths = []string{"shall.toml", "shall.index", ".gitattributes", "requirements", "snapshots", "terms"}
 
 // ShallUncommittedFiles returns relative paths of Shall files that have uncommitted
 // changes (staged, unstaged, or untracked).
@@ -285,6 +286,85 @@ func SyncNeeded(dir string) *SyncNeededInfo {
 	return &SyncNeededInfo{Unsent: unsent, Unmerged: unmerged}
 }
 
+// IsHexCommitPrefix returns true if s is a valid full or shortened lowercase hex commit ID (4..64 hex chars).
+// Ref: 6c424574-2fa8-413f-99dd-69c2ebdfe540
+func IsHexCommitPrefix(s string) bool {
+	if len(s) < 4 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// ResolveCommitID resolves a commit given on the command line strictly by its (possibly shortened) hex ID.
+// Refuses HEAD~3, tags, branch names, etc. (6c424574).
+func ResolveCommitID(dir, ref string) (string, error) {
+	if !IsHexCommitPrefix(ref) {
+		return "", fmt.Errorf("invalid commit ID %q: must be a hexadecimal commit ID (not a branch, tag, or expression)", ref)
+	}
+	out, err := Run(dir, nil, "--no-replace-objects", "rev-parse", "--verify", ref+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("unknown commit %q", ref)
+	}
+	full := strings.TrimSpace(out)
+	if !strings.HasPrefix(full, ref) {
+		return "", fmt.Errorf("invalid commit ID %q: resolved commit %s does not match prefix", ref, full)
+	}
+	return full, nil
+}
+
+// ResolveBranchCommit resolves a branch name against local branches (refs/heads/<name>)
+// and origin's last-fetched branches (refs/remotes/origin/<name>).
+// Fails and lists both if they exist with different commits (6ab403c0).
+func ResolveBranchCommit(dir, name string) (string, error) {
+	if name == "" {
+		return "", errors.New("branch name must not be empty")
+	}
+	type match struct {
+		ref    string
+		commit string
+	}
+	var matches []match
+	checkRef := func(ref string) {
+		if out, err := Run(dir, nil, "--no-replace-objects", "rev-parse", "--verify", ref); err == nil {
+			matches = append(matches, match{ref: ref, commit: strings.TrimSpace(out)})
+		}
+	}
+	checkRef("refs/heads/" + name)
+	checkRef("refs/remotes/origin/" + name)
+	if len(matches) == 0 && strings.HasPrefix(name, "origin/") {
+		checkRef("refs/remotes/" + name)
+	}
+	if len(matches) == 0 {
+		return "", fmt.Errorf("unknown branch %q", name)
+	}
+	if len(matches) == 1 {
+		return matches[0].commit, nil
+	}
+	// Multiple matches: OK only if they point to the same commit
+	first := matches[0].commit
+	allSame := true
+	for _, m := range matches[1:] {
+		if m.commit != first {
+			allSame = false
+			break
+		}
+	}
+	if allSame {
+		return first, nil
+	}
+	var desc []string
+	for _, m := range matches {
+		desc = append(desc, fmt.Sprintf("%s (%s)", m.ref, m.commit))
+	}
+	return "", fmt.Errorf("ambiguous branch %q matches different commits: %s", name, strings.Join(desc, ", "))
+}
+
 // IsAncestor returns true if ancestor is an ancestor of descendant (or equal).
 func IsAncestor(dir, ancestor, descendant string) bool {
 	_, err := Run(dir, nil, "--no-replace-objects", "merge-base", "--is-ancestor", ancestor, descendant)
@@ -296,7 +376,7 @@ const hookMarkerEnd = "# END SHALL HOOK"
 
 const hookScriptSnippet = `# BEGIN SHALL HOOK
 if [ -z "${SHALL_COMMIT:-}" ]; then
-  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then
+  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots terms | grep -q .; then
     echo "shall: direct git commits/merges that change Shall files are not allowed; use shall instead." >&2
     exit 1
   fi

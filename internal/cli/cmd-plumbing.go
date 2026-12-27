@@ -248,11 +248,10 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	theirsOut, err := gitx.Run(top, nil, "rev-parse", "--verify", p.Args[0]+"^{commit}")
+	theirsCommit, err := gitx.ResolveBranchCommit(top, p.Args[0])
 	if err != nil {
-		return 2, fmt.Errorf("branch or commit %q not found", p.Args[0])
+		return 2, err
 	}
-	theirsCommit := strings.TrimSpace(theirsOut)
 
 	plan, err := repo.PlanMerge(top, common, oursCommit, theirsCommit)
 	if err != nil {
@@ -261,35 +260,38 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 
 	var commitPtr *string
 	var allNotices []repo.Finding
+	hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
 
 	if plan.UpToDate {
-		if p.HasFlag("mine") || p.HasFlag("theirs") {
-			return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+		if hasDecisionFlags {
+			return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
 		}
 	}
 	if !plan.UpToDate {
-		if len(plan.Conflicts) > 0 {
+		if plan.HasConflicts() {
 			// 2f4e85be: plumbing merge never asks
-			code, decisions, msg, _, derr := a.resolveConflicts(tx, plan, p, false)
+			code, decisions, termDecisions, msg, _, derr := a.resolveConflicts(tx, plan, p, false)
 			if derr != nil {
 				return 2, derr
 			}
 			if code == 1 {
 				conflictsJSON := buildConflictsJSON(plan)
+				termConflictsJSON := buildTermConflictsJSON(plan)
 				if jsonMode {
 					return 1, WriteJSON(a.Stdout, map[string]any{
-						"commit":    nil,
-						"conflicts": conflictsJSON,
+						"commit":         nil,
+						"conflicts":      conflictsJSON,
+						"term-conflicts": termConflictsJSON,
 					})
 				}
-				fmt.Fprintf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts))
+				fmt.Fprintf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts)+len(plan.TermConflicts))
 				return 1, nil
 			}
 			authorDate, derr := gitx.AuthorDate()
 			if derr != nil {
 				return 2, derr
 			}
-			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, authorDate)
+			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
 			if merr != nil {
 				return 2, merr
 			}
@@ -297,8 +299,8 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 			allNotices = append(allNotices, mNotices...)
 			allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 		} else {
-			if p.HasFlag("mine") || p.HasFlag("theirs") {
-				return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+			if hasDecisionFlags {
+				return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
 			}
 			msg := p.Flags["m"]
 			if msg == "" {
@@ -313,7 +315,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 			if derr != nil {
 				return 2, derr
 			}
-			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, authorDate)
+			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
 			if merr != nil {
 				return 2, merr
 			}
@@ -328,8 +330,9 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	sn := gitx.SyncNeeded(top)
 	if jsonMode {
 		out := map[string]any{
-			"commit":    commitPtr,
-			"conflicts": []any{},
+			"commit":         commitPtr,
+			"conflicts":      []any{},
+			"term-conflicts": []any{},
 		}
 		if len(allNotices) > 0 {
 			out["notices"] = allNotices

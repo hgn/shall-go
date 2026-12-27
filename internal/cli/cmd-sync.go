@@ -19,6 +19,8 @@ import (
 var mergeFlagSpecs = []FlagSpec{
 	{Name: "mine"},
 	{Name: "theirs"},
+	{Name: "mine-term", Repeatable: true},
+	{Name: "theirs-term", Repeatable: true},
 	{Name: "text"},
 	{Name: "formal"},
 	{Name: "formal-language"},
@@ -26,6 +28,8 @@ var mergeFlagSpecs = []FlagSpec{
 	{Name: "group"},
 	{Name: "labels"},
 	{Name: "rationale"},
+	{Name: "description"},
+	{Name: "abbreviation"},
 	{Name: "m"},
 	{Name: "json", IsBool: true},
 }
@@ -133,14 +137,15 @@ func (a *App) cmdSync(args []string) (int, error) {
 				return 2, err
 			}
 
+			hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
 			if plan.UpToDate {
-				if p.HasFlag("mine") || p.HasFlag("theirs") {
-					return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+				if hasDecisionFlags {
+					return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
 				}
 			}
 			if !plan.UpToDate {
-				// 2ee4fb13: if --mine/--theirs were given and origin fetched a further change to a named req, decide nothing
-				if (p.HasFlag("mine") || p.HasFlag("theirs")) && prevRemoteRepo != nil && len(plan.Conflicts) > 0 {
+				// 2ee4fb13: if decision flags were given and origin fetched a further change to a named req or term, decide nothing
+				if hasDecisionFlags && prevRemoteRepo != nil && plan.HasConflicts() {
 					namedIDs, nerr := parseConflictIDs(tx.Repo, p)
 					if nerr == nil {
 						for id := range namedIDs {
@@ -157,10 +162,20 @@ func (a *App) cmdSync(args []string) (int, error) {
 							}
 						}
 					}
+					namedTerms, terr := parseTermConflictChoices(p)
+					if terr == nil {
+						for h := range namedTerms {
+							prevLT := prevRemoteRepo.Terms[h]
+							newLT := plan.TheirsRepo.Terms[h]
+							if !sameLoadedTerm(prevLT, newLT) {
+								return a.outputSyncConflicts(jsonMode, plan, allNotices, nil)
+							}
+						}
+					}
 				}
 
-				if len(plan.Conflicts) > 0 {
-					code, decisions, msg, tempFiles, derr := a.resolveConflicts(tx, plan, p, true)
+				if plan.HasConflicts() {
+					code, decisions, termDecisions, msg, tempFiles, derr := a.resolveConflicts(tx, plan, p, true)
 					if derr != nil {
 						if len(tempFiles) > 0 {
 							return 2, fmt.Errorf("%v (edited file kept at: %s)", derr, strings.Join(tempFiles, ", "))
@@ -170,7 +185,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 					if code == 1 {
 						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
 					}
-					if code == 0 && decisions == nil {
+					if code == 0 && decisions == nil && termDecisions == nil {
 						// User quit interactively -> nothing changed
 						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
 					}
@@ -188,7 +203,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 					if derr != nil {
 						return 2, derr
 					}
-					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, msg, tx.Author, tx.Agent, authorDate)
+					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
 					if merr != nil {
 						if len(tempFiles) > 0 {
 							return 2, fmt.Errorf("%v (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
@@ -204,8 +219,8 @@ func (a *App) cmdSync(args []string) (int, error) {
 					allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 				} else {
 					// No conflicts: fast-forward or clean merge
-					if p.HasFlag("mine") || p.HasFlag("theirs") {
-						return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+					if hasDecisionFlags {
+						return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
 					}
 					msg := p.Flags["m"]
 					if msg == "" {
@@ -220,7 +235,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 					if derr != nil {
 						return 2, derr
 					}
-					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, msg, tx.Author, tx.Agent, authorDate)
+					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
 					if merr != nil {
 						return 2, merr
 					}
@@ -231,8 +246,8 @@ func (a *App) cmdSync(args []string) (int, error) {
 					allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
 				}
 			}
-		} else if p.HasFlag("mine") || p.HasFlag("theirs") {
-			return 2, errors.New("--mine or --theirs specified, but there are no conflicts")
+		} else if p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0 {
+			return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
 		}
 
 		// Count commits to send to origin
@@ -279,10 +294,11 @@ func (a *App) cmdSync(args []string) (int, error) {
 		sn := gitx.SyncNeeded(top)
 		if jsonMode {
 			out := map[string]any{
-				"commit":    commitPtr,
-				"received":  received,
-				"sent":      sent,
-				"conflicts": []any{},
+				"commit":         commitPtr,
+				"received":       received,
+				"sent":           sent,
+				"conflicts":      []any{},
+				"term-conflicts": []any{},
 			}
 			if len(allNotices) > 0 {
 				out["notices"] = allNotices
@@ -303,31 +319,115 @@ func (a *App) cmdSync(args []string) (int, error) {
 
 func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding, tempFiles []string) (int, error) {
 	conflictsJSON := buildConflictsJSON(plan)
+	termConflictsJSON := buildTermConflictsJSON(plan)
 	if jsonMode {
 		out := map[string]any{
-			"commit":    nil,
-			"received":  0,
-			"sent":      0,
-			"conflicts": conflictsJSON,
+			"commit":         nil,
+			"received":       0,
+			"sent":           0,
+			"conflicts":      conflictsJSON,
+			"term-conflicts": termConflictsJSON,
 		}
 		if len(notices) > 0 {
 			out["notices"] = notices
 		}
 		return 1, WriteJSON(a.Stdout, out)
 	}
-	fmt.Fprintf(a.Stdout, "%d conflict(s) found:\n", len(plan.Conflicts))
+	total := len(plan.Conflicts) + len(plan.TermConflicts)
+	fmt.Fprintf(a.Stdout, "%d conflict(s) found:\n", total)
 	var ids []string
 	for _, c := range plan.Conflicts {
 		ids = append(ids, Shorten(c.ID, 8))
 		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
 		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 	}
-	fmt.Fprintf(a.Stdout, "\nResolve with: shall sync --mine %s -m \"...\" (or --theirs)\n", strings.Join(ids, ","))
+	for _, tc := range plan.TermConflicts {
+		fmt.Fprintf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
+		printTermConflictDiff(a.Stdout, tc)
+	}
+	var hints []string
+	if len(ids) > 0 {
+		hints = append(hints, fmt.Sprintf("--mine %s (or --theirs)", strings.Join(ids, ",")))
+	}
+	for _, tc := range plan.TermConflicts {
+		hints = append(hints, fmt.Sprintf("--mine-term %q (or --theirs-term)", tc.Mine.Term.Term))
+	}
+	fmt.Fprintf(a.Stdout, "\nResolve with: shall sync %s -m \"...\"\n", strings.Join(hints, " "))
 	if len(tempFiles) > 0 {
 		fmt.Fprintf(a.Stdout, "Temporary editor file(s) kept: %s\n", strings.Join(tempFiles, ", "))
 	}
 	PrintFindingsText(a.Stdout, nil, notices)
 	return 1, nil
+}
+
+func buildTermConflictsJSON(plan *repo.MergePlan) []map[string]any {
+	out := make([]map[string]any, 0, len(plan.TermConflicts))
+	for _, tc := range plan.TermConflicts {
+		out = append(out, map[string]any{
+			"mine":   termToJSON(tc.Mine.Term, "", false),
+			"theirs": termToJSON(tc.Theirs.Term, "", false),
+		})
+	}
+	return out
+}
+
+func printTermConflictDiff(w interface{ Write([]byte) (int, error) }, tc repo.TermConflict) {
+	m, t := tc.Mine.Term, tc.Theirs.Term
+	if m.Term != t.Term {
+		fmt.Fprintf(w, "  term:         mine=%q  theirs=%q\n", m.Term, t.Term)
+	}
+	if m.Status != t.Status {
+		fmt.Fprintf(w, "  status:       mine=%s  theirs=%s\n", m.Status, t.Status)
+	}
+	if m.Description != t.Description {
+		fmt.Fprintf(w, "  description:\n    mine:   %s\n    theirs: %s\n", m.Description, t.Description)
+	}
+	if m.Abbreviation != t.Abbreviation {
+		fmt.Fprintf(w, "  abbreviation: mine=%q  theirs=%q\n", m.Abbreviation, t.Abbreviation)
+	}
+}
+
+func sameLoadedTerm(a, b *repo.LoadedTerm) bool {
+	if a == nil || a.Term == nil {
+		return b == nil || b.Term == nil
+	}
+	if b == nil || b.Term == nil {
+		return false
+	}
+	if !a.Term.SameState(b.Term) || len(a.Term.Entries) != len(b.Term.Entries) {
+		return false
+	}
+	for i := range a.Term.Entries {
+		if !a.Term.Entries[i].Equal(b.Term.Entries[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func parseTermConflictChoices(p *ParsedArgs) (map[string]string, error) {
+	choices := map[string]string{}
+	add := func(list []string, side string) error {
+		for _, raw := range list {
+			norm, err := core.NormalizeString(raw)
+			if err != nil || norm == "" {
+				return fmt.Errorf("invalid term name %q", raw)
+			}
+			h := core.TermHash(norm)
+			if _, dup := choices[h]; dup {
+				return fmt.Errorf("term %q named more than once in --mine-term/--theirs-term", norm)
+			}
+			choices[h] = side
+		}
+		return nil
+	}
+	if err := add(p.MultiFlags["mine-term"], "mine"); err != nil {
+		return nil, err
+	}
+	if err := add(p.MultiFlags["theirs-term"], "theirs"); err != nil {
+		return nil, err
+	}
+	return choices, nil
 }
 
 func buildConflictsJSON(plan *repo.MergePlan) []map[string]any {
@@ -435,42 +535,60 @@ func parseConflictIDs(r *repo.Repository, p *ParsedArgs) (map[string]string, err
 	return choices, nil
 }
 
-// resolveConflicts resolves all conflicts via --mine/--theirs or interactively (if allowInteractive).
-// Returns exitCode (0 = resolved, 1 = undecided), decisions map, commit message, tempFiles, err.
-func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs, allowInteractive bool) (int, map[string]repo.ConflictDecision, string, []string, error) {
+// resolveConflicts resolves all requirement and term conflicts via flags or interactively (if allowInteractive).
+// Returns exitCode (0 = resolved, 1 = undecided), reqDecisions, termDecisions, commit message, tempFiles, err.
+func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs, allowInteractive bool) (int, map[string]repo.ConflictDecision, map[string]repo.TermConflictDecision, string, []string, error) {
 	conflictByID := map[string]repo.Conflict{}
 	for _, c := range plan.Conflicts {
 		conflictByID[c.ID] = c
 	}
+	termConflictByHash := map[string]repo.TermConflict{}
+	for _, tc := range plan.TermConflicts {
+		termConflictByHash[tc.Hash] = tc
+	}
 
-	hasFieldOverrides := p.HasFlag("text") || p.HasFlag("formal") || p.HasFlag("formal-language") ||
+	hasReqFieldOverrides := p.HasFlag("text") || p.HasFlag("formal") || p.HasFlag("formal-language") ||
 		p.HasFlag("status") || p.HasFlag("group") || p.HasFlag("labels") || p.HasFlag("rationale") ||
 		len(p.CustomFlags) > 0
+	hasTermFieldOverrides := p.HasFlag("description") || p.HasFlag("abbreviation")
+	hasReqDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs")
+	hasTermDecisionFlags := len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
 
-	if p.HasFlag("mine") || p.HasFlag("theirs") {
+	if hasReqDecisionFlags || hasTermDecisionFlags {
 		if !p.HasFlag("m") {
-			return 2, nil, "", nil, errors.New("--mine and --theirs require -m")
+			return 2, nil, nil, "", nil, errors.New("--mine/--theirs/--mine-term/--theirs-term require -m")
 		}
 		msg, err := core.NormalizeString(p.Flags["m"])
 		if err != nil || msg == "" {
-			return 2, nil, "", nil, errors.New("-m message must not be empty")
+			return 2, nil, nil, "", nil, errors.New("-m message must not be empty")
 		}
 		choices, err := parseConflictIDs(plan.OursRepo, p)
 		if err != nil {
-			return 2, nil, "", nil, err
+			return 2, nil, nil, "", nil, err
 		}
-		// f7cd0f8a: fail if naming a requirement without conflict
 		for id := range choices {
 			if _, ok := conflictByID[id]; !ok {
-				return 2, nil, "", nil, fmt.Errorf("requirement %s is not in conflict", id)
+				return 2, nil, nil, "", nil, fmt.Errorf("requirement %s is not in conflict", id)
 			}
 		}
-		// 1e2a9453: all conflicts must be decided in one call
-		if len(choices) != len(plan.Conflicts) {
-			return 1, nil, "", nil, nil
+		termChoices, err := parseTermConflictChoices(p)
+		if err != nil {
+			return 2, nil, nil, "", nil, err
 		}
-		if hasFieldOverrides && len(plan.Conflicts) != 1 {
-			return 2, nil, "", nil, errors.New("field options can only be used with --mine/--theirs when there is exactly one conflict")
+		for h := range termChoices {
+			if _, ok := termConflictByHash[h]; !ok {
+				return 2, nil, nil, "", nil, fmt.Errorf("named term is not in conflict")
+			}
+		}
+		// 1e2a9453, 621e1835: all conflicts of both kinds must be decided in one call
+		if len(choices) != len(plan.Conflicts) || len(termChoices) != len(plan.TermConflicts) {
+			return 1, nil, nil, "", nil, nil
+		}
+		if hasReqFieldOverrides && (len(plan.Conflicts) != 1 || len(plan.TermConflicts) != 0) {
+			return 2, nil, nil, "", nil, errors.New("requirement field options can only be used when a single requirement is the only conflict")
+		}
+		if hasTermFieldOverrides && (len(plan.TermConflicts) != 1 || len(plan.Conflicts) != 0) {
+			return 2, nil, nil, "", nil, errors.New("--description and --abbreviation can only be used when a single term is the only conflict")
 		}
 
 		decisions := map[string]repo.ConflictDecision{}
@@ -481,9 +599,9 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 			} else {
 				chosen = c.Theirs.Req.Clone()
 			}
-			if hasFieldOverrides {
+			if hasReqFieldOverrides {
 				if _, _, err := applyFieldModifications(plan.MergedConfig, chosen, p); err != nil {
-					return 2, nil, "", nil, err
+					return 2, nil, nil, "", nil, err
 				}
 			}
 			decisions[c.ID] = repo.ConflictDecision{
@@ -492,24 +610,63 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 				Message: msg,
 			}
 		}
-		return 0, decisions, msg, nil, nil
+
+		termDecisions := map[string]repo.TermConflictDecision{}
+		for _, tc := range plan.TermConflicts {
+			var chosen *core.Term
+			if termChoices[tc.Hash] == "mine" {
+				chosen = tc.Mine.Term.Clone()
+			} else {
+				chosen = tc.Theirs.Term.Clone()
+			}
+			if hasTermFieldOverrides {
+				if p.HasFlag("description") {
+					d, err := core.NormalizeString(p.Flags["description"])
+					if err != nil {
+						return 2, nil, nil, "", nil, err
+					}
+					if err := core.ValidateTermDescription(d); err != nil {
+						return 2, nil, nil, "", nil, err
+					}
+					chosen.Description = d
+				}
+				if p.HasFlag("abbreviation") {
+					ab, err := core.NormalizeString(p.Flags["abbreviation"])
+					if err != nil {
+						return 2, nil, nil, "", nil, err
+					}
+					if ab != "" {
+						if err := core.ValidateTermName(ab, 32, "abbreviation"); err != nil {
+							return 2, nil, nil, "", nil, err
+						}
+					}
+					chosen.Abbreviation = ab
+				}
+			}
+			termDecisions[tc.Hash] = repo.TermConflictDecision{
+				Hash:    tc.Hash,
+				Term:    chosen,
+				Message: msg,
+			}
+		}
+		return 0, decisions, termDecisions, msg, nil, nil
 	}
 
-	if hasFieldOverrides {
-		return 2, nil, "", nil, errors.New("field options on sync/merge require --mine or --theirs")
+	if hasReqFieldOverrides || hasTermFieldOverrides {
+		return 2, nil, nil, "", nil, errors.New("field options on sync/merge require --mine/--theirs or --mine-term/--theirs-term")
 	}
 
 	// 95874d63: never ask if SHALL_AGENT is set, --json, not a terminal, or plumbing merge
 	isTTY := a.forceInteractive || (IsTerminal(a.Stdin) && IsTerminal(a.Stdout))
 	if !allowInteractive || p.Bools["json"] || os.Getenv("SHALL_AGENT") != "" || !isTTY {
-		return 1, nil, "", nil, nil
+		return 1, nil, nil, "", nil, nil
 	}
 
-	// Interactive resolution (69c7cee1, c12110c6, 0729f67f)
-	// Release lock while waiting for user input!
+	// Interactive resolution (69c7cee1, c12110c6, 0729f67f, 621e1835)
 	tx.Lock.Release()
 	reader := bufio.NewReader(a.Stdin)
 	decisions := map[string]repo.ConflictDecision{}
+	termDecisions := map[string]repo.TermConflictDecision{}
 	var decisionMsgs []string
 	var tempFiles []string
 
@@ -524,7 +681,7 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 			line, err := reader.ReadString('\n')
 			if err != nil {
 				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 0, nil, "", tempFiles, nil
+				return 0, nil, nil, "", tempFiles, nil
 			}
 			ans := strings.TrimSpace(strings.ToLower(line))
 			switch ans {
@@ -534,7 +691,7 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 				chosen = c.Theirs.Req.Clone()
 			case "q", "quit":
 				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 0, nil, "", tempFiles, nil
+				return 0, nil, nil, "", tempFiles, nil
 			case "e", "edit":
 				tf, res, eerr := editConflictInEditor(tx.Repo.Root, plan.MergedConfig, c, conflictTempPath)
 				if tf != "" && conflictTempPath == "" {
@@ -558,7 +715,7 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 				line, err := reader.ReadString('\n')
 				if err != nil {
 					tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-					return 0, nil, "", tempFiles, nil
+					return 0, nil, nil, "", tempFiles, nil
 				}
 				norm, nerr := core.NormalizeString(line)
 				if nerr != nil || norm == "" {
@@ -572,17 +729,83 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 			msg, nerr = core.NormalizeString(msg)
 			if nerr != nil || msg == "" {
 				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 2, nil, "", tempFiles, errors.New("-m message must not be empty")
+				return 2, nil, nil, "", tempFiles, errors.New("-m message must not be empty")
 			}
 		}
 		decisions[c.ID] = repo.ConflictDecision{ID: c.ID, Req: chosen, Message: msg}
 		decisionMsgs = append(decisionMsgs, msg)
 	}
 
+	for _, tc := range plan.TermConflicts {
+		fmt.Fprintf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
+		printTermConflictDiff(a.Stdout, tc)
+
+		var chosen *core.Term
+		conflictTempPath := ""
+		for chosen == nil {
+			fmt.Fprint(a.Stdout, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: ")
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+				return 0, nil, nil, "", tempFiles, nil
+			}
+			ans := strings.TrimSpace(strings.ToLower(line))
+			switch ans {
+			case "m", "mine":
+				chosen = tc.Mine.Term.Clone()
+			case "t", "theirs":
+				chosen = tc.Theirs.Term.Clone()
+			case "q", "quit":
+				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+				return 0, nil, nil, "", tempFiles, nil
+			case "e", "edit":
+				tf, res, eerr := editTermConflictInEditor(tx.Repo.Root, tc, conflictTempPath)
+				if tf != "" && conflictTempPath == "" {
+					conflictTempPath = tf
+					tempFiles = append(tempFiles, tf)
+				}
+				if eerr != nil {
+					fmt.Fprintf(a.Stdout, "Editor error: %v\n", eerr)
+					continue
+				}
+				chosen = res
+			default:
+				fmt.Fprintln(a.Stdout, "Please enter m, t, e, or q.")
+			}
+		}
+
+		msg := p.Flags["m"]
+		if msg == "" {
+			for msg == "" {
+				fmt.Fprint(a.Stdout, "Reason for decision: ")
+				line, err := reader.ReadString('\n')
+				if err != nil {
+					tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+					return 0, nil, nil, "", tempFiles, nil
+				}
+				norm, nerr := core.NormalizeString(line)
+				if nerr != nil || norm == "" {
+					fmt.Fprintln(a.Stdout, "Reason must not be empty.")
+					continue
+				}
+				msg = norm
+			}
+		} else {
+			var nerr error
+			msg, nerr = core.NormalizeString(msg)
+			if nerr != nil || msg == "" {
+				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
+				return 2, nil, nil, "", tempFiles, errors.New("-m message must not be empty")
+			}
+		}
+		termDecisions[tc.Hash] = repo.TermConflictDecision{Hash: tc.Hash, Term: chosen, Message: msg}
+		decisionMsgs = append(decisionMsgs, msg)
+	}
+
 	// Re-acquire lock before committing
 	lock, lerr := repo.AcquireLock(tx.Repo.GitCommonDir)
 	if lerr != nil {
-		return 2, nil, "", tempFiles, lerr
+		return 2, nil, nil, "", tempFiles, lerr
 	}
 	tx.Lock = lock
 
@@ -590,7 +813,112 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 	if commitMsg == "" {
 		commitMsg = strings.Join(decisionMsgs, "; ")
 	}
-	return 0, decisions, commitMsg, tempFiles, nil
+	return 0, decisions, termDecisions, commitMsg, tempFiles, nil
+}
+
+func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPath string) (string, *core.Term, error) {
+	m, t := tc.Mine.Term, tc.Theirs.Term
+	tfPath := existingPath
+	if tfPath == "" {
+		tf, err := os.CreateTemp("", "shall-term-conflict-*.txt")
+		if err != nil {
+			return "", nil, err
+		}
+		tfPath = tf.Name()
+		var b strings.Builder
+		writeField := func(name, mv, tv string) {
+			if mv == tv {
+				return
+			}
+			fmt.Fprintf(&b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
+		}
+		writeField("term", m.Term, t.Term)
+		writeField("status", m.Status, t.Status)
+		writeField("description", m.Description, t.Description)
+		writeField("abbreviation", m.Abbreviation, t.Abbreviation)
+		if _, err := tf.WriteString(b.String()); err != nil {
+			_ = tf.Close()
+			return tfPath, nil, err
+		}
+		_ = tf.Close()
+	}
+
+	editor := gitx.Editor(repoRoot)
+	cmd := exec.Command("sh", "-c", editor+` "$1"`, "--", tfPath)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return tfPath, nil, fmt.Errorf("editor failed: %w", err)
+	}
+	edited, err := os.ReadFile(tfPath)
+	if err != nil {
+		return tfPath, nil, err
+	}
+	text := string(edited)
+	if strings.Contains(text, "<<<<<<<") || strings.Contains(text, "=======") || strings.Contains(text, ">>>>>>>") {
+		return tfPath, nil, errors.New("conflict markers still present in edited file")
+	}
+
+	res := m.Clone()
+	var curField string
+	var curLines []string
+	flush := func() error {
+		if curField == "" {
+			return nil
+		}
+		lines := append([]string(nil), curLines...)
+		for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+			lines = lines[:len(lines)-1]
+		}
+		val, err := core.NormalizeString(strings.Join(lines, "\n"))
+		if err != nil {
+			return err
+		}
+		switch curField {
+		case "term":
+			if err := core.ValidateTermName(val, 128, "term"); err != nil {
+				return err
+			}
+			if core.TermHash(val) != tc.Hash {
+				return fmt.Errorf("term spelling %q changes the term key", val)
+			}
+			res.Term = val
+		case "status":
+			if !core.IsValidTermStatus(val) {
+				return fmt.Errorf("invalid term status %q", val)
+			}
+			res.Status = val
+		case "description":
+			if err := core.ValidateTermDescription(val); err != nil {
+				return err
+			}
+			res.Description = val
+		case "abbreviation":
+			if val != "" {
+				if err := core.ValidateTermName(val, 32, "abbreviation"); err != nil {
+					return err
+				}
+			}
+			res.Abbreviation = val
+		}
+		return nil
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(line, "# field: ") {
+			if err := flush(); err != nil {
+				return tfPath, nil, err
+			}
+			curField = strings.TrimSpace(strings.TrimPrefix(line, "# field: "))
+			curLines = nil
+		} else if curField != "" {
+			curLines = append(curLines, line)
+		}
+	}
+	if err := flush(); err != nil {
+		return tfPath, nil, err
+	}
+	return tfPath, res, nil
 }
 
 // editConflictInEditor opens the Git editor on a temp file outside the repo with conflict markers.

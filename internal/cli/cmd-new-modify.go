@@ -62,7 +62,7 @@ func (a *App) cmdNew(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	req, entry, err := buildNewRequirement(tx.Repo.Config, p, tx.Author, tx.Agent, tx.Date)
+	req, entry, err := buildNewRequirement(tx.Repo, p, tx.Author, tx.Agent, tx.Date)
 	if err != nil {
 		return 2, err
 	}
@@ -94,7 +94,32 @@ func (a *App) cmdNew(args []string) (int, error) {
 	return 0, nil
 }
 
-func buildNewRequirement(cfg *core.Config, p *ParsedArgs, author, agent string, now time.Time) (*core.Requirement, core.LogEntry, error) {
+// newUniqueReqID generates a new 16-letter requirement ID that does not exist in r
+// or in any fetched partner (grjmxsxskwqmwmpj).
+func newUniqueReqID(r *repo.Repository) (string, error) {
+	for {
+		id, err := core.NewReqID()
+		if err != nil {
+			return "", err
+		}
+		if r == nil {
+			return id, nil
+		}
+		if _, exists := r.Reqs[id]; exists {
+			continue
+		}
+		if _, exists := r.PartnerReqs[id]; exists {
+			continue
+		}
+		if _, exists := r.AllPartnerReqs[id]; exists {
+			continue
+		}
+		return id, nil
+	}
+}
+
+func buildNewRequirement(r *repo.Repository, p *ParsedArgs, author, agent string, now time.Time) (*core.Requirement, core.LogEntry, error) {
+	cfg := r.Config
 	msg, err := core.NormalizeString(p.Flags["m"])
 	if err != nil || msg == "" {
 		return nil, core.LogEntry{}, errors.New("-m message must not be empty")
@@ -196,7 +221,7 @@ func buildNewRequirement(cfg *core.Config, p *ParsedArgs, author, agent string, 
 		outerCustom = nil
 	}
 
-	id, err := core.NewUUIDv4()
+	id, err := newUniqueReqID(r)
 	if err != nil {
 		return nil, core.LogEntry{}, err
 	}

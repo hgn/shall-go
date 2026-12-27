@@ -463,7 +463,7 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 				return 2, fmt.Errorf("operation %d (new): -m and --json are not allowed in apply", lineNo+1)
 			}
 			opP.Flags["m"] = msg
-			req, _, err := buildNewRequirement(tx.Repo.Config, opP, tx.Author, tx.Agent, tx.Date)
+			req, _, err := buildNewRequirement(tx.Repo, opP, tx.Author, tx.Agent, tx.Date)
 			if err != nil {
 				return 2, fmt.Errorf("operation %d (new): %w", lineNo+1, err)
 			}

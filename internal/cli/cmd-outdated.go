@@ -258,7 +258,7 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 
 // contentChangeMessagesSince returns the messages of log entries that changed the content,
 // excluding all entries with version == anchorVer and all their predecessors.
-// Ref: 56e9da24-761f-49ff-9849-291416e6ee46
+// Ref: npysxtjmqphzszzr
 func contentChangeMessagesSince(entries []core.LogEntry, anchorVer string) []string {
 	byID := make(map[string]core.LogEntry, len(entries))
 	for _, e := range entries {

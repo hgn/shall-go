@@ -15,7 +15,7 @@ import (
 )
 
 // WriteJSON writes a single compact JSON object followed by a newline to w.
-// Ref: 14465d48-06c0-479f-84e8-15ad84a78ddf
+// Ref: hmmpnxmrgpwgqszm
 func WriteJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
@@ -23,7 +23,7 @@ func WriteJSON(w io.Writer, v any) error {
 }
 
 // ErrorOutput is the JSON error payload for exit code 2.
-// Ref: 1a84c141-31fe-47a9-86e8-6cbe709f3c55
+// Ref: htrmwhmhkhzyqtsp
 type ErrorOutput struct {
 	Error ErrorDetail `json:"error"`
 }
@@ -64,7 +64,7 @@ func IsTerminal(w any) bool {
 }
 
 // TerminalWidth returns the terminal width in columns, or 100 if not a terminal.
-// Ref: cf53738b-a66e-404c-b5cc-1d0d9e05fcd8
+// Ref: wznkqkrvtppygmwn
 func TerminalWidth(w any) int {
 	f, ok := w.(*os.File)
 	if !ok {
@@ -84,7 +84,7 @@ func TerminalWidth(w any) int {
 }
 
 // MinUniquePrefixLen computes the shortest prefix length >= minLen such that all values in allValues are distinct.
-// Ref: 8e3a9dad-651c-4161-bf99-2dad8fdb23b0, d0144a63-b001-459d-b91c-aadfaf453179
+// Ref: ryktsxtxpnhwhphz, xghmmtpkvgghnsxs
 func MinUniquePrefixLen(allValues []string, minLen int) int {
 	if len(allValues) <= 1 {
 		return minLen
@@ -130,7 +130,7 @@ func Shorten(s string, n int) string {
 }
 
 // PrintSyncNeededText prints the sync-needed reminder for text output.
-// Ref: d9edeeb6-607b-46af-a40e-c1b3986fdaa5, e5396f2a-b85c-4733-b351-dfa12376a9de
+// Ref: xsyxyyvppgqvptzm, ynkspzjtvrnwqkkk
 func PrintSyncNeededText(w io.Writer, sn *gitx.SyncNeededInfo) {
 	if sn == nil || (sn.Unsent == 0 && sn.Unmerged == 0) {
 		return

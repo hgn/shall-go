@@ -43,7 +43,7 @@ func IsValidLinkType(s string) bool {
 }
 
 // Attachment represents an entry in [[attachment]] or [[content.attachment]].
-// Ref: f8a71a5a-0aca-463e-950c-87c74606852a
+// Ref: zrtqhtntgtwtpkyn
 type Attachment struct {
 	Name        string `toml:"name" json:"name"`
 	Type        string `toml:"type" json:"type"`
@@ -61,7 +61,7 @@ func (a Attachment) ToMap() map[string]any {
 }
 
 // Link represents an entry in [[link]].
-// Ref: 58d910ed-1e07-464a-912e-1078e33b1409
+// Ref: nrxshgyxhygqpmth
 type Link struct {
 	Type   string `toml:"type" json:"type"`
 	Target string `toml:"target" json:"target"`
@@ -72,7 +72,7 @@ func (l Link) String() string {
 }
 
 // Content represents the [content] table of a requirement or a versions/<hash>.toml file.
-// Ref: ccf70986-32ed-42c3-9281-176f04f3903b
+// Ref: wwzqgsrpkjyxjwkj
 type Content struct {
 	Text           string
 	Formal         string
@@ -82,7 +82,7 @@ type Content struct {
 }
 
 // Requirement represents requirement.toml.
-// Ref: 6ec88cc5-42de-4bd1-83da-5727743ce3f6
+// Ref: pywrrwwnmjxyvxhk
 type Requirement struct {
 	ID          string
 	Status      string
@@ -97,7 +97,7 @@ type Requirement struct {
 
 // ToMap converts Content to a map[string]any containing only present keys,
 // suitable for RFC 8785 canonical JSON and version hashing.
-// Ref: 97aa2f33-5a61-47bb-b785-a3b3c2e25b31
+// Ref: sqttjzkkntphqvvq
 func (c *Content) ToMap() map[string]any {
 	m := map[string]any{
 		"text": c.Text,
@@ -242,7 +242,7 @@ func ParseContentTable(raw map[string]any) (Content, error) {
 }
 
 // ParseVersionFile parses versions/<hash>.toml which contains [content] and nothing else.
-// Ref: bc8456ea-1d84-4ca4-8500-cb79eebed1c1
+// Ref: vwrmnpythxrmwtmn
 func ParseVersionFile(data []byte) (Content, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
@@ -259,7 +259,7 @@ func ParseVersionFile(data []byte) (Content, error) {
 }
 
 // ParseRequirement parses requirement.toml strictly.
-// Ref: 6ec88cc5-42de-4bd1-83da-5727743ce3f6
+// Ref: pywrrwwnmjxyvxhk
 func ParseRequirement(data []byte) (*Requirement, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
@@ -281,7 +281,7 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 	}
 
 	id, ok := raw["id"].(string)
-	if !ok || !IsNormalizedString(id) || !IsValidUUID(id) {
+	if !ok || !IsNormalizedString(id) || !IsValidReqID(id) {
 		return nil, errors.New("requirement.toml: invalid or missing id")
 	}
 	req.ID = id
@@ -585,7 +585,7 @@ func parseLinks(raw any) ([]Link, error) {
 			return nil, fmt.Errorf("invalid link type %v", m["type"])
 		}
 		target, ok := m["target"].(string)
-		if !ok || !IsNormalizedString(target) || !IsValidUUID(target) {
+		if !ok || !IsNormalizedString(target) || !IsValidReqID(target) {
 			return nil, fmt.Errorf("invalid link target %v", m["target"])
 		}
 		links = append(links, Link{Type: lt, Target: target})
@@ -594,7 +594,7 @@ func parseLinks(raw any) ([]Link, error) {
 }
 
 // SortLinks sorts links by type and then by target.
-// Ref: 97149b51-5f52-4973-baa9-53899ff8fb65
+// Ref: sqhmsvnhnznjsqkt
 func SortLinks(links []Link) {
 	sort.Slice(links, func(i, j int) bool {
 		if links[i].Type != links[j].Type {

@@ -164,7 +164,7 @@ func (a *App) fail(jsonMode bool, err error) int {
 	return 2
 }
 
-// Ref: 75f4593a-f447-4f05-b82e-d747fcb79539
+// Ref: qnzmnsktzmmqzgnr
 func (a *App) printHelp() {
 	help := `Usage: shall <command> [options] [arguments]
 
@@ -206,7 +206,7 @@ Exit codes:
 	_, _ = io.WriteString(a.Stdout, help)
 }
 
-// Ref: 918fb5c6-d2e8-4a6a-a17c-69daa083b657
+// Ref: shrzvnwpxjyrtpth
 func (a *App) printPlumbingHelp() {
 	help := `Usage: shall plumbing <subcommand> [options] [arguments]
 

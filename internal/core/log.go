@@ -12,7 +12,7 @@ import (
 )
 
 // LogEntry represents one [[entry]] in log.toml.
-// Ref: 9721e0e2-fea8-4cd6-a85c-0c8c0e125600
+// Ref: sqjhygyjzytrwxpr
 type LogEntry struct {
 	ID         string
 	Prev       []string
@@ -27,7 +27,7 @@ type LogEntry struct {
 }
 
 // HashableMap returns the canonical map representation of a LogEntry without "id".
-// Ref: 551606c2-5b49-433d-b3ad-83bb7d6be0bb
+// Ref: nnhpgpwjnvmskkxk
 func (e *LogEntry) HashableMap() map[string]any {
 	prev := make([]any, len(e.Prev))
 	for i, p := range e.Prev {
@@ -92,7 +92,7 @@ func (e *LogEntry) ComputeID() (string, error) {
 }
 
 // ParseLog parses log.toml strictly into a slice of LogEntry.
-// Ref: f95fcd5c-fd10-4204-b8eb-003cd716ee88, 9721e0e2-fea8-4cd6-a85c-0c8c0e125600
+// Ref: zsnzwxnwzxhgjgmr, sqjhygyjzytrwxpr
 func ParseLog(data []byte) ([]LogEntry, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
@@ -275,10 +275,10 @@ func parseLogLinks(raw any) ([]string, error) {
 	return res, nil
 }
 
-// ParseLinkText parses "<type> <uuid>".
+// ParseLinkText parses "<type> <id>".
 func ParseLinkText(s string) (Link, error) {
 	parts := strings.Split(s, " ")
-	if len(parts) != 2 || !IsValidLinkType(parts[0]) || !IsValidUUID(parts[1]) {
+	if len(parts) != 2 || !IsValidLinkType(parts[0]) || !IsValidReqID(parts[1]) {
 		return Link{}, fmt.Errorf("invalid link %q", s)
 	}
 	return Link{Type: parts[0], Target: parts[1]}, nil
@@ -357,7 +357,7 @@ func parseLogSet(m map[string]any) (map[string]any, error) {
 // - no two entries have the same ID
 // - every entry stands after the entries it names in prev
 // - exactly one entry is not named in prev of any other entry (the head), and it is the last one
-// Ref: 07027b20-be2f-430f-8a1d-abe14616d27e, 7bb6f06a-f362-4fee-a9c5-0f735d5033e8, bda66317-2442-4573-b6d7-de27e7e24f8f
+// Ref: gqgjqvjgvyjzkgzt, qvvpzgptzkpjzyys, vxtppkhqjmmjnqkp
 func ValidateLogStructure(entries []LogEntry) error {
 	if len(entries) == 0 {
 		return errors.New("log has no entries")
@@ -414,7 +414,7 @@ type ReplayedState struct {
 }
 
 // ReplayLog replays a structurally valid log up to targetEntryID (or the head if targetEntryID == "").
-// Ref: 61d7cd05-a637-48a5-af9c-afdb9fc7dee3, 0b15fdd8-1061-4649-969f-869dc926327e, c99828a2-86ee-43c4-a63c-3293a2b3950d
+// Ref: phxqwxgntpkqrtnz, gvhnzxxrhgphpmsp, wssrjrtjrpyykwmp
 func ReplayLog(entries []LogEntry, targetEntryID string) (*ReplayedState, error) {
 	if len(entries) == 0 {
 		return nil, errors.New("empty log")

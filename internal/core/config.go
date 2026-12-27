@@ -11,7 +11,7 @@ import (
 )
 
 // Config represents shall.toml.
-// Ref: 667ffdca-0352-44d2-9ce9-113400b34d50, ad567f82-6b90-412f-9958-6bcc1eb736fa
+// Ref: ppqzzxwtgknjmxjw, txnpqzrjpvsghjzs
 type Config struct {
 	SpecVersion string               `toml:"spec-version"`
 	Groups      [][]string           `toml:"groups"`
@@ -21,7 +21,7 @@ type Config struct {
 }
 
 // FieldDecl represents [field.x-<name>] in shall.toml.
-// Ref: 4659ef3a-1c64-4a2c-becf-123453b87ba0
+// Ref: mpnsyzkthwpmtjwy
 type FieldDecl struct {
 	Type    string `toml:"type"`
 	Default any    `toml:"default"`
@@ -30,7 +30,7 @@ type FieldDecl struct {
 }
 
 // RemoteDecl represents [[remote]] in shall.toml.
-// Ref: cfc2492d-5efd-4512-ae03-a4ccd4d30ba3
+// Ref: wzwjmsjxnyzxnhjy
 type RemoteDecl struct {
 	Name   string `toml:"name"`
 	URL    string `toml:"url"`
@@ -455,7 +455,7 @@ type IndexEntry struct {
 }
 
 // ParseIndex parses shall.index strictly.
-// Ref: 5b21734a-4f9c-4875-9632-4f298d3d8178
+// Ref: nvjhqkmtmzswrqnp
 func ParseIndex(data []byte) ([]IndexEntry, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -472,7 +472,7 @@ func ParseIndex(data []byte) ([]IndexEntry, error) {
 			return nil, fmt.Errorf("shall.index line %d: invalid format", i+1)
 		}
 		id, head := parts[0], parts[1]
-		if !IsValidUUID(id) {
+		if !IsValidReqID(id) {
 			return nil, fmt.Errorf("shall.index line %d: invalid requirement ID %q", i+1, id)
 		}
 		if !IsValidHash(head) {
@@ -508,7 +508,7 @@ func FormatIndex(entries []IndexEntry) []byte {
 }
 
 // CheckGitattributes verifies .gitattributes rules.
-// Ref: 8524ac38-5cf6-4b92-8a54-abdf1c0144ec, 24941be0-e6f9-4ce9-bea5-2c16a9e66efb
+// Ref: rnjmtwkrnwzpvsjt, jmsmhvygypzswysy
 func CheckGitattributes(data []byte) error {
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	hasStarMinusText := false
@@ -567,10 +567,10 @@ func patternCanMatchShallFile(pattern string) bool {
 		"shall.toml",
 		"shall.index",
 		".gitattributes",
-		"requirements/00000000-0000-4000-8000-000000000000/requirement.toml",
-		"requirements/00000000-0000-4000-8000-000000000000/log.toml",
-		"requirements/00000000-0000-4000-8000-000000000000/versions/0000000000000000000000000000000000000000000000000000000000000000.toml",
-		"requirements/00000000-0000-4000-8000-000000000000/attachments/0000000000000000000000000000000000000000000000000000000000000000",
+		"requirements/gggggggggggggggg/requirement.toml",
+		"requirements/gggggggggggggggg/log.toml",
+		"requirements/gggggggggggggggg/versions/0000000000000000000000000000000000000000000000000000000000000000.toml",
+		"requirements/gggggggggggggggg/attachments/0000000000000000000000000000000000000000000000000000000000000000",
 		"snapshots/2026-01-01-00000000/meta.toml",
 		"snapshots/2026-01-01-00000000/refs.txt",
 		"snapshots/2026-01-01-00000000/shall.toml",

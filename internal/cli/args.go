@@ -34,7 +34,7 @@ func (p *ParsedArgs) HasFlag(name string) bool {
 
 // ParseFlags parses args in any order, supporting --name value, --name=value, -m value, -m=value,
 // rejecting unknown or duplicate flags (fb349506), and supporting "-" from stdin at most once (ad5493f1).
-// Ref: 25b5491f-3497-47f8-9fa1-692d371fe718, fb349506-b427-409c-ac85-9deba5df0424, ad5493f1-611d-4969-86ed-1e8f64fdbb68
+// Ref: jnvnmshzkmsqqzrz, zvkmsngpvmjqgsww, txnmskzhphhxspsp
 func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Reader, resolveStdinForArgs bool) (*ParsedArgs, error) {
 	specMap := make(map[string]FlagSpec, len(specs))
 	for _, s := range specs {

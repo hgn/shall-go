@@ -112,7 +112,7 @@ func CurrentBranch(dir string) (string, error) {
 }
 
 // Author returns "Name <email>" from Git configuration (or env).
-// Ref: d965e7e9-d850-48d6-83e5-d9161f90d32f, a8844cd7-d0ce-45b3-8b24-e57a70a34256
+// Ref: xspnyqysxrngrxpk, trrmmwxqxgwynvkv
 func Author(dir string) (string, error) {
 	name := os.Getenv("GIT_AUTHOR_NAME")
 	if name == "" {
@@ -136,7 +136,7 @@ func Author(dir string) (string, error) {
 
 // AuthorDate returns the author date Git would use (honoring GIT_AUTHOR_DATE if set),
 // truncated to whole seconds in UTC.
-// Ref: 5e657f5b-ce78-4418-b224-18eecc9f5ff8:870e8560f4366ac28aaf2384402e270ebf8960eda00203c63f123f3531bf21b5
+// Ref: nypnqznvwyqrmhrj:870e8560f4366ac28aaf2384402e270ebf8960eda00203c63f123f3531bf21b5
 func AuthorDate() (time.Time, error) {
 	raw := strings.TrimSpace(os.Getenv("GIT_AUTHOR_DATE"))
 	if raw == "" {
@@ -174,12 +174,12 @@ func AuthorDate() (time.Time, error) {
 }
 
 // ShallPaths are the top-level paths owned by Shall.
-// Ref: 53fe741f-0b23-44f5-945b-b5911c92c5df
+// Ref: nkzyqmhzgvjkmznm
 var ShallPaths = []string{"shall.toml", "shall.index", ".gitattributes", "requirements", "snapshots", "terms"}
 
 // ShallUncommittedFiles returns relative paths of Shall files that have uncommitted
 // changes (staged, unstaged, or untracked).
-// Ref: a5e5de60-0353-4af5-8131-2b9a902f86e3
+// Ref: tnynxypggknktznh
 func ShallUncommittedFiles(dir string) ([]string, error) {
 	args := append([]string{"status", "--porcelain=v1", "-z", "-uall", "--"}, ShallPaths...)
 	out, err := RunBytes(dir, nil, args...)
@@ -253,7 +253,7 @@ type SyncNeededInfo struct {
 
 // SyncNeeded computes unsent and unmerged commit counts against origin without network access.
 // Returns nil if there is no origin or nothing is unsent/unmerged.
-// Ref: d9edeeb6-607b-46af-a40e-c1b3986fdaa5, e5396f2a-b85c-4733-b351-dfa12376a9de, 777a5caa-4e5a-4d5b-a7fc-f65d65427067:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4
+// Ref: xsyxyyvppgqvptzm, ynkspzjtvrnwqkkk, qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4
 func SyncNeeded(dir string) *SyncNeededInfo {
 	if _, err := Run(dir, nil, "remote", "get-url", "origin"); err != nil {
 		return nil
@@ -287,7 +287,7 @@ func SyncNeeded(dir string) *SyncNeededInfo {
 }
 
 // IsHexCommitPrefix returns true if s is a valid full or shortened lowercase hex commit ID (4..64 hex chars).
-// Ref: 6c424574-2fa8-413f-99dd-69c2ebdfe540
+// Ref: pwmjmnqmjztrhkzs
 func IsHexCommitPrefix(s string) bool {
 	if len(s) < 4 || len(s) > 64 {
 		return false
@@ -387,7 +387,7 @@ fi
 `
 
 // IsSubmodule returns true if dir is inside a Git submodule.
-// Ref: b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
+// Ref: vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
 func IsSubmodule(dir string) bool {
 	out, err := Run(dir, nil, "rev-parse", "--show-superproject-working-tree")
 	return err == nil && strings.TrimSpace(out) != ""
@@ -422,8 +422,8 @@ func RenewHooksIfOutdated(dir, gitCommonDir string) {
 }
 
 // InstallHooks installs pre-commit and pre-merge-commit hooks while preserving existing hooks.
-// Ref: b69b853f-5fe9-4a0d-b840-cd2b8d0d45a1:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
-// Ref: dbcce224-aec9-469f-9823-eedf6fd48de6:8d89471a479da6d9450db44252e92a86165ac3e921c0c0d2e7e503c0c41d9014
+// Ref: vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f
+// Ref: xvwwyjjmtywspszr:8d89471a479da6d9450db44252e92a86165ac3e921c0c0d2e7e503c0c41d9014
 func InstallHooks(gitCommonDir string) error {
 	hooksDir := filepath.Join(gitCommonDir, "hooks")
 	if err := os.MkdirAll(hooksDir, 0755); err != nil {
@@ -466,7 +466,7 @@ func InstallHooks(gitCommonDir string) error {
 }
 
 // Editor returns the editor command Git would use for a commit message.
-// Ref: 3c02b325-4583-4464-a62a-0cc0f3a3f939
+// Ref: kwgjvkjnmnrkmpmp
 func Editor(dir string) string {
 	if out, err := Run(dir, nil, "var", "GIT_EDITOR"); err == nil {
 		if ed := strings.TrimSpace(out); ed != "" {

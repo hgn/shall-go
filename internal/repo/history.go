@@ -290,7 +290,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				hasErr = true
 			} else {
 				for _, re := range rEntries {
-					if !re.IsDir || !core.IsValidUUID(re.Name) {
+					if !re.IsDir || !core.IsValidReqID(re.Name) {
 						hasErr = true
 						continue
 					}

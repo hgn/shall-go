@@ -13,9 +13,9 @@ import (
 )
 
 // Checks:
-// - 00ac0f44-0791-4ef5-af12-648de4af04be:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611
-// - 03558915-e7a2-4773-863b-a84155f5e83c:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
-// - 1a84c141-31fe-47a9-86e8-6cbe709f3c55:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
+// - ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611
+// - gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
+// - htrmwhmhkhzyqtsp:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
 func TestMergeCycleFailureCleansUpAndReportsErrors(t *testing.T) {
 	dir := initTestRepo(t)
 	newID := func(text string) string {
@@ -101,10 +101,10 @@ func runCLIInteractive(t *testing.T, dir string, stdin string, args ...string) (
 }
 
 // Checks:
-// - 3c02b325-4583-4464-a62a-0cc0f3a3f939:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177
-// - ee0d1129-6ba3-4687-9b45-5683e7f99117:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a
-// - 185e5237-f575-48c0-9ba2-5ab5e4a789db:e4a2b07fd66875c53c0cc1882d94e0162740dd8fbfb8b4d8690da9c32b679375
-// - def799d0-73f6-40d3-bbab-b45c5964509c:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33
+// - kwgjvkjnmnrkmpmp:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177
+// - yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a
+// - hrnynjkqznqnrwgv:e4a2b07fd66875c53c0cc1882d94e0162740dd8fbfb8b4d8690da9c32b679375
+// - xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33
 func TestConflictEditorFieldsRetryAndKeepTempFile(t *testing.T) {
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
@@ -203,7 +203,7 @@ exit 0
 }
 
 // Checks:
-// - 4ad45c76-5622-4594-abc1-47a3630c8f6c:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1
+// - mtxmnwqpnpjjnsmv:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1
 func TestCheckHistoryPerformance(t *testing.T) {
 	dir := initTestRepo(t)
 	// Create 40 commits adding requirements
@@ -226,7 +226,7 @@ func TestCheckHistoryPerformance(t *testing.T) {
 }
 
 // Checks:
-// - 0eee12d3-8fc5-4292-86c6-6d625b161fdd:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497
+// - gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497
 func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 	dir := initTestRepo(t)
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "Keep visible", "-m", "add", "--json")
@@ -273,7 +273,7 @@ func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 }
 
 // Checks:
-// - f7cd0f8a-6656-40c2-9ae0-62df36d7e8e8:cbac508009d1c5180910edf6cb2927c71b5887dcfa771d9a1d48502fa9f3d142
+// - zqwxgzrtppnpgwjt:cbac508009d1c5180910edf6cb2927c71b5887dcfa771d9a1d48502fa9f3d142
 func TestSyncMineWithoutConflictFails(t *testing.T) {
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
@@ -306,7 +306,7 @@ func TestSyncMineWithoutConflictFails(t *testing.T) {
 }
 
 // Checks:
-// - 2c1bf788-69e1-4011-9169-60ef4c305c54:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727
+// - jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727
 func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
@@ -366,7 +366,7 @@ func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
 }
 
 // Checks:
-// - 2822514c-5ce1-4725-b6f8-9018e8587c6b:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640
+// - jrjjnhmwnwyhqjnp:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640
 func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
 	dir := initTestRepo(t)
 	_, out, _ := runCLI(t, dir, "", "new", "--text", "Version 1", "-m", "v1", "--json")
@@ -401,7 +401,7 @@ func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
 }
 
 // Checks:
-// - 572bcb52-6d17-4083-8788-29d4b33ec7ae:6b3d86e402525075b4a039a82b801e60056f15621dc0797e84d1ca4bddabe250
+// - nqjvwvnjpxhqgrkq:6b3d86e402525075b4a039a82b801e60056f15621dc0797e84d1ca4bddabe250
 func TestRemoteJSONIncludesNewest(t *testing.T) {
 	partnerDir := initTestRepo(t)
 	mainDir := initTestRepo(t)

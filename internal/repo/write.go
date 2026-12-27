@@ -105,7 +105,7 @@ func (tx *WriteTx) Close() {
 }
 
 // Rollback reverts all uncommitted changes to Shall files.
-// Ref: 03558915-e7a2-4773-863b-a84155f5e83c
+// Ref: gknnrshnyqtjqqkp
 func (tx *WriteTx) Rollback() {
 	if tx == nil || tx.Repo == nil {
 		return
@@ -248,7 +248,7 @@ func ComputeAffectedNotice(after *Repository, triggerIDs map[string]bool, conten
 }
 
 // FilterLinkNotices returns inactive-target notices that start or end at any of changedIDs.
-// Ref: b194225a-8d52-433b-890c-fa95ca000eb3
+// Ref: vhsmjjntrxnjkkvs
 func FilterLinkNotices(after *Repository, changedIDs map[string]bool) []Finding {
 	var out []Finding
 	var ids []string

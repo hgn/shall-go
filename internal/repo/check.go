@@ -17,7 +17,7 @@ type CheckResult struct {
 }
 
 // HasBlockingErrors returns true if there is any error other than remote-missing.
-// Ref: 675979d9-d935-4629-b182-6732790f7d78, 319a12dd-3449-45da-a42d-7a8977f6e584
+// Ref: pqnsqsxsxsknpjsh, khsthjxxkmmsnxtm
 func (cr *CheckResult) HasBlockingErrors() bool {
 	for _, e := range cr.Errors {
 		if e.Code != "remote-missing" {
@@ -90,7 +90,7 @@ func (r *Repository) Check() *CheckResult {
 
 	if entries, err := r.Store.ListDir("requirements"); err == nil {
 		for _, e := range entries {
-			if !e.IsDir || !core.IsValidUUID(e.Name) {
+			if !e.IsDir || !core.IsValidReqID(e.Name) {
 				addErr("format", fmt.Sprintf("unexpected entry requirements/%s", e.Name))
 				continue
 			}

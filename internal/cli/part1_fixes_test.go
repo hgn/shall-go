@@ -15,7 +15,7 @@ import (
 )
 
 // Checks:
-// - 450e9791-e64a-4fb6-a0eb-a1f92e332a52:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
+// - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
 func TestCheckSingleCause450e9791(t *testing.T) {
 	runCheck := func(t *testing.T, dir string) []struct {
 		Code    string   `json:"code"`
@@ -243,7 +243,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 }
 
 // Checks:
-// - 4797c699-56b5-4b6b-beec-85c80ecca9b0:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
+// - mqsqwpssnpvnvpvy:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
 func TestDefaultCommitMessages4797c699(t *testing.T) {
 	t.Run("field-add-includes-options", func(t *testing.T) {
 		dir := initTestRepo(t)
@@ -289,7 +289,7 @@ func TestDefaultCommitMessages4797c699(t *testing.T) {
 }
 
 // Checks:
-// - 67686e20-92be-44af-8fe1-9f7cbe2122d5:2d2b095325e9c413be81b882fe1cf51c4429591a33e4def92c316bac0912a834
+// - pqprpyjgsjvymtzz:2d2b095325e9c413be81b882fe1cf51c4429591a33e4def92c316bac0912a834
 func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "remote.git")
 	if _, err := gitx.Run("", nil, "init", "--bare", bare); err != nil {
@@ -373,7 +373,7 @@ func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 }
 
 // Checks:
-// - 1a84c141-31fe-47a9-86e8-6cbe709f3c55:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
+// - htrmwhmhkhzyqtsp:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
 func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "new", "--text", "Valid", "-m", "add", "--json")
@@ -416,7 +416,7 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 }
 
 // Checks:
-// - 0230ee6d-4b0e-4f9d-9326-b9c9f7797ea7:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2
+// - gjkgyypxmvgyzsxk:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2
 func TestPerf1000Requirements0230ee6d(t *testing.T) {
 	dir := initTestRepo(t)
 	const n = 1000
@@ -425,7 +425,13 @@ func TestPerf1000Requirements0230ee6d(t *testing.T) {
 	var idxEntries []core.IndexEntry
 	var targetID string
 	for i := 0; i < n; i++ {
-		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+		var buf [16]byte
+		v := uint64(i + 1)
+		for j := 15; j >= 0; j-- {
+			buf[j] = core.IDAlphabet[v&0xf]
+			v >>= 4
+		}
+		id := string(buf[:])
 		if i == n/2 {
 			targetID = id
 		}

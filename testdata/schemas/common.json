@@ -4,7 +4,7 @@
   "$defs": {
     "anchor": {
       "type": "string",
-      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{64}$"
+      "pattern": "^[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}$"
     },
     "attachment": {
       "type": "object",
@@ -73,7 +73,7 @@
           "$ref": "#/$defs/link-type"
         },
         "source": {
-          "$ref": "#/$defs/uuid"
+          "$ref": "#/$defs/requirement-id"
         }
       },
       "required": [
@@ -87,7 +87,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "#/$defs/uuid"
+            "$ref": "#/$defs/requirement-id"
           },
           "from": {
             "anyOf": [
@@ -144,7 +144,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "#/$defs/uuid"
+            "$ref": "#/$defs/requirement-id"
           },
           "mine": {
             "$ref": "#/$defs/conflict-side"
@@ -249,7 +249,7 @@
         "ids": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/uuid"
+            "$ref": "#/$defs/requirement-id"
           }
         },
         "terms": {
@@ -287,7 +287,7 @@
           "$ref": "#/$defs/link-type"
         },
         "target": {
-          "$ref": "#/$defs/uuid"
+          "$ref": "#/$defs/requirement-id"
         }
       },
       "required": [
@@ -297,7 +297,7 @@
     },
     "link-text": {
       "type": "string",
-      "pattern": "^(refines|depends-on|replaces) [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      "pattern": "^(refines|depends-on|replaces) [ghjkmnpqrstvwxyz]{16}$"
     },
     "link-type": {
       "enum": [
@@ -387,7 +387,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "$ref": "#/$defs/uuid"
+          "$ref": "#/$defs/requirement-id"
         },
         "version": {
           "$ref": "#/$defs/hash"
@@ -483,6 +483,10 @@
           ]
         }
       }
+    },
+    "requirement-id": {
+      "type": "string",
+      "pattern": "^[ghjkmnpqrstvwxyz]{16}$"
     },
     "snapshot": {
       "description": "The keys of meta.toml except refs and config, and the number of requirements.",
@@ -691,10 +695,6 @@
         "status",
         "description"
       ]
-    },
-    "uuid": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     }
   }
 }

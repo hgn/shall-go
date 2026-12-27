@@ -50,7 +50,7 @@ func DefaultTerms() []DefaultTermSpec {
 }
 
 // TermLogEntry represents one [[entry]] in terms/<hash>.toml.
-// Ref: 3ba42c5c-ab2c-435d-b797-d1d57a31a8d0
+// Ref: kvtmjwnwtvjwknxq
 type TermLogEntry struct {
 	Date         time.Time
 	Author       string
@@ -75,7 +75,7 @@ func (e TermLogEntry) Equal(o TermLogEntry) bool {
 }
 
 // Term represents a glossary entry stored in terms/<hash>.toml.
-// Ref: 9aa026d6-d89a-44ef-91aa-551dd4a51835, a66ddc99-18c5-4a5d-b165-40429e5a411b
+// Ref: sttgjpxpxrstmyzh, tppxxwsshrwntnxh
 type Term struct {
 	Term         string
 	Status       string

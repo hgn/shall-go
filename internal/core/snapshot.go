@@ -12,7 +12,7 @@ import (
 )
 
 // SnapshotMeta represents snapshots/<date>-<hash>/meta.toml.
-// Ref: 603f37b5-7f5e-4bbd-8337-7b3a117d5fb5
+// Ref: pgkzkqvnqznyvvxk
 type SnapshotMeta struct {
 	ID          string
 	Name        string
@@ -25,7 +25,7 @@ type SnapshotMeta struct {
 }
 
 // SnapshotRef represents one line in snapshots/<date>-<hash>/refs.txt.
-// Ref: 5d720743-9839-4fc1-86cb-ad0ef060af88
+// Ref: nxqjgqmksrkszwhp
 type SnapshotRef struct {
 	ID      string
 	Version string
@@ -33,7 +33,7 @@ type SnapshotRef struct {
 }
 
 // HashableMap returns the canonical map of meta.toml without "id".
-// Ref: afc70b35-0263-4e1b-b300-309538bbe0ca
+// Ref: tzwqgvkngjpkyhvk
 func (m *SnapshotMeta) HashableMap() map[string]any {
 	mp := map[string]any{
 		"name":   m.Name,
@@ -57,7 +57,7 @@ func (m *SnapshotMeta) ComputeID() (string, error) {
 }
 
 // DirName returns the canonical directory name <YYYY-MM-DD>-<first 8 chars of ID>.
-// Ref: ae1d4c96-cfce-42f4-b418-5594dc425afb
+// Ref: tyhxmwspwzwyjzmm
 func (m *SnapshotMeta) DirName() string {
 	return m.Date.UTC().Format("2006-01-02") + "-" + m.ID[:8]
 }
@@ -150,7 +150,7 @@ func FormatSnapshotMetaTOML(m *SnapshotMeta) []byte {
 }
 
 // ParseSnapshotRefs parses refs.txt strictly.
-// Ref: 5d720743-9839-4fc1-86cb-ad0ef060af88
+// Ref: nxqjgqmksrkszwhp
 func ParseSnapshotRefs(data []byte) ([]SnapshotRef, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -171,8 +171,8 @@ func ParseSnapshotRefs(data []byte) ([]SnapshotRef, error) {
 			return nil, fmt.Errorf("refs.txt line %d: invalid anchor %q", i+1, parts[0])
 		}
 		id, ver, head := anchorParts[0], anchorParts[1], parts[1]
-		if !IsValidUUID(id) || !IsValidHash(ver) || !IsValidHash(head) {
-			return nil, fmt.Errorf("refs.txt line %d: invalid UUID or hash", i+1)
+		if !IsValidReqID(id) || !IsValidHash(ver) || !IsValidHash(head) {
+			return nil, fmt.Errorf("refs.txt line %d: invalid requirement ID or hash", i+1)
 		}
 		if prevID != "" && id <= prevID {
 			return nil, fmt.Errorf("refs.txt line %d: not strictly sorted", i+1)

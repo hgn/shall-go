@@ -12,11 +12,11 @@ import (
 )
 
 // Checks:
-// - 9f2b2a26-38e2-448e-8005-2efdc9c70f15:3e2b61b7c8f2af00a76e82d577a546d860d8ebfabfbfd6e4d520285b7fea4448
-// - 9a8a674a-3924-41b0-95f6-f0161df27a12:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
-// - 390be0ce-b420-4807-b6b8-dcbd7b8d0cd5:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a
-// - 4b87835b-8e3b-4f4f-9199-5ec4dbcc5725:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174
-// - 5eb2c1dd-a188-48b1-b00c-d616b71b08ba:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b
+// - szjvjtjpkryjmryg:3e2b61b7c8f2af00a76e82d577a546d860d8ebfabfbfd6e4d520285b7fea4448
+// - strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
+// - ksgvygwyvmjgrgqp:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a
+// - mvrqrknvrykvzmzh:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174
+// - nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b
 func TestBuild7SafetyAndJSONRules(t *testing.T) {
 	// 1. 9f2b2a26: write command commits ONLY Shall files, leaving staged/unstaged/untracked foreign files untouched
 	t.Run("write-command-preserves-staged-foreign-file", func(t *testing.T) {
@@ -190,18 +190,18 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 }
 
 // Checks:
-// - e684e845-bb90-45a7-bc66-35cf8232c90d:de3141aba02857035e9c0343c88ddb24a5907a8eac2744d52b7b180fd2607164
-// - e7716eaa-f48b-4740-9ffb-33038b1503fd:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163
-// - 12b0dbc7-7931-4308-800c-a749e91fdf5c:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb
-// - 4e9b992a-965a-42f9-b150-2684b3149733:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1
-// - 42beaf88-7abd-4971-8663-d055c0e07e3a:99b2196dd40f8df682277672f46db2d431c1eafa88b7898bfea56e919719962c
-// - 4e5eda69-8d24-4aa4-b224-3d42811777f0:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
-// - 0a652fea-9a2b-411a-aff3-23535885c61d:5b7ada49dcb1baad42b6e7fdad4f3e627186c18043d5ec2396dc201a5c022c57
-// - 3f9022d2-7203-4afc-bd8e-df794afec956:5047d3e78dd25fccf4f2ec4372432d7720869b9306f1bde13706319430cc026c
-// - f8f50e77-d6f4-4679-a567-1aff33c4584e:228b2e475d75837f414b24fbbf1ab04630b5ddeecdc1939666af721d454fa6af
-// - 9d5f32bf-3abb-4659-9828-d50b680dba87:ee1ffe4fe582f42a03abf771be350164c674b72e2013f67eb72ab82f6f9fb9e3
-// - ae2d7bad-f1de-4b65-a9f4-46a29cd5e487:f14116e1571574e6b82c419d5dbffacce2aff50d871ef49b55a620d547a67e18
-// - 162fde69-1b48-4df9-9e89-a86cf326d7a0:890f749322432a38c9094eb2ac6a08122d986ad687eb35859cbf6d70cd1e2a45
+// - yprmyrmnvvsgntqw:de3141aba02857035e9c0343c88ddb24a5907a8eac2744d52b7b180fd2607164
+// - yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163
+// - hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb
+// - mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1
+// - mjvytzrrqtvxsqhp:ffc791d9426cdbf9ddf55f7b039e22a7757eaa5cd311b531ef5508126b4d64e4
+// - mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
+// - gtpnjzytstjvhhtz:5b7ada49dcb1baad42b6e7fdad4f3e627186c18043d5ec2396dc201a5c022c57
+// - kzsgjjxjqjgktzwx:5047d3e78dd25fccf4f2ec4372432d7720869b9306f1bde13706319430cc026c
+// - zrzngyqqxpzmpqsn:228b2e475d75837f414b24fbbf1ab04630b5ddeecdc1939666af721d454fa6af
+// - sxnzkjvzktvvpnsr:ee1ffe4fe582f42a03abf771be350164c674b72e2013f67eb72ab82f6f9fb9e3
+// - tyjxqvtxzhxyvpns:f14116e1571574e6b82c419d5dbffacce2aff50d871ef49b55a620d547a67e18
+// - hpjzxypshvmrxzsy:890f749322432a38c9094eb2ac6a08122d986ad687eb35859cbf6d70cd1e2a45
 func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
 	dir := initTestRepo(t)
 	// Create a pre-shall commit? Already initialized; create a branch with a non-shall orphan commit to test 12b0dbc7

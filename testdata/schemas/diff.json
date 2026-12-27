@@ -91,14 +91,14 @@
     "new": {
       "type": "array",
       "items": {
-        "$ref": "common.json#/$defs/uuid"
+        "$ref": "common.json#/$defs/requirement-id"
       },
       "uniqueItems": true
     },
     "missing": {
       "type": "array",
       "items": {
-        "$ref": "common.json#/$defs/uuid"
+        "$ref": "common.json#/$defs/requirement-id"
       },
       "uniqueItems": true
     },
@@ -108,7 +108,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "common.json#/$defs/uuid"
+            "$ref": "common.json#/$defs/requirement-id"
           },
           "from": {
             "$ref": "common.json#/$defs/hash"
@@ -138,7 +138,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "common.json#/$defs/uuid"
+            "$ref": "common.json#/$defs/requirement-id"
           },
           "links": {
             "type": "array",

@@ -15,7 +15,7 @@ import (
 )
 
 // Finding represents an integrity error or notice.
-// Ref: 1b65b15e-f9eb-453c-b520-59c3e5e18033, 906cfb3b-7d77-4700-929c-537f4265ce11, 390be0ce-b420-4807-b6b8-dcbd7b8d0cd5, d1d5541c-1414-46a1-b28c-5018daaf4cea
+// Ref: hvpnvhnyzsyvnkwn, sgpwzvkvqxqqqggj, ksgvygwyvmjgrgqp, xhxnnmhwhmhmpthj
 type Finding struct {
 	Code    string   `json:"code"`
 	Message string   `json:"message"`
@@ -130,7 +130,7 @@ func PartnerCacheDir(gitCommonDir, resolvedURL string) string {
 }
 
 // ResolvePartnerURL resolves a relative partner URL against baseDir (or baseURL).
-// Ref: fba41774-8748-43d0-b141-d9ee74d2a474
+// Ref: zvtmhqqmrqmrkxgh
 func ResolvePartnerURL(baseDir, rawURL string) string {
 	if strings.Contains(rawURL, "://") || strings.HasPrefix(rawURL, "git@") || filepath.IsAbs(rawURL) {
 		return rawURL
@@ -180,7 +180,7 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 	// Read requirements/
 	if entries, err := store.ListDir("requirements"); err == nil {
 		for _, e := range entries {
-			if !e.IsDir || !core.IsValidUUID(e.Name) {
+			if !e.IsDir || !core.IsValidReqID(e.Name) {
 				continue
 			}
 			lr := loadSingleRequirement(store, e.Name)
@@ -404,7 +404,7 @@ func loadSingleSnapshot(store FileStore, dirName string) *LoadedSnapshot {
 }
 
 // FindRequirement looks up a requirement by complete ID: local first, then partners.
-// Ref: 20106f49-b659-4f68-bc62-a9dc6263fcdd, 1c335335-963a-4191-bafb-49227e8af2d2
+// Ref: jghgpzmsvpnszprw, hwkknkknspkthsht
 func (r *Repository) FindRequirement(id string) (*LoadedReq, bool) {
 	if lr, ok := r.Reqs[id]; ok {
 		return lr, true
@@ -417,9 +417,9 @@ func (r *Repository) FindRequirement(id string) (*LoadedReq, bool) {
 
 // ResolveID resolves a full or shortened (>= 4 chars) requirement ID.
 // If includePartners is true, partner requirements are also searched.
-// Ref: e2f852c2-14e1-4b43-abec-6f95f635e08c, 2ebb4864-b296-4e11-a714-5da7d13ae168
+// Ref: yjzrnjwjhmyhvmkv, jyvvmrpmvjspyhhq
 func (r *Repository) ResolveID(prefix string, includePartners bool) (string, error) {
-	if core.IsValidUUID(prefix) {
+	if core.IsValidReqID(prefix) {
 		if _, ok := r.Reqs[prefix]; ok {
 			return prefix, nil
 		}
@@ -487,7 +487,7 @@ func ResolveVersion(lr *LoadedReq, prefix string) (string, error) {
 }
 
 // ResolveSnapshot resolves a snapshot by exact name (highest precedence), directory name, or ID/prefix (>=4).
-// Ref: d7dd02d7-a106-480d-9e73-7eca49c66f3e
+// Ref: xqxxgjxqthgprgxy
 func (r *Repository) ResolveSnapshot(ref string) (*LoadedSnapshot, error) {
 	// 1. Complete name takes precedence
 	var byName []*LoadedSnapshot

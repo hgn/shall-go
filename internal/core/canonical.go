@@ -26,10 +26,13 @@ const (
 	MinSafeInt  = -MaxSafeInt
 )
 
+// IDAlphabet is the 16-letter consonant alphabet used for requirement IDs (vjmpvzymgwmypswv).
+const IDAlphabet = "ghjkmnpqrstvwxyz"
+
 var (
 	reName         = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	reSnapshotName = regexp.MustCompile(`^[a-z0-9]+([.-][a-z0-9]+)*$`)
-	reUUIDv4       = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	reReqID        = regexp.MustCompile(`^[ghjkmnpqrstvwxyz]{16}$`)
 	reHash         = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	reCommit       = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 	// RFC 6838 restricted-name: lowercase, no parameters.
@@ -38,7 +41,7 @@ var (
 )
 
 // ExtensionMediaTypes maps lowercase file extensions (without dot) to media types.
-// Ref: 51a04b27-6a15-4cfd-bb28-f1446a3d3b1a
+// Ref: nhtgmvjqpthnwzxv
 var ExtensionMediaTypes = map[string]string{
 	"png":  "image/png",
 	"jpg":  "image/jpeg",
@@ -74,7 +77,7 @@ func MediaTypeFromFilename(filename string) (string, error) {
 }
 
 // DeriveAttachmentName derives a valid attachment name from a file path.
-// Ref: ce286fb2-517d-49ff-83a1-2cad8303bfef
+// Ref: wyjrpzvjnhqxszzk
 func DeriveAttachmentName(filename string) (string, error) {
 	base := filepath.Base(filename)
 	ext := filepath.Ext(base)
@@ -101,20 +104,21 @@ func DeriveAttachmentName(filename string) (string, error) {
 	return name, nil
 }
 
-// NewUUIDv4 generates a random UUID version 4 in lowercase with hyphens.
-// Ref: b246bfe4-0c4e-469c-ab4c-6fce290620bd
-func NewUUIDv4() (string, error) {
-	var u [16]byte
-	if _, err := rand.Read(u[:]); err != nil {
+// NewReqID generates a random 16-character requirement ID from IDAlphabet (vjmpvzymgwmypswv).
+func NewReqID() (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
 		return "", err
 	}
-	u[6] = (u[6] & 0x0f) | 0x40 // version 4
-	u[8] = (u[8] & 0x3f) | 0x80 // variant 10
-	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
-		u[0:4], u[4:6], u[6:8], u[8:10], u[10:16]), nil
+	var out [16]byte
+	for i, b := range raw {
+		out[2*i] = IDAlphabet[b>>4]
+		out[2*i+1] = IDAlphabet[b&0x0f]
+	}
+	return string(out[:]), nil
 }
 
-func IsValidUUID(s string) bool         { return reUUIDv4.MatchString(s) }
+func IsValidReqID(s string) bool        { return reReqID.MatchString(s) }
 func IsValidHash(s string) bool         { return reHash.MatchString(s) }
 func IsValidCommit(s string) bool       { return reCommit.MatchString(s) }
 func IsValidName(s string) bool         { return reName.MatchString(s) }
@@ -131,7 +135,7 @@ func IsValidCustomFieldName(s string) bool {
 // NormalizeString converts s to NFC, replaces CRLF and CR with LF,
 // strips leading and trailing Unicode White_Space, and rejects control
 // characters other than LF and TAB.
-// Ref: beff216a-ce66-4dfe-904c-93f233c548c4, 7d0685c7-f306-4c74-a09d-42f0fdf27559
+// Ref: vyzzjhptwyppxzyg, qxgprnwqzkgpwqmg
 func NormalizeString(s string) (string, error) {
 	if !utf8.ValidString(s) {
 		return "", errors.New("string is not valid UTF-8")
@@ -154,7 +158,7 @@ func NormalizeString(s string) (string, error) {
 }
 
 // IsNormalizedString returns true if s is already normalized and has no disallowed control chars.
-// Ref: 4592e918-d8bc-4a8d-a00e-781bb5715d42
+// Ref: mnsjyshrxrvwtrxg
 func IsNormalizedString(s string) bool {
 	n, err := NormalizeString(s)
 	if err != nil {
@@ -165,7 +169,7 @@ func IsNormalizedString(s string) bool {
 
 // IsBinaryData returns true if data is not valid UTF-8 or contains control characters
 // other than LF, CR and TAB.
-// Ref: 4c258b43-893c-4b86-9c05-0b767b50715c
+// Ref: mwjnrvmkrskwvrpw
 func IsBinaryData(data []byte) bool {
 	if !utf8.Valid(data) {
 		return true
@@ -190,7 +194,7 @@ func SHA256Bytes(b []byte) string {
 // CanonicalJSON encodes v according to RFC 8785 (JCS) for Shall's allowed value types:
 // strings, booleans, integers in [-(2^53-1), 2^53-1], lists, and tables (map[string]any).
 // time.Time values are encoded as UTC RFC3339 whole-second strings (2026-12-25T18:00:00Z).
-// Ref: 395fcda1-65e1-477c-a6e3-2f3b0cdbc65b, 19ca5469-97dc-410b-bf84-4afba6710853
+// Ref: ksnzwxthpnyhqqwp, hswtnmpssqxwhgvz
 func CanonicalJSON(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := writeCanonical(&buf, v); err != nil {
@@ -329,7 +333,7 @@ func FormatUTCDate(t time.Time) string {
 }
 
 // FormatTextDate formats a time for text output: 2026-12-26 12:05Z.
-// Ref: fbb8e897-bd81-4ee2-81d6-6d7f7d05d82f
+// Ref: zvvryrsqvxrhyyjh
 func FormatTextDate(t time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04Z")
 }

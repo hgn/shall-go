@@ -7,7 +7,7 @@ import (
 )
 
 // Lock represents an exclusive repository write lock using flock(2).
-// Ref: 34e3a967-af10-4121-9875-2992e7cbce6f
+// Ref: kmyktspqtzhghjhr
 type Lock struct {
 	file *os.File
 }

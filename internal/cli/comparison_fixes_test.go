@@ -12,8 +12,8 @@ import (
 )
 
 // Checks:
-// - 157765e1-e30a-4785-b793-439ea5c3a078:ba2bb9c8a197d1934e93e24deddc0a3c8ba9e7a160d88b3114f1545212c897d3
-// - 6a1e97ac-3b4f-403a-b4f2-601ee33a712b:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57
+// - hnqqpnyhykgtqrnq:ba2bb9c8a197d1934e93e24deddc0a3c8ba9e7a160d88b3114f1545212c897d3
+// - pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57
 func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 	t.Run("local-deleted-term-not-sent", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
@@ -106,7 +106,7 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 }
 
 // Checks:
-// - 9a8a674a-3924-41b0-95f6-f0161df27a12:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
+// - strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
 func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "a:b")
@@ -144,8 +144,8 @@ func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
 }
 
 // Checks:
-// - d1d5541c-1414-46a1-b28c-5018daaf4cea:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5
-// - 53ff3d44-fec5-44fe-aa4b-7793d7a16734:81f20fb66b8991d2e19442078eab891cfd234961555786f6db6db3d7c4437d6f
+// - xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5
+// - nkzzkxmmzywnmzyt:81f20fb66b8991d2e19442078eab891cfd234961555786f6db6db3d7c4437d6f
 func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "--abbreviation", "A", "-m", "add")
@@ -198,7 +198,7 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 }
 
 // Checks:
-// - 450e9791-e64a-4fb6-a0eb-a1f92e332a52:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
+// - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
 func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 	t.Run("damaged-term-file-gives-format-only", func(t *testing.T) {
 		dir := initTestRepo(t)
@@ -248,7 +248,7 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 }
 
 // Checks:
-// - d9edeeb6-607b-46af-a40e-c1b3986fdaa5:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c
+// - xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c
 func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", bare)
@@ -281,7 +281,7 @@ func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
 }
 
 // Checks:
-// - 4797c699-56b5-4b6b-beec-85c80ecca9b0:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
+// - mqsqwpssnpvnvpvy:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
 func TestDefaultCommitMessagePreservesEmptyArg4797c699(t *testing.T) {
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "field", "add", "x-note", "--type", "string", "--default", "", "--json")

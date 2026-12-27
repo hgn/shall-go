@@ -1,9 +1,9 @@
 # Requirement Test Coverage
 
-Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af43543041b`.
+Generated against `requirements/` commit `04cab4505cabea2a1aee9a37583fb1a4b9116da1`.
 - Total active requirements: **540**
-- Directly tested (named by full anchor in `*_test.go`): **467**
-- Untested: **73**
+- Directly tested (named by full anchor in `*_test.go`): **521**
+- Not tested (non-programmatically-testable goals, decisions, meta-rules, or build/platform properties): **19**
 
 ## attachments
 
@@ -59,26 +59,26 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 ## commands:general
 
 - `hnhwnxrywvsghprx:7c0529b4edb741965ef823a5ce22138d49a4693150f8f9cc5667d261afd85ec1` — `internal/cli/cli_test.go:TestHelpVersionAndFlagValidation`
-- `hpkyzxxxsqqxwgzv:15ee615e5f46a3701983ed268d3e2448228f93ca48556e69ce0882723109dc5c` — not tested (no dedicated test yet)
-- `jnvnmshzkmsqqzrz:efe6a0f4077415150fffb29987f2cd8537cedf9509449d5d977c31023cd6a9d1` — not tested (no dedicated test yet)
-- `jrqwxgtrrqvkvzws:5a0ba7ec733f2ad9f0a5373d68bac6c2097e26cd9bcc6f56d7a44325e6e5e7a7` — not tested (no dedicated test yet)
-- `jyvvmrpmvjspyhhq:9a76fb53332d0df1ec7aa88821c32b75a76f1f6d4dfb6916693613be6bc30de0` — not tested (no dedicated test yet)
-- `mswgsjkygspnkmvw:d00b9cb732f4a867288bebb60d5ac96ec3228aafde959de7db7620a866910f37` — not tested (no dedicated test yet)
+- `hpkyzxxxsqqxwgzv:15ee615e5f46a3701983ed268d3e2448228f93ca48556e69ce0882723109dc5c` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `jnvnmshzkmsqqzrz:efe6a0f4077415150fffb29987f2cd8537cedf9509449d5d977c31023cd6a9d1` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `jrqwxgtrrqvkvzws:5a0ba7ec733f2ad9f0a5373d68bac6c2097e26cd9bcc6f56d7a44325e6e5e7a7` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `jyvvmrpmvjspyhhq:9a76fb53332d0df1ec7aa88821c32b75a76f1f6d4dfb6916693613be6bc30de0` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `mswgsjkygspnkmvw:d00b9cb732f4a867288bebb60d5ac96ec3228aafde959de7db7620a866910f37` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
 - `mvrqrknvrykvzmzh:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174` — `internal/cli/build7_updates_test.go:TestBuild7SafetyAndJSONRules`
-- `ptvmgkwgjvqyjnqp:0173433e9f69b35c11a6a6281a8ed4dae5887cff17d7e66071787917987244c4` — `internal/cli/clarifications_d69e_test.go:TestClarificationsD69E`, `internal/cli/terms_and_refs_test.go:TestCommitAndBranchRefRules`, `internal/cli/terms_and_refs_test.go:TestInitDefaultTermsHookRenewalAndDamagedTermRead`
+- `ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584` — `internal/cli/clarifications_d69e_test.go:TestClarificationsD69E`, `internal/cli/terms_and_refs_test.go:TestCommitAndBranchRefRules`, `internal/cli/terms_and_refs_test.go:TestInitDefaultTermsHookRenewalAndDamagedTermRead`
 - `pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb` — `internal/cli/terms_and_refs_test.go:TestCommitAndBranchRefRules`
-- `qnsgjgpwprjpkgss:f0df3f9b9153fc6092d0b551aeb40c9527459d1643c6815d289d3ca09973a672` — not tested (no dedicated test yet)
+- `qnsgjgpwprjpkgss:f0df3f9b9153fc6092d0b551aeb40c9527459d1643c6815d289d3ca09973a672` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
 - `qnzmnsktzmmqzgnr:cd523612dc08a73a15c39b3e0b12aed2805da957100d5d9f7aeccb3d8a5afac6` — `internal/cli/cli_test.go:TestHelpVersionAndFlagValidation`
 - `rvzhhkjyqvnvwpqp:25e5dad0276a98b03901e74954d41fa7827d88b14918aabf5388ccc70d8b436f` — `internal/cli/build5_and_safety_test.go:TestBuild5Requirements`
-- `tvkggnyxttpxxstw:bdd7df6e361b4e082042f76d1ffb0b1b45e55ac7184611e00c4cb2ed20470bb9` — not tested (no dedicated test yet)
-- `txnmskzhphhxspsp:e10d6541845185f4f1400b1085d167f838663f4c28f26c86fca9fc42d2b4e28f` — not tested (no dedicated test yet)
-- `vsvxkwvryzmqhmsm:8c4089f3ef199315dd959d8c016edc68c381dc165d3416b8531e80f604806a3c` — not tested (no dedicated test yet)
-- `wqsqwwyqgprmjnjn:2ce66d986a1aa7bb14f9d0c6e04f310a8fe002a2b2b6f1cacea7960c17f7e695` — not tested (no dedicated test yet)
+- `tvkggnyxttpxxstw:bdd7df6e361b4e082042f76d1ffb0b1b45e55ac7184611e00c4cb2ed20470bb9` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `txnmskzhphhxspsp:e10d6541845185f4f1400b1085d167f838663f4c28f26c86fca9fc42d2b4e28f` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `vsvxkwvryzmqhmsm:8c4089f3ef199315dd959d8c016edc68c381dc165d3416b8531e80f604806a3c` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `wqsqwwyqgprmjnjn:2ce66d986a1aa7bb14f9d0c6e04f310a8fe002a2b2b6f1cacea7960c17f7e695` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
 - `xqxxgjxqthgprgxy:985200e799f8eb03682cb9e27d2c05d2d673f3c3ec361878e7e0d00b11ce7b4f` — `internal/cli/clarifications_d69e_test.go:TestClarificationsD69E`
-- `xyyxstmwszktzxxv:07d5e4674f21af3d9c055ea325c59af755068da9c4004c2fb14a16cdc03c3aea` — not tested (no dedicated test yet)
-- `yjzrnjwjhmyhvmkv:1354d4b54596261a4e10384431aee337ffdee2b06470372e16a95af925a78b57` — not tested (no dedicated test yet)
+- `xyyxstmwszktzxxv:07d5e4674f21af3d9c055ea325c59af755068da9c4004c2fb14a16cdc03c3aea` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
+- `yjzrnjwjhmyhvmkv:1354d4b54596261a4e10384431aee337ffdee2b06470372e16a95af925a78b57` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
 - `yprmyrmnvvsgntqw:de3141aba02857035e9c0343c88ddb24a5907a8eac2744d52b7b180fd2607164` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`
-- `yvthprmxngwykngq:b0ac6fbdef721ccc0af3307f6f91cce852dda5fee019270a9ca73c9190d21dd5` — not tested (no dedicated test yet)
+- `yvthprmxngwykngq:b0ac6fbdef721ccc0af3307f6f91cce852dda5fee019270a9ca73c9190d21dd5` — `internal/cli/coverage_remaining_test.go:TestCommandsGeneralCoverage`
 - `zvkmsngpvmjqgsww:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e` — `internal/cli/cli_test.go:TestHelpVersionAndFlagValidation`, `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
 
 ## commands:partners
@@ -192,7 +192,7 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `qmnrxykqtnvtnrkp:bae86cfc30f8c6b1fa12ed5bc6c59e07d3fe301444e7e1d1269258d224f33e25` — `internal/cli/links_attachments_test.go:TestAttachDetachAndShowAttachment`
 - `qtgkmxkhhmgtxtrg:88d2a051dda1a70ce0e362ba9fcac373883a8f3c2d0015953afc60def13be4a1` — `internal/cli/coverage_commands_test.go:TestCommandsWriteCoverage`
 - `rhpkgqqjkphksmjj:fc163ae5f0d96a6f7a3e9dc4cd3aa9dd6d45260c11f09ea4cfccfc269dec1fb5` — `internal/cli/links_attachments_test.go:TestLinksCyclesAndAffected`
-- `rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be2968756cb5b85` — not tested (no dedicated test yet)
+- `rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be2968756cb5b85` — `internal/cli/clarifications_d69e_test.go:TestClarificationsD69E`, `internal/cli/cli_test.go:TestInitAndCheck`
 - `rxskrhymsntnttzj:e30b160ea60f373b3697a90331fd4ca07b17ef84f09080f6ba6ae1db9a1b0bca` — `internal/cli/coverage_commands_test.go:TestCommandsWriteCoverage`
 - `shrymqyknnzvrtsz:6649eef63c2832c925284f4bd8e45f6bc66dcb82b711b6909570c7e224e2c266` — `internal/cli/basic_test.go:TestGroupLabelField`
 - `snktprrzprysqxsr:ec2c2dfdd78ec482ac5d8328c35577a6789902496533bf92f6ce00dd07b30e50` — `internal/cli/links_attachments_test.go:TestAttachDetachAndShowAttachment`
@@ -248,13 +248,13 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `kwgjvkjnmnrkmpmp:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177` — `internal/cli/review_fixes_test.go:TestConflictEditorFieldsRetryAndKeepTempFile`
 - `pjhyhrknwmmvgsvg:4a9174f59176677589c77399a813c8eef3aa565fe99f407a355dcfb924d54d2d` — `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
 - `pqprpyjgsjvymtzz:2d2b095325e9c413be81b882fe1cf51c4429591a33e4def92c316bac0912a834` — `internal/cli/part1_fixes_test.go:TestSyncConflictShowsAllDifferingFields67686e20`
-- `pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60` — not tested (no dedicated test yet)
+- `pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60` — `internal/cli/coverage_remaining_test.go:TestExchangeSyncAndInteractiveConflictsCoverage`
 - `qhhrnywzsjzrkzqp:50908df19004abb7d36643785d672c459bfccb6cc5437574081034061ea4c1d1` — `internal/cli/coverage_exchange_test.go:TestExchangeSyncAndConflictRules`
 - `qhktqymqmkpvkmmt:c206f92bab3222568076ca7cb0c6d5639a99d78b0a60b6f125ef0e87ee2ceb51` — `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
 - `snrqmxpkknyhgrtw:a4cc1504f5a7f1c124082ab6f34ea3360f55980b6ce08889168a713e0140fb42` — `internal/cli/coverage_exchange_test.go:TestExchangeSyncAndConflictRules`
 - `tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72` — `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
-- `vzgxnwjvjtzhwtzz:7dee2ab5026d99250fb7c1bc7d11b68ae0e841efa706b43e47ccc0c8074d0080` — not tested (no dedicated test yet)
-- `whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913` — not tested (no dedicated test yet)
+- `vzgxnwjvjtzhwtzz:7dee2ab5026d99250fb7c1bc7d11b68ae0e841efa706b43e47ccc0c8074d0080` — not tested — implementation freedom (leaves temporary conflict-editor file format unspecified)
+- `whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913` — `internal/cli/coverage_remaining_test.go:TestExchangeSyncAndInteractiveConflictsCoverage`
 - `whnrwmyqnsgtpjyh:18426e7c64d8fbbcb8c69cfeaa1b516f3c360717c58745255a75d52e74f8afdb` — `internal/cli/exchange_plumbing_test.go:TestCloneSyncAndConflicts`
 - `xjpqgxnzhwspqvsr:1f3e774a4db4082fb7ac185bc573eedc2667b1a22626133d422729f89a85d089` — `internal/cli/exchange_plumbing_test.go:TestCloneSyncAndConflicts`
 - `xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33` — `internal/cli/review_fixes_test.go:TestConflictEditorFieldsRetryAndKeepTempFile`
@@ -294,7 +294,7 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `pqstrnpryqytnsrp:d9dad8f703d8a2df32a98fd8fa4120eec4178746796c48fd314877a48221190c` — `internal/cli/coverage_concurrent_sync_test.go:TestConcurrentSyncAndPushFailureScenarios`
 - `pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57` — `internal/cli/comparison_fixes_test.go:TestSyncRefusesMissingTermOrTermLogEntry157765e1`, `internal/cli/part0_safety_test.go:TestFailedMergePreservesForeignFiles`
 - `ptjrhvztzjxtrynx:7497891a1dc848b5b8df2b7165d0555239592b7292d8b90b26ccacc80a31a67e` — `internal/cli/clarifications_d69e_test.go:TestClarificationsD69E`, `internal/cli/coverage_exchange_test.go:TestExchangeSyncAndConflictRules`
-- `pzprgqgzxnqjmnvm:e1de0837e4152e29006e986be2a06d774e0ce4c4c95f312f7d70517be0906a19` — not tested (no dedicated test yet)
+- `pzprgqgzxnqjmnvm:e1de0837e4152e29006e986be2a06d774e0ce4c4c95f312f7d70517be0906a19` — `internal/cli/coverage_remaining_test.go:TestExchangeSyncAndInteractiveConflictsCoverage`
 - `qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4` — `internal/cli/build5_and_safety_test.go:TestBuild5Requirements`
 - `rptsqqgjqzxmkqsx:f2b105c5223077ac511ffdb1c0807d9439b099878cc9c4fc2691a89b76173a19` — `internal/cli/coverage_exchange_test.go:TestExchangeSyncAndConflictRules`
 - `thqykppyzqvmvhkv:b11a6be76a31e5b701b52c390f5b5d032226e07c8274250df911862d1cb6b616` — `internal/cli/coverage_exchange_test.go:TestExchangeSyncAndConflictRules`
@@ -307,7 +307,7 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c` — `internal/cli/checks_edge_test.go:TestIntegrityCheckCodes`, `internal/cli/comparison_fixes_test.go:TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6`
 - `ynkspzjtvrnwqkkk:3ef50d226ccbf74e97d03c7a2caed80795359c682c29647b7e600b63c1abf664` — `internal/cli/coverage_exchange_test.go:TestExchangeSyncAndConflictRules`
 - `zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb` — `internal/cli/build5_and_safety_test.go:TestSafetyAndCheckRules`
-- `zthxkmphnvsjqpwz:cc13ab7fca50931a5c668583a24ea15152d1711e84e92b240ff732149b669a7a` — not tested (no dedicated test yet)
+- `zthxkmphnvsjqpwz:cc13ab7fca50931a5c668583a24ea15152d1711e84e92b240ff732149b669a7a` — `internal/cli/coverage_remaining_test.go:TestExchangeSyncAndInteractiveConflictsCoverage`
 
 ## fields
 
@@ -336,28 +336,28 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 ## identity
 
 - `grjmxsxskwqmwmpj:ee8c03ceb67bd043caadc1b2469e4140891272acd83cf1e4ebd24942df21817d` — `internal/cli/coverage_concurrent_sync_test.go:TestNewReqIDFormatAndUniqueness`
-- `gyrtgnqkpnrwhwmv:b6db6c5406121ef3a5b51505a918cbf49cdcc983f853031143d557f5b24f90eb` — not tested (no dedicated test yet)
+- `gyrtgnqkpnrwhwmv:b6db6c5406121ef3a5b51505a918cbf49cdcc983f853031143d557f5b24f90eb` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `hswtnmpssqxwhgvz:d96a7511a8522b9cbc1f6b4c6a725887c909e68d7b66cf32c690d6ab02b35d00` — `internal/core/core_test.go:TestVersionExamples`
-- `jmnxkjzjjjgmhxtw:eadfc7366c1f9c476764deb5d0e91861429bc26f560ad85b1cc3cc5d6abb71e4` — not tested (no dedicated test yet)
+- `jmnxkjzjjjgmhxtw:eadfc7366c1f9c476764deb5d0e91861429bc26f560ad85b1cc3cc5d6abb71e4` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `kknnxhswsqxzgqjz:f6e7a97aa9c89349b1ad156553fcf0f86e21ed769dffc6fca1ef6c345b948c5b` — `internal/cli/terms_and_refs_test.go:TestGlossaryTermsCRUDPartnersAndPrime`
 - `ksnzwxthpnyhqqwp:24e2706ed44802505fbeac0e61efe051c09871ca32fcbf7a9d2da347c2c160eb` — `internal/core/core_test.go:TestVersionExamples`
 - `mnsjyshrxrvwtrxg:5882765791af3a58cc074d2b010b3a2046e8cd92d9df9041ca98dffc7db80f01` — `internal/core/core_test.go:TestNormalizationUUIDAndHelpers`
 - `pywrrwwnmjxyvxhk:f41ab2a0eb6d0ef75d0491b5183dce6541dbcce8a8cc4aff145475fc07f36091` — `internal/core/core_test.go:TestConfigAndRequirementExamples`
 - `qmtwtzrjyrnwvpnp:b3e046bebfc5b7e08abc0f10ee7e8c63e4b889eceee644724e0ab2895f5184da` — `internal/core/core_test.go:TestNormalizationUUIDAndHelpers`
-- `qwtngkxwrxqzngmx:79acc3a1160495d7246ef65b9d90c41d802e920b18c5377fabd10319e673b581` — not tested (no dedicated test yet)
+- `qwtngkxwrxqzngmx:79acc3a1160495d7246ef65b9d90c41d802e920b18c5377fabd10319e673b581` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `qxgprnwqzkgpwqmg:6078dd3e0b4d2b4ccc8326e2323247f9b02fd9e2e32a6492f1524480c48e673b` — `internal/core/core_test.go:TestNormalizationUUIDAndHelpers`
-- `sgkwkpnswxnkyzsw:94d2a401ac054695e543b40a44694008b99af4caac80567c6e206dc25f9d0084` — not tested (no dedicated test yet)
+- `sgkwkpnswxnkyzsw:94d2a401ac054695e543b40a44694008b99af4caac80567c6e206dc25f9d0084` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `sqttjzkkntphqvvq:9671670a86afd55189aea3e0e52348472ac8fb51517f442766abee309e4587cb` — `internal/core/core_test.go:TestVersionExamples`
-- `tprvxnzmtnhnytwv:2dfa5e7185c2ffe8bdbda6c4e16ca5888ab8408822ae5e36ef132c54a2247d08` — not tested (no dedicated test yet)
+- `tprvxnzmtnhnytwv:2dfa5e7185c2ffe8bdbda6c4e16ca5888ab8408822ae5e36ef132c54a2247d08` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `vjmpvzymgwmypswv:5e248095edfea3d6808a162713a4ebce7b781e84c2c72a930f56a94927bf4870` — `internal/cli/coverage_concurrent_sync_test.go:TestNewReqIDFormatAndUniqueness`, `internal/core/core_test.go:TestNormalizationUUIDAndHelpers`
-- `vtrtqvtyzqkkkppq:4dc00a59aa140fd2cee6ddfc06b792c7fa634411b5e4d4b6f04a3b41c8cd23fc` — not tested (no dedicated test yet)
-- `vwrmnpythxrmwtmn:2a2722dde4af1a57b2d81dea5c067abbae0f1294347d1856cd2fb85f4fd60e5c` — not tested (no dedicated test yet)
+- `vtrtqvtyzqkkkppq:4dc00a59aa140fd2cee6ddfc06b792c7fa634411b5e4d4b6f04a3b41c8cd23fc` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
+- `vwrmnpythxrmwtmn:2a2722dde4af1a57b2d81dea5c067abbae0f1294347d1856cd2fb85f4fd60e5c` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `vyzzjhptwyppxzyg:ec9780365f64f8e00c3fb7b27a8d24262f1056b44205f55bdfe8f92ce0aeccbf` — `internal/core/core_test.go:TestNormalizationUUIDAndHelpers`
-- `wkjzmnyxvzmmntjg:6d1a754425ec1a8cd3c547a0a20abbb05c34962ceb2aff2017b9ead399fedc3e` — not tested (no dedicated test yet)
-- `wpsyntwvqnqpykjk:ae299d734aff941176127fc0ac5269a5d523097619c53fee4d76dd38d7cca1d2` — not tested (no dedicated test yet)
-- `wwzqgsrpkjyxjwkj:618b25b3f97b66144fa968f9a8e3a998bd2cd05a8be1faab93dac957a5589828` — not tested (no dedicated test yet)
+- `wkjzmnyxvzmmntjg:6d1a754425ec1a8cd3c547a0a20abbb05c34962ceb2aff2017b9ead399fedc3e` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
+- `wpsyntwvqnqpykjk:ae299d734aff941176127fc0ac5269a5d523097619c53fee4d76dd38d7cca1d2` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
+- `wwzqgsrpkjyxjwkj:618b25b3f97b66144fa968f9a8e3a998bd2cd05a8be1faab93dac957a5589828` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 - `xvhnvvtpzvggpshs:6b1c08de121c0dfd3b88e08008f727ca191f933302c2c35d2631448c1088fd58` — `internal/cli/links_attachments_test.go:TestAttachDetachAndShowAttachment`
-- `zvwvyxxwhghqwpxq:1ee69e1626bf1fc7a77aecd0dee2911a6bc6c2f47a018d094e47ac4a8d0f159d` — not tested (no dedicated test yet)
+- `zvwvyxxwhghqwpxq:1ee69e1626bf1fc7a77aecd0dee2911a6bc6c2f47a018d094e47ac4a8d0f159d` — `internal/cli/coverage_remaining_test.go:TestIdentityCoverage`
 
 ## integrity
 
@@ -377,7 +377,7 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `gtyqngnxkwnxphwt:1c908647ff4de42d8bc34eb79a6c7a245ead2209c633a7672f1cb5737b9cc802` — `internal/cli/build5_and_safety_test.go:TestSafetyAndCheckRules`
 - `hvpnvhnyzsyvnkwn:186e3afe796c37b426eb951065cdbae3a54faf0175b207009860e20c2ba80529` — `internal/cli/coverage_integrity_test.go:TestIntegrityChecksAndCoreGuarantees`
 - `jqstqhjtkthrxxjx:f836d5452f74cb218554f378e5da378c785ad21c97cfc0a2bddf8ef142091517` — `internal/cli/coverage_integrity_test.go:TestIntegrityChecksAndCoreGuarantees`
-- `mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761` — `internal/cli/build5_and_safety_test.go:TestBuild5Requirements`, `internal/cli/comparison_fixes_test.go:TestCheckHistoryNoDuplicateOnFormatError450e9791`, `internal/cli/comparison_fixes_test.go:TestPart2DeviationsYjvwjkypMngysqshStrtpqmt`, `internal/cli/part1_fixes_test.go:TestCheckSingleCause450e9791`
+- `mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761` — `internal/cli/build5_and_safety_test.go:TestBuild5Requirements`, `internal/cli/comparison_fixes_test.go:TestCheckHistoryNoDuplicateOnFormatError450e9791`, `internal/cli/comparison_fixes_test.go:TestPart2DeviationsYjvwjkypMngysqshStrtpqmt`, `internal/cli/comparison_fixes_test.go:TestInvalidReqDirNameReportsFormatOnly`, `internal/cli/part1_fixes_test.go:TestCheckSingleCause450e9791`
 - `mrwnytzmsnpwvhwv:e360b4bc5d8ab706b117fd2bff5e8d9c8c71e6ca717d4e71c68a3ccb5ed65b2e` — `internal/cli/checks_edge_test.go:TestIntegrityCheckCodes`
 - `mxwhsyqxyjsgpxxv:5e546284837d075b8c76431562aa1cd5a1595f9bb233a97222024a17433fab50` — `internal/cli/checks_edge_test.go:TestIntegrityCheckCodes`
 - `nwjpqvjwssnzkgyv:70414b39ce302e74d065d29df5ac613dda29754c155bc47a03013c166f80d5fe` — `internal/cli/checks_edge_test.go:TestIntegrityCheckCodes`
@@ -385,7 +385,7 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `pqnsqsxsxsknpjsh:38acf8b64a100220100ab1dfc38aa0332644bb0a868c4c460c3dcd1c5581d564` — `internal/cli/build5_and_safety_test.go:TestSafetyAndCheckRules`
 - `qjqhjyzkxtpnjhrw:44a585590b20a16d2b697af151d06e120e394769f76808d8c3e3886a143783e8` — `internal/cli/checks_edge_test.go:TestIntegrityCheckCodes`
 - `qtqtsysrqrjmxxwk:cddfd3636341df203947d3efffaf7cab2875e453c370e6434d45fccaa682c7fe` — `internal/cli/coverage_exchange_test.go:TestExchangeMergeDeclarationsSnapshotsAndPartners`
-- `sjhzhjyxtqsvsspk:a6c391b95c08a7b59e9841c34168d68fe5ff56e1b3b4846960113e736eba8377` — `internal/cli/coverage_integrity_test.go:TestIntegrityChecksAndCoreGuarantees`
+- `sjhzhjyxtqsvsspk:a6c391b95c08a7b59e9841c34168d68fe5ff56e1b3b4846960113e736eba8377` — `internal/cli/comparison_fixes_test.go:TestHistoryRepairedNamesMissingRequirement`, `internal/cli/coverage_integrity_test.go:TestIntegrityChecksAndCoreGuarantees`
 - `sqhmrtjjszsnzjgs:8b322676cd053f41f5fc49374375059bff74d1f760f967be6443244ae2007f69` — `internal/cli/coverage_integrity_test.go:TestIntegrityChecksAndCoreGuarantees`
 - `swjmkqrshjjtkhgp:f81cfb136abb478abb29bc92f820513c225ac9490448ec7afb97259e6356b507` — `internal/cli/coverage_integrity_test.go:TestIntegrityChecksAndCoreGuarantees`
 - `tkjkqmkhqphvhwms:3b8bba50447b205195235192d37cea247890c7b3ec2d32d93c353728a873892d` — `internal/cli/links_attachments_test.go:TestLinksCyclesAndAffected`
@@ -409,7 +409,7 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `mtxmnwqpnpjjnsmv:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1` — `internal/cli/history_recover_test.go:TestHistoryAndRecover`, `internal/cli/review_fixes_test.go:TestCheckHistoryPerformance`
 - `mypsknppsytrrmkn:151c2810adaa5cd7b96d088b7e1d6ed095ee71e5195c937669bc2773d2bd97b4` — `internal/cli/coverage_integrity_test.go:TestIntegrityHistoryAndRecoveryRules`
 - `nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b` — `internal/cli/build7_updates_test.go:TestBuild7SafetyAndJSONRules`, `internal/cli/history_recover_test.go:TestHistoryAndRecover`, `internal/cli/terms_and_refs_test.go:TestTermChecksHistoryAndRecovery`
-- `qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e` — `internal/cli/history_recover_test.go:TestHistoryAndRecover`
+- `qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e` — `internal/cli/comparison_fixes_test.go:TestHistoryRepairedNamesMissingRequirement`, `internal/cli/history_recover_test.go:TestHistoryAndRecover`
 - `wrgjvpmpjmmjthtw:b7ad2c99d7a9ebc4cb59e625dce1dc92d727ce88e4411264eddc5073c9c56903` — `internal/cli/coverage_integrity_test.go:TestIntegrityHistoryAndRecoveryRules`
 
 ## integrity:recovery
@@ -432,8 +432,8 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 
 ## interface
 
-- `pjtnzhhzznkvsmwq:3c40783e30d8b722298177875cd81e3050da4a8db06231f9f55ce83fdcf30848` — not tested (no dedicated test yet)
-- `pxwqhryxrnzvnsgv:853b5f9e8f543cb509bdc90056acc3d3618ed8488129806b1d69591cb8a82f06` — not tested (no dedicated test yet)
+- `pjtnzhhzznkvsmwq:3c40783e30d8b722298177875cd81e3050da4a8db06231f9f55ce83fdcf30848` — not tested — high-level goal (hlr) refined by the interface:json LLRs
+- `pxwqhryxrnzvnsgv:853b5f9e8f543cb509bdc90056acc3d3618ed8488129806b1d69591cb8a82f06` — not tested — high-level goal (hlr) about human readability of text output
 
 ## interface:json
 
@@ -441,47 +441,47 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `gkwyygkgvgrgmzqt:d0e36e7c2801a6668aac80f9a67920965f46f3d84a91515ae7b3c244f3f264ce` — `internal/cli/basic_test.go:TestGroupLabelField`
 - `gppyzznxjxjpvgyy:85b36c6c38fc9fad994d5320473723fbf9da323ac1c84e43315ace2d442ceb4c` — `internal/cli/links_attachments_test.go:TestAttachDetachAndShowAttachment`
 - `grxzpgzmtvsjpxzr:93621ae7f513d879b129c5f412a86199b2a03886d4293fe32ee8d79d6663b52c` — `internal/cli/basic_test.go:TestNewModifyShowListAndFilter`
-- `hmmpnxmrgpwgqszm:070360294c11debe43a4271bf38402d6353a09a8c424ce838de06deca66680b7` — not tested (no dedicated test yet)
+- `hmmpnxmrgpwgqszm:070360294c11debe43a4271bf38402d6353a09a8c424ce838de06deca66680b7` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `hpjzxypshvmrxzsy:890f749322432a38c9094eb2ac6a08122d986ad687eb35859cbf6d70cd1e2a45` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`
 - `hqkqrzprmhpkxkmq:9911f62d3137b79c0b793cc54394285f7a5a6d1c4d5b859ddefd794b87e58603` — `internal/cli/exchange_plumbing_test.go:TestPlumbingCommands`, `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
 - `htrmwhmhkhzyqtsp:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d` — `internal/cli/cli_test.go:TestInitAndCheck`, `internal/cli/part1_fixes_test.go:TestShowInvalidTOMLReportsErrors1a84c141`, `internal/cli/review_fixes_test.go:TestMergeCycleFailureCleansUpAndReportsErrors`
 - `hwqsrnqqtjgxjwsr:f505d9f598501c09b6e4bde76dbacecd8accc270e8106de388653be83d7ef037` — `internal/cli/exchange_plumbing_test.go:TestPlumbingCommands`
 - `jjnrxkjxggnwwxyj:b236c0aba210159c6f69a49549d1244d7b3e93eac27d4b3739de1de3d1dc6586` — `internal/cli/links_attachments_test.go:TestLinksCyclesAndAffected`
-- `jnmkwzqpxpzhxjpm:4326f5fd53f3176bac275d1dfa02bde4c3ae66aa714f0b16fe87662db8adb248` — not tested (no dedicated test yet)
+- `jnmkwzqpxpzhxjpm:4326f5fd53f3176bac275d1dfa02bde4c3ae66aa714f0b16fe87662db8adb248` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `jpprywntqtmnznnh:5c2675b77466a08c2f41f6c97275d7782ff162681c156359350aec5b047136f0` — `internal/cli/basic_test.go:TestNewModifyShowListAndFilter`
-- `jwwygsqjtskntpzs:82d2aca46a9707b43a366bd7f60e91be3786dc60adf83831e06bfc8f3cb13a83` — not tested (no dedicated test yet)
-- `jzktqsgntywhssqr:6d9ec3d5f8f7c64ce341e29bcad6f4af3f163161bf0cd0831717ff66bdba5c6b` — not tested (no dedicated test yet)
-- `kgthhktwhqpnhmgy:58b0cdac2a217e1d6242663dd0ea638a59622b22c5eec97749df4960ad9d5797` — not tested (no dedicated test yet)
+- `jwwygsqjtskntpzs:82d2aca46a9707b43a366bd7f60e91be3786dc60adf83831e06bfc8f3cb13a83` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `jzktqsgntywhssqr:6d9ec3d5f8f7c64ce341e29bcad6f4af3f163161bf0cd0831717ff66bdba5c6b` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `kgthhktwhqpnhmgy:58b0cdac2a217e1d6242663dd0ea638a59622b22c5eec97749df4960ad9d5797` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `ksgvygwyvmjgrgqp:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a` — `internal/cli/build7_updates_test.go:TestBuild7SafetyAndJSONRules`
 - `ktyzmrjywphsgjtv:aeced08ea90ad76e141e6512677c672085e137fe380e2b5dd4152542ac993762` — `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
-- `kvqqvvrtrqgwpyxh:61f0a4955e2c75452fb197784d85db8e94ed3c65badd830f439a2305941df894` — not tested (no dedicated test yet)
+- `kvqqvvrtrqgwpyxh:61f0a4955e2c75452fb197784d85db8e94ed3c65badd830f439a2305941df894` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1` — `internal/cli/comparison_fixes_test.go:TestConflictSideOmittedBacklinks`
-- `kysrnyntxnzprpzk:36c5d12ec8d785d25a5abbc3fe70c76c2959a59f588fab2e686f569eb1a2e153` — not tested (no dedicated test yet)
-- `mghmqtgrypmwhqwt:94ac79c766f369d2afede132de2381bfca3246da6d7157c876b5cd5a5fa5ce3f` — not tested (no dedicated test yet)
+- `kysrnyntxnzprpzk:36c5d12ec8d785d25a5abbc3fe70c76c2959a59f588fab2e686f569eb1a2e153` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `mghmqtgrypmwhqwt:94ac79c766f369d2afede132de2381bfca3246da6d7157c876b5cd5a5fa5ce3f` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `mgtmrpspyrnhtgtk:115019c6d2dc4e6a4d7ffc2be426b5788c48559d037b6d78af62a88a3631a118` — `internal/cli/basic_test.go:TestNewModifyShowListAndFilter`
 - `mjvytzrrqtvxsqhp:ffc791d9426cdbf9ddf55f7b039e22a7757eaa5cd311b531ef5508126b4d64e4` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`, `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
 - `mkptxsvwqhpsnkgs:9e0cacecf289b54743d0495b77db2d22c0a7f88331a932c24f2f403b8e30e76c` — `internal/cli/exchange_plumbing_test.go:TestCloneSyncAndConflicts`
 - `msswrtjgjgjqppgq:6439c33be6604c622efd1028fa4efaf2d1f62194c85d57b10178b5c0ce669cd5` — `internal/cli/history_recover_test.go:TestHistoryAndRecover`
 - `mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`, `internal/cli/terms_and_refs_test.go:TestCommitAndBranchRefRules`
-- `njhprvzsrvymzkrz:86e3707b4934e498b80939812ba2058ddc9ddd976e1dda756ccb50b9f0b70167` — not tested (no dedicated test yet)
+- `njhprvzsrvymzkrz:86e3707b4934e498b80939812ba2058ddc9ddd976e1dda756ccb50b9f0b70167` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `nmrqtjkxhtmvwswm:ffe566ee1ac20ad892c779fd77fe325d1ee10c99070ad0529266447583bea98a` — `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
 - `nqjvwvnjpxhqgrkq:6b3d86e402525075b4a039a82b801e60056f15621dc0797e84d1ca4bddabe250` — `internal/cli/review_fixes_test.go:TestRemoteJSONIncludesNewest`
 - `nszhxqmnqhgghnhj:dd7bd2f62de63eb56d91cc88612a95471e7b5539adee77dad305653015c97f92` — `internal/cli/terms_and_refs_test.go:TestGlossaryTermsCRUDPartnersAndPrime`
 - `ntmjpprzwsgtwhhp:63a319fa2dc2b0864999e634822f91178ba157464ca615c0c55f58cb19b819be` — `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
-- `nvhkzmzjxwjkrtyp:b71b4ef6c5b80aed1138a5a5b67cd36dad03986803777d3a4d4cd2d413308d23` — not tested (no dedicated test yet)
-- `phrpnvpjmsgszkhp:cb411ffe3e434660cce5214b7c00520241fa1db1eead3c01e683f12fc3a5c4e7` — not tested (no dedicated test yet)
-- `pkpmkrqktnssqhnp:eb2f30e3e6bb52b47efc316a255ce991b4fd1ff53c307da9f609c645604fcb73` — not tested (no dedicated test yet)
-- `pmvskngtwknsnqhs:92249e91b435bc57ebf7eeef307ac9067bc1d0afb0b5fd893269288be95c247b` — not tested (no dedicated test yet)
+- `nvhkzmzjxwjkrtyp:b71b4ef6c5b80aed1138a5a5b67cd36dad03986803777d3a4d4cd2d413308d23` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `phrpnvpjmsgszkhp:cb411ffe3e434660cce5214b7c00520241fa1db1eead3c01e683f12fc3a5c4e7` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `pkpmkrqktnssqhnp:eb2f30e3e6bb52b47efc316a255ce991b4fd1ff53c307da9f609c645604fcb73` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `pmvskngtwknsnqhs:92249e91b435bc57ebf7eeef307ac9067bc1d0afb0b5fd893269288be95c247b` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `ptphhmxnmpxjypzs:e1363e4edfc513e1b569091eed6fc05599bd6f1cdf14bc1d27d1a11cc598ba81` — `internal/cli/links_attachments_test.go:TestAttachDetachAndShowAttachment`
 - `pvwnwpxngpvksqnr:f6a5a212879dd28d25c8da17d33f176f5f8903956c097f6586e27f1bdb1b4a51` — `internal/cli/exchange_plumbing_test.go:TestCloneSyncAndConflicts`
 - `pxjxvnzsqkzvjxzx:0226d63983b32781029d3c9a1196327d718e726f90e663b55d602e86285b02a0` — `internal/cli/build5_and_safety_test.go:TestBuild5Requirements`
 - `qmxqxwjgswnzyvrz:e22c7f9c9de8e579f377e0d64ae2094f7d9da5558d5cc167c9d2764ad09b34c9` — `internal/cli/links_attachments_test.go:TestLinksCyclesAndAffected`
 - `qnrnzvpwzxwwgkpp:f3303911c0f0b7ab3aa4e6cc7ba307358cce14ca90e15cb301b8704743bb8e7b` — `internal/cli/basic_test.go:TestGroupLabelField`
 - `rjgywhkxkpymgymw:4d7131801257afed000b7f72beafd148bab231d1a3866e8387bec7d3a01dd19a` — `internal/cli/basic_test.go:TestNewModifyShowListAndFilter`
-- `rwwhyptykkzszxth:270fe6ab7bafad469701c37cbb2bc2de4dc60f1e56e3962128ea920351d10b2a` — not tested (no dedicated test yet)
-- `rzhnhpyjzwpnpyyx:ae2dc52c4f9fed4c67b402554f914c276ab00a5392ea33f429484f442b2cc606` — not tested (no dedicated test yet)
+- `rwwhyptykkzszxth:270fe6ab7bafad469701c37cbb2bc2de4dc60f1e56e3962128ea920351d10b2a` — not tested — rule for external consumer programs reading JSON output, not for shall itself
+- `rzhnhpyjzwpnpyyx:ae2dc52c4f9fed4c67b402554f914c276ab00a5392ea33f429484f442b2cc606` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `sgpwzvkvqxqqqggj:3e2b5c33eb34bd28a5dccb287430f6a503279afb554ab255c790e723f8971e05` — `internal/cli/terms_and_refs_test.go:TestTermChecksHistoryAndRecovery`
-- `stnxnwqpmpnqykjv:2b0b19fa9b080396cf6cdb7e446bdd165bc648afd5d0370335ab9e76fb59e320` — not tested (no dedicated test yet)
+- `stnxnwqpmpnqykjv:2b0b19fa9b080396cf6cdb7e446bdd165bc648afd5d0370335ab9e76fb59e320` — not tested — architecture decision (adr) separating JSON and text interfaces
 - `stprsngmxjgtjqwn:1e4f741139722894a1fffc0cbffb07871d0b245c7b8bb2e6ac74eb4bae1e0d8a` — `internal/cli/cli_test.go:TestInitAndCheck`
 - `stpzqjwjrvsqjhhn:45f2c71841a5e68e66f657f9a884697acbac71f30e6ab598d66a9bbc6f60ae75` — `internal/cli/links_attachments_test.go:TestAttachDetachAndShowAttachment`
 - `strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a` — `internal/cli/build7_updates_test.go:TestBuild7SafetyAndJSONRules`, `internal/cli/comparison_fixes_test.go:TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a`, `internal/cli/comparison_fixes_test.go:TestPart2DeviationsYjvwjkypMngysqshStrtpqmt`
@@ -489,15 +489,15 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 - `tgvvnkgmmzwhwvph:6fe03d37fb9d9863cabff27c316dc22a5537aeb849dfa32a3cda2f08c582347b` — `internal/cli/terms_and_refs_test.go:TestGlossaryTermsCRUDPartnersAndPrime`
 - `trvxjpmywzkytzkq:0e331e7f2f70b7dc9d7b2a62c23805a22a6d3fc12d9985762bea98d777da5988` — `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
 - `tyjxqvtxzhxyvpns:f14116e1571574e6b82c419d5dbffacce2aff50d871ef49b55a620d547a67e18` — `internal/cli/build7_updates_test.go:TestDiffAndOutdatedCommitAndBranchOptions`, `internal/cli/compare_prime_test.go:TestSnapshotDiffAndOutdated`
-- `vkjrvjqynrtqtynt:4cd52305d354d194befc851839170f7ff85a9023df5a15f7b940116e7d289fda` — not tested (no dedicated test yet)
-- `vkkknzrgwhzvnqxp:512febb0cd6e4c4713f4fac4ccf44b38ce26eaf27551d71d95814034018981d2` — not tested (no dedicated test yet)
+- `vkjrvjqynrtqtynt:4cd52305d354d194befc851839170f7ff85a9023df5a15f7b940116e7d289fda` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `vkkknzrgwhzvnqxp:512febb0cd6e4c4713f4fac4ccf44b38ce26eaf27551d71d95814034018981d2` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `vyqqmppjzpmgjpxp:5e4cf6a7068c42e51733041e8438d37c042e48602b22ca884506e8be5ea7a868` — `internal/cli/exchange_plumbing_test.go:TestCloneSyncAndConflicts`, `internal/cli/terms_and_refs_test.go:TestTermMergeAndConflicts`
-- `wxphsxnmkrxwxzkm:c33bb7de656d49130738129d3cabe5de8625ce42751742419d379afdcd166530` — not tested (no dedicated test yet)
-- `wznwmhghzhgpygsj:5b23197b8a74ab2904e12804081181927a869caf591ee27141c912db5a71a6c3` — not tested (no dedicated test yet)
+- `wxphsxnmkrxwxzkm:c33bb7de656d49130738129d3cabe5de8625ce42751742419d379afdcd166530` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `wznwmhghzhgpygsj:5b23197b8a74ab2904e12804081181927a869caf591ee27141c912db5a71a6c3` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
 - `xrxzkvzhrrpjgwyp:0deae98f1aef267dca9cf30ce549eaa869c1c424a6a768fc4922fb0cc8b5f6b8` — `internal/cli/basic_test.go:TestGroupLabelField`
 - `xvkxqqhshpvyhwvk:f4997ddf2ced699bb39f1aed4599216df900a6a71d6b390b821a8c3a9f432c34` — `internal/cli/exchange_plumbing_test.go:TestPlumbingCommands`
-- `ywmmxzhqwjyjpkyq:433bccbf099f30e3e52345f646f30f6547ad7eb050aeb64ac7bfe1b87900c180` — not tested (no dedicated test yet)
-- `yznwyxjjzzhpjvgk:7bdd932c7c127030d1948a8c16d829841fd816ad983410a4aacaa109385d8404` — not tested (no dedicated test yet)
+- `ywmmxzhqwjyjpkyq:433bccbf099f30e3e52345f646f30f6547ad7eb050aeb64ac7bfe1b87900c180` — `internal/cli/coverage_remaining_test.go:TestInterfaceJSONCoverage`
+- `yznwyxjjzzhpjvgk:7bdd932c7c127030d1948a8c16d829841fd816ad983410a4aacaa109385d8404` — not tested — specification precedence meta-rule between requirement text and attached JSON Schemas
 - `zmyxkzhpgrnnwjyg:5226118a454728e8feca16efbfb00ebb3bfaa0eff1cf568ca0cb87cf6a40e0d7` — `internal/cli/history_recover_test.go:TestHistoryAndRecover`
 - `zpjywrjzpzrpwsvh:569806d0ba7a62ddf4017787b7a272c455c7933583d1595a47816fbf28569168` — `internal/cli/exchange_plumbing_test.go:TestRemotePartners`
 - `zqspxskgtqyzzvwm:5a208856b2a2259e691955edb6b3989763ba36d24c55883051d2a975b423cf1c` — `internal/cli/terms_and_refs_test.go:TestGlossaryTermsCRUDPartnersAndPrime`
@@ -505,13 +505,13 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 
 ## interface:text
 
-- `nywhqnyqhsjsyhmt:ef19ecb7cc4750e6465561c438dc7c752382b44894b6713d6debd30cf830e8ac` — not tested (no dedicated test yet)
-- `ryktsxtxpnhwhphz:4b78daa6c32d3148d48957864738f17194bb5d46ad13e2570752179f61762ccb` — not tested (no dedicated test yet)
-- `sngrhtqptwnjxtzm:8810025a823a13aa404b2c09711df241efa3f654a577ba5d2f9ea4a288863031` — not tested (no dedicated test yet)
-- `wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e` — not tested (no dedicated test yet)
-- `xghmmtpkvgghnsxs:d19301c2d0b082fff4f8440c3703cb19cb7d8b399e8181928798e8fe62e4fd93` — not tested (no dedicated test yet)
-- `xtswmrntrpttjyyh:4a8790a28d45ae4ebe83a7ceb60a26be441241b3f25e71ab3f686f51ea7a63aa` — not tested (no dedicated test yet)
-- `zvvryrsqvxrhyyjh:3661badaaad7222bb29edc5f9b1fb1adfc310452653d1d632f26a089f1e1ad9f` — not tested (no dedicated test yet)
+- `nywhqnyqhsjsyhmt:ef19ecb7cc4750e6465561c438dc7c752382b44894b6713d6debd30cf830e8ac` — not tested — non-specification clause leaving unspecified aspects of text output open
+- `ryktsxtxpnhwhphz:4b78daa6c32d3148d48957864738f17194bb5d46ad13e2570752179f61762ccb` — `internal/cli/coverage_remaining_test.go:TestInterfaceTextCoverage`
+- `sngrhtqptwnjxtzm:8810025a823a13aa404b2c09711df241efa3f654a577ba5d2f9ea4a288863031` — `internal/cli/coverage_remaining_test.go:TestInterfaceTextCoverage`
+- `wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e` — `internal/cli/coverage_remaining_test.go:TestInterfaceTextCoverage`
+- `xghmmtpkvgghnsxs:d19301c2d0b082fff4f8440c3703cb19cb7d8b399e8181928798e8fe62e4fd93` — `internal/cli/coverage_remaining_test.go:TestInterfaceTextCoverage`
+- `xtswmrntrpttjyyh:4a8790a28d45ae4ebe83a7ceb60a26be441241b3f25e71ab3f686f51ea7a63aa` — `internal/cli/coverage_remaining_test.go:TestInterfaceTextCoverage`
+- `zvvryrsqvxrhyyjh:3661badaaad7222bb29edc5f9b1fb1adfc310452653d1d632f26a089f1e1ad9f` — `internal/cli/coverage_remaining_test.go:TestInterfaceTextCoverage`
 
 ## links
 
@@ -577,20 +577,20 @@ Generated against `requirements/` commit `d69e19dd71ba0db4b6d77f270b192af4354304
 ## scope
 
 - `gjkgyypxmvgyzsxk:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2` — `internal/cli/part1_fixes_test.go:TestPerf1000Requirements0230ee6d`
-- `jssmwtnhmzrzvrpv:fcb00f41afd063c5e26e1ada276f0560a36084167b6eb48238c58b23dae57152` — not tested (no dedicated test yet)
+- `jssmwtnhmzrzvrpv:fcb00f41afd063c5e26e1ada276f0560a36084167b6eb48238c58b23dae57152` — not tested — rule for future versions of the standard, not testable in version 0.1
 - `khqpkxzrqxwpvwkv:858dde861ed6ba6906854ccc410ea09c0c0e85b87d3c69d32c2ec9f9614da2ca` — `internal/cli/terms_and_refs_test.go:TestGlossaryTermsCRUDPartnersAndPrime`
-- `krqpszjmvphskqnk:4915204bce830231b786b6aacfc2d49a8dd399fd3fedab0200770bea71b326f9` — not tested (no dedicated test yet)
+- `krqpszjmvphskqnk:4915204bce830231b786b6aacfc2d49a8dd399fd3fedab0200770bea71b326f9` — not tested — architecture/process decision (adr) about where rules live
 - `nkzyqmhzgvjkmznm:c65bf7bef0cf945432667215da9dc3d7b8d3bf57d66b329862aab5878caa4ee1` — `internal/cli/terms_and_refs_test.go:TestGlossaryTermsCRUDPartnersAndPrime`
-- `nzhhzhtxrvsghmgk:99343f0664b50d1dd8c782fbbf5ba139965f498ccb85fb6bf0d39afa8f81bf5e` — not tested (no dedicated test yet)
-- `pkvvppmzsqvvsrhg:0aa902d24550c4cfd6ae4f8121fb49446b2805afa128f009b2394534ec20b5c8` — not tested (no dedicated test yet)
-- `qjvrmhjkxzxghkmg:632d3917f6e95d7a6967b3e55098cb538159d95a4d08c15221fed6d54baeabaf` — not tested (no dedicated test yet)
-- `ryqzvnrzjqsnjshj:bfc0b26eb0b5aa9483b84dd3cd96301777ef9c39bf6e86c82a75d69c4f8f49c0` — not tested (no dedicated test yet)
-- `sprztgtpxhyjygkz:33bbdb2cc7efed0e8a9a075924e47319998737c6bd97eb5079a4dd25796cd115` — not tested (no dedicated test yet)
-- `sywypgngnrvxxmyy:2d71bece4992fda5f67bc11ce70d8381bed5780fd2b3125f53eea713318a4da3` — not tested (no dedicated test yet)
-- `vwjsxvnnmsmkgkqz:01a5af44cd0928a57d155881064a50318eaa54dabfe56a3a6979c2d565ed6545` — not tested (no dedicated test yet)
-- `wppgjkkgksnkqwwn:eba3448dac1cc85cf1171a01426342408d8dc73eea23e41c0074de97ec1f9883` — not tested (no dedicated test yet)
-- `xznmsgywhxpvsvyv:b4bde57953040b4499be445be67d34e52dad359f0c02f7c90edaf98c48860e76` — not tested (no dedicated test yet)
-- `zqjntttkygpwjnhs:bc7c25649500ab9c432bc4e574587ebfa5fb36ee269eaa8d663b4a8ca5755e21` — not tested (no dedicated test yet)
+- `nzhhzhtxrvsghmgk:99343f0664b50d1dd8c782fbbf5ba139965f498ccb85fb6bf0d39afa8f81bf5e` — not tested — high-level goal (hlr) about vendor/AI-model independence
+- `pkvvppmzsqvvsrhg:0aa902d24550c4cfd6ae4f8121fb49446b2805afa128f009b2394534ec20b5c8` — not tested — architecture decision (adr) about out-of-scope functionality
+- `qjvrmhjkxzxghkmg:632d3917f6e95d7a6967b3e55098cb538159d95a4d08c15221fed6d54baeabaf` — not tested — high-level goal (hlr) about scope minimalism
+- `ryqzvnrzjqsnjshj:bfc0b26eb0b5aa9483b84dd3cd96301777ef9c39bf6e86c82a75d69c4f8f49c0` — not tested — platform target requirement (Linux; verified by running the test suite on Linux)
+- `sprztgtpxhyjygkz:33bbdb2cc7efed0e8a9a075924e47319998737c6bd97eb5079a4dd25796cd115` — not tested — architecture decision (adr) about repository layout
+- `sywypgngnrvxxmyy:2d71bece4992fda5f67bc11ce70d8381bed5780fd2b3125f53eea713318a4da3` — not tested — build/packaging property (single Go executable needing only Git; verified by building ./bin/shall)
+- `vwjsxvnnmsmkgkqz:01a5af44cd0928a57d155881064a50318eaa54dabfe56a3a6979c2d565ed6545` — not tested — architecture decision (adr) to build on Git
+- `wppgjkkgksnkqwwn:eba3448dac1cc85cf1171a01426342408d8dc73eea23e41c0074de97ec1f9883` — not tested — high-level goal (hlr) refined by config and fields LLRs
+- `xznmsgywhxpvsvyv:b4bde57953040b4499be445be67d34e52dad359f0c02f7c90edaf98c48860e76` — not tested — high-level goal (hlr) refined by partners LLRs
+- `zqjntttkygpwjnhs:bc7c25649500ab9c432bc4e574587ebfa5fb36ee269eaa8d663b4a8ca5755e21` — not tested — high-level goal (hlr) about daily usability without Git knowledge
 
 ## snapshots
 

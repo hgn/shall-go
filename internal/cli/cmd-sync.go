@@ -320,7 +320,7 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 	for _, c := range plan.Conflicts {
 		ids = append(ids, Shorten(c.ID, 8))
 		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
-		printConflictDiff(a.Stdout, c)
+		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 	}
 	fmt.Fprintf(a.Stdout, "\nResolve with: shall sync --mine %s -m \"...\" (or --theirs)\n", strings.Join(ids, ","))
 	if len(tempFiles) > 0 {
@@ -345,10 +345,16 @@ func buildConflictsJSON(plan *repo.MergePlan) []map[string]any {
 	return out
 }
 
-func printConflictDiff(w interface{ Write([]byte) (int, error) }, c repo.Conflict) {
+func printConflictDiff(w interface{ Write([]byte) (int, error) }, cfg *core.Config, c repo.Conflict) {
 	m, t := c.Mine.Req, c.Theirs.Req
 	if m.Content.Text != t.Content.Text {
 		fmt.Fprintf(w, "  text:\n    mine:   %s\n    theirs: %s\n", m.Content.Text, t.Content.Text)
+	}
+	if m.Content.Formal != t.Content.Formal {
+		fmt.Fprintf(w, "  formal:\n    mine:   %s\n    theirs: %s\n", m.Content.Formal, t.Content.Formal)
+	}
+	if m.Content.FormalLanguage != t.Content.FormalLanguage {
+		fmt.Fprintf(w, "  formal-language: mine=%s  theirs=%s\n", m.Content.FormalLanguage, t.Content.FormalLanguage)
 	}
 	if m.Status != t.Status {
 		fmt.Fprintf(w, "  status:   mine=%s  theirs=%s\n", m.Status, t.Status)
@@ -361,6 +367,40 @@ func printConflictDiff(w interface{ Write([]byte) (int, error) }, c repo.Conflic
 	}
 	if m.Rationale != t.Rationale {
 		fmt.Fprintf(w, "  rationale:\n    mine:   %s\n    theirs: %s\n", m.Rationale, t.Rationale)
+	}
+	if !reflect.DeepEqual(m.Links, t.Links) {
+		fmt.Fprintf(w, "  links:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatLinksForEditor(m.Links), "\n", "; "), strings.ReplaceAll(formatLinksForEditor(t.Links), "\n", "; "))
+	}
+	if !reflect.DeepEqual(m.Attachments, t.Attachments) {
+		fmt.Fprintf(w, "  attachment:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatAttsForEditor(m.Attachments), "\n", "; "), strings.ReplaceAll(formatAttsForEditor(t.Attachments), "\n", "; "))
+	}
+	if !reflect.DeepEqual(m.Content.Attachments, t.Content.Attachments) {
+		fmt.Fprintf(w, "  content.attachment:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatAttsForEditor(m.Content.Attachments), "\n", "; "), strings.ReplaceAll(formatAttsForEditor(t.Content.Attachments), "\n", "; "))
+	}
+	customKeys := map[string]bool{}
+	for k := range m.Custom {
+		customKeys[k] = true
+	}
+	for k := range t.Custom {
+		customKeys[k] = true
+	}
+	for k := range m.Content.Custom {
+		customKeys[k] = true
+	}
+	for k := range t.Content.Custom {
+		customKeys[k] = true
+	}
+	var sortedCustom []string
+	for k := range customKeys {
+		sortedCustom = append(sortedCustom, k)
+	}
+	sort.Strings(sortedCustom)
+	for _, k := range sortedCustom {
+		mv := formatCustomValForEditor(cfg, m, k)
+		tv := formatCustomValForEditor(cfg, t, k)
+		if mv != tv {
+			fmt.Fprintf(w, "  %s: mine=%s  theirs=%s\n", k, mv, tv)
+		}
 	}
 }
 
@@ -475,7 +515,7 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 
 	for _, c := range plan.Conflicts {
 		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
-		printConflictDiff(a.Stdout, c)
+		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 
 		var chosen *core.Requirement
 		conflictTempPath := ""

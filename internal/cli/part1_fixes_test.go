@@ -283,3 +283,87 @@ func TestDefaultCommitMessages4797c699(t *testing.T) {
 		}
 	})
 }
+
+// Checks:
+// - 67686e20-92be-44af-8fe1-9f7cbe2122d5:2d2b095325e9c413be81b882fe1cf51c4429591a33e4def92c316bac0912a834
+func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
+	bare := filepath.Join(t.TempDir(), "remote.git")
+	if _, err := gitx.Run("", nil, "init", "--bare", bare); err != nil {
+		t.Fatal(err)
+	}
+	dirA := initTestRepo(t)
+	if code, out, errOut := runCLI(t, dirA, "", "field", "add", "x-prio", "--type", "integer", "--default", "0", "--json"); code != 0 {
+		t.Fatalf("field add failed: %d %s %s", code, out, errOut)
+	}
+	newReq := func(dir, text string) string {
+		code, out, errOut := runCLI(t, dir, "", "new", "--text", text, "-m", "add", "--json")
+		if code != 0 {
+			t.Fatalf("new failed: %d %s %s", code, out, errOut)
+		}
+		var r struct {
+			Changed []struct {
+				ID string `json:"id"`
+			} `json:"changed"`
+		}
+		_ = json.Unmarshal([]byte(out), &r)
+		return r.Changed[0].ID
+	}
+	id1 := newReq(dirA, "Main req")
+	id2 := newReq(dirA, "Target A")
+	id3 := newReq(dirA, "Target B")
+
+	_, _ = gitx.Run(dirA, nil, "remote", "add", "origin", bare)
+	_, brOut, _ := runCLI(t, dirA, "", "plumbing", "branch", "--json")
+	var br struct{ Current string }
+	_ = json.Unmarshal([]byte(brOut), &br)
+	if _, err := gitx.Run(dirA, nil, "push", "-u", "origin", br.Current); err != nil {
+		t.Fatal(err)
+	}
+
+	dirB := filepath.Join(t.TempDir(), "cloneB")
+	if code, out, errOut := runCLI(t, t.TempDir(), "", "clone", bare, dirB, "--json"); code != 0 {
+		t.Fatalf("clone failed: %d %s %s", code, out, errOut)
+	}
+	_, _ = gitx.Run(dirB, nil, "config", "user.name", "Test B")
+	_, _ = gitx.Run(dirB, nil, "config", "user.email", "b@example.com")
+
+	// Side B changes links, attachment, and custom field x-prio
+	attB := filepath.Join(t.TempDir(), "b.txt")
+	_ = os.WriteFile(attB, []byte("from B\n"), 0644)
+	if code, out, errOut := runCLI(t, dirB, "", "link", id1, "refines", id3, "-m", "link B", "--json"); code != 0 {
+		t.Fatalf("link B failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, dirB, "", "attach", id1, attB, "--description", "att B", "-m", "att B", "--json"); code != 0 {
+		t.Fatalf("attach B failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, dirB, "", "modify", id1, "--x-prio", "2", "-m", "prio B", "--json"); code != 0 {
+		t.Fatalf("modify B failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, dirB, "", "sync", "--json"); code != 0 {
+		t.Fatalf("sync B failed: %d %s %s", code, out, errOut)
+	}
+
+	// Side A changes links, attachment, and custom field x-prio differently
+	attA := filepath.Join(t.TempDir(), "a.txt")
+	_ = os.WriteFile(attA, []byte("from A\n"), 0644)
+	if code, out, errOut := runCLI(t, dirA, "", "link", id1, "refines", id2, "-m", "link A", "--json"); code != 0 {
+		t.Fatalf("link A failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, dirA, "", "attach", id1, attA, "--description", "att A", "-m", "att A", "--json"); code != 0 {
+		t.Fatalf("attach A failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, dirA, "", "modify", id1, "--x-prio", "1", "-m", "prio A", "--json"); code != 0 {
+		t.Fatalf("modify A failed: %d %s %s", code, out, errOut)
+	}
+
+	// Run sync in text mode (non-interactive): must exit 1 and show links, attachment, and x-prio
+	code, out, errOut := runCLI(t, dirA, "", "sync")
+	if code != 1 {
+		t.Fatalf("expected exit 1 on conflict, got %d: out=%s err=%s", code, out, errOut)
+	}
+	for _, want := range []string{"links", "attachment", "x-prio"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("sync conflict text output missing differing field %q:\n%s", want, out)
+		}
+	}
+}

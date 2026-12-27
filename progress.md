@@ -9,7 +9,7 @@ All active requirements in snapshot `build-5` (commit `4531e8652a267e77274394bbf
 
 ## Measurements
 - `2c4a27bf-c543-48dd-8217-c4a9f5b9829c:ee92a7b559bbc1b15e5c6761b3c5fac7e3611daa1df94a81a57def13380a9116`: On a generated repository with 1000 commits and 1000 requirements (`TestCheckHistory1000CommitsAnd1000Reqs`), `shall check --history --json` took **1.76 s** (and **7.63 s** under `go test -race`).
+- `0230ee6d-4b0e-4f9d-9326-b9c9f7797ea7:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2`: On a generated repository with 1000 requirements (`TestPerf1000Requirements0230ee6d`), `shall list --json` took **133 ms**, `shall show <id> --json` took **134 ms**, and `shall modify <id> ... --json` took **338 ms** (under `go test -race`: 577 ms / 495 ms / 1.06 s).
 
 ## Known Limitations / Open Items
-- `0230ee6d-4b0e-4f9d-9326-b9c9f7797ea7:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2`: Performance of `shall list`, `shall show`, and `shall modify` on 1000 requirements has not been formally benchmarked in a test yet.
-- See `coverage.md` for the exact per-anchor test coverage across all 482 active requirements.
+- See `coverage.md` for the exact per-anchor test coverage across all active requirements.

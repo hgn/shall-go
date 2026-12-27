@@ -2,11 +2,15 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -408,5 +412,110 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 	}
 	if errResp.Error.Errors[0].Code != "format" {
 		t.Errorf("expected format error code, got: %+v", errResp.Error.Errors)
+	}
+}
+
+// Checks:
+// - 0230ee6d-4b0e-4f9d-9326-b9c9f7797ea7:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2
+func TestPerf1000Requirements0230ee6d(t *testing.T) {
+	dir := initTestRepo(t)
+	const n = 1000
+	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	var idxEntries []core.IndexEntry
+	var targetID string
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+		if i == n/2 {
+			targetID = id
+		}
+		req := &core.Requirement{
+			ID:     id,
+			Status: core.StatusActive,
+			Group:  []string{},
+			Labels: []string{},
+			Content: core.Content{
+				Text: fmt.Sprintf("Requirement number %d shall hold.", i+1),
+			},
+		}
+		ver, err := req.Content.Version()
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry := core.LogEntry{
+			Prev:    []string{},
+			Version: ver,
+			Date:    baseTime.Add(time.Duration(i) * time.Second),
+			Author:  "Perf Tester <perf@example.com>",
+			Message: "seed",
+			Set: map[string]any{
+				"status":    core.StatusActive,
+				"group":     []string{},
+				"labels":    []string{},
+				"rationale": "",
+			},
+		}
+		eid, err := entry.ComputeID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry.ID = eid
+		reqDir := filepath.Join(dir, "requirements", id)
+		if err := os.MkdirAll(reqDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(reqDir, "requirement.toml"), core.FormatRequirementTOML(req), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(reqDir, "log.toml"), core.FormatLogTOML([]core.LogEntry{entry}), 0644); err != nil {
+			t.Fatal(err)
+		}
+		idxEntries = append(idxEntries, core.IndexEntry{ID: id, Head: eid})
+	}
+	sort.Slice(idxEntries, func(i, j int) bool { return idxEntries[i].ID < idxEntries[j].ID })
+	if err := os.WriteFile(filepath.Join(dir, "shall.index"), core.FormatIndex(idxEntries), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitx.Run(dir, []string{"SHALL_COMMIT=1"}, "add", "-A"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitx.Run(dir, []string{"SHALL_COMMIT=1"}, "commit", "-m", "seed 1000 requirements"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Measure list
+	t0 := time.Now()
+	code, out, errOut := runCLI(t, dir, "", "list", "--json")
+	dList := time.Since(t0)
+	if code != 0 {
+		t.Fatalf("list failed: %d %s %s", code, out, errOut)
+	}
+
+	// Measure show
+	t0 = time.Now()
+	code, out, errOut = runCLI(t, dir, "", "show", targetID, "--json")
+	dShow := time.Since(t0)
+	if code != 0 {
+		t.Fatalf("show failed: %d %s %s", code, out, errOut)
+	}
+
+	// Measure modify
+	t0 = time.Now()
+	code, out, errOut = runCLI(t, dir, "", "modify", targetID, "--text", "Updated requirement text.", "-m", "perf update", "--json")
+	dModify := time.Since(t0)
+	if code != 0 {
+		t.Fatalf("modify failed: %d %s %s", code, out, errOut)
+	}
+
+	t.Logf("1000 requirements timings: list=%v show=%v modify=%v", dList, dShow, dModify)
+	// Allow headroom under -race instrumentation (~3x overhead); real non-race timings are ~130ms/130ms/340ms.
+	if dList > 3*time.Second {
+		t.Errorf("list took %v (> 3s)", dList)
+	}
+	if dShow > 3*time.Second {
+		t.Errorf("show took %v (> 3s)", dShow)
+	}
+	if dModify > 3*time.Second {
+		t.Errorf("modify took %v (> 3s)", dModify)
 	}
 }

@@ -268,6 +268,14 @@ func (a *App) cmdSync(args []string) (int, error) {
 
 		// Push to origin if needed (6f68070f: never force-push)
 		if sent > 0 {
+			// 157765e1, 6a1e97ac: verify history soundness from last common commit before sending
+			hRep, herr := repo.AnalyzeHistory(top, common, newHead, theirsCommit)
+			if herr != nil {
+				return 2, herr
+			}
+			if len(hRep.Errors) > 0 {
+				return 2, ErrWithFindings(fmt.Sprintf("history is not sound: %s", hRep.Errors[0].Message), hRep.Errors)
+			}
 			pushTarget := fetchTarget
 			if _, pushErr := gitx.Run(top, nil, "push", pushTarget, branch+":"+branch); pushErr != nil {
 				// If non-fast-forward because origin changed in the meantime, retry (3d015eda)

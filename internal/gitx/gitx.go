@@ -9,12 +9,17 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
 // Run executes git with the given args in dir and returns stdout.
+// Child git processes are placed in their own process group (Setpgid: true) so
+// terminal Ctrl-C (SIGINT to the process group) cannot kill git mid-index-write
+// and leave .git/index.lock or half-staged files behind (gknnrshnyqtjqqkp).
 func Run(dir string, env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if dir != "" {
 		cmd.Dir = dir
 	}
@@ -40,6 +45,7 @@ func Run(dir string, env []string, args ...string) (string, error) {
 // RunBytes executes git and returns raw stdout bytes.
 func RunBytes(dir string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if dir != "" {
 		cmd.Dir = dir
 	}
@@ -207,14 +213,68 @@ func ShallUncommittedFiles(dir string) ([]string, error) {
 	return files, nil
 }
 
+// RollbackShallFiles reverts all staged, unstaged, and untracked changes to Shall files
+// without touching non-Shall files, and returns any error encountered.
+// Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
+func RollbackShallFiles(dir string) error {
+	var errs []string
+	hasHead := HasCommits(dir)
+	inHead := map[string]bool{}
+	if hasHead {
+		args := append([]string{"ls-tree", "--name-only", "HEAD", "--"}, ShallPaths...)
+		out, err := Run(dir, nil, args...)
+		if err != nil {
+			return fmt.Errorf("rollback inspect HEAD: %w", err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			if line != "" {
+				inHead[line] = true
+			}
+		}
+	}
+	for _, p := range ShallPaths {
+		if hasHead {
+			if _, err := Run(dir, nil, "reset", "-q", "HEAD", "--", p); err != nil {
+				// git reset returns 0 even if pathspec doesn't match HEAD, unless index/repo error
+				errs = append(errs, err.Error())
+			}
+			if inHead[p] {
+				if _, err := Run(dir, nil, "checkout", "HEAD", "--", p); err != nil {
+					errs = append(errs, err.Error())
+				}
+			}
+			if _, err := Run(dir, nil, "clean", "-fdq", "--", p); err != nil {
+				errs = append(errs, err.Error())
+			}
+		} else {
+			if _, err := Run(dir, nil, "rm", "-rf", "--cached", "--ignore-unmatch", "--", p); err != nil {
+				errs = append(errs, err.Error())
+			}
+			if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
+				errs = append(errs, err.Error())
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
+}
+
 // StageAndCommit stages all Shall files and creates a Git commit containing ONLY Shall files,
-// leaving staged, unstaged, and untracked non-Shall files untouched (9f2b2a26).
+// leaving staged, unstaged, and untracked non-Shall files untouched.
 // Returns the new commit hash.
 func StageAndCommit(dir, message string, date time.Time) (string, error) {
+	if IsInterrupted() {
+		return "", ErrInterrupted
+	}
 	// Collect Shall paths that exist in the working tree or are tracked in HEAD/index
 	var commitPaths []string
 	hasHead := HasCommits(dir)
 	for _, p := range ShallPaths {
+		if IsInterrupted() {
+			return "", ErrInterrupted
+		}
 		full := filepath.Join(dir, p)
 		_, statErr := os.Stat(full)
 		if statErr == nil {
@@ -227,10 +287,15 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 		// Might have been deleted from working tree (e.g. recover)
 		if hasHead {
 			if lsOut, err := Run(dir, nil, "ls-tree", "HEAD", "--", p); err == nil && strings.TrimSpace(lsOut) != "" {
-				_, _ = Run(dir, nil, "add", "-A", "--", p)
+				if _, err := Run(dir, nil, "add", "-A", "--", p); err != nil {
+					return "", err
+				}
 				commitPaths = append(commitPaths, p)
 			}
 		}
+	}
+	if IsInterrupted() {
+		return "", ErrInterrupted
 	}
 	dateStr := date.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	env := []string{

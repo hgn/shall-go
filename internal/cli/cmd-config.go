@@ -127,8 +127,7 @@ func (a *App) cmdGroup(args []string) (int, error) {
 			}
 		}
 		if err := tx.WriteConfig(cfg); err != nil {
-			tx.Rollback()
-			return 2, err
+			return 2, tx.RollbackWithErr(err)
 		}
 		commit, _, chk, cerr := tx.Commit(msg)
 		if cerr != nil {
@@ -272,8 +271,7 @@ func (a *App) cmdLabel(args []string) (int, error) {
 			}
 		}
 		if err := tx.WriteConfig(cfg); err != nil {
-			tx.Rollback()
-			return 2, err
+			return 2, tx.RollbackWithErr(err)
 		}
 		commit, _, chk, cerr := tx.Commit(msg)
 		if cerr != nil {
@@ -440,8 +438,7 @@ func (a *App) cmdField(args []string) (int, error) {
 			}
 		}
 		if err := tx.WriteConfig(cfg); err != nil {
-			tx.Rollback()
-			return 2, err
+			return 2, tx.RollbackWithErr(err)
 		}
 		commit, _, chk, cerr := tx.Commit(msg)
 		if cerr != nil {

@@ -1,0 +1,101 @@
+package cli
+
+import (
+	"encoding/json"
+	"math/rand"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/hgn/shall-go/internal/gitx"
+)
+
+// Checks:
+// - gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
+func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
+	// Build a fresh binary in a temp dir so tests always exercise current code
+	binPath := filepath.Join(t.TempDir(), "shall")
+	buildCmd := exec.Command("go", "build", "-o", binPath, "../../cmd/shall")
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("build shall binary: %v\n%s", err, out)
+	}
+
+	dir := initTestRepo(t)
+	_, out, _ := runCLI(t, dir, "", "new", "--text", "Initial text", "-m", "add", "--json")
+	var nr struct{ Changed []struct{ ID string } }
+	_ = json.Unmarshal([]byte(out), &nr)
+	id := nr.Changed[0].ID
+
+	runs := 40
+	if envRuns := os.Getenv("SHALL_INTERRUPT_RUNS"); envRuns != "" {
+		var n int
+		if err := json.Unmarshal([]byte(envRuns), &n); err == nil && n > 0 {
+			runs = n
+		}
+	}
+
+	rng := rand.New(rand.NewSource(42))
+	committed := 0
+	rolledBack := 0
+
+	for i := 0; i < runs; i++ {
+		headBefore, err := gitx.HeadCommit(dir)
+		if err != nil {
+			t.Fatalf("run %d: HeadCommit before: %v", i, err)
+		}
+
+		cmd := exec.Command(binPath, "modify", id, "--text", "Updated text "+string(rune('A'+i%26))+" "+time.Now().Format(time.RFC3339Nano), "-m", "interrupt test")
+		cmd.Dir = dir
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("run %d: start: %v", i, err)
+		}
+
+		// Random delay between 1ms and 45ms to hit every stage of write/stage/commit
+		delay := time.Duration(1+rng.Intn(45)) * time.Millisecond
+		time.Sleep(delay)
+
+		// Alternate SIGINT to whole process group (-pid, simulating Ctrl-C) and SIGTERM to process
+		if i%2 == 0 {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
+		} else {
+			_ = syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
+		}
+		_ = cmd.Wait()
+
+		// 1. No .git/index.lock left behind
+		if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); err == nil {
+			t.Fatalf("run %d: .git/index.lock left behind after interruption", i)
+		}
+
+		// 2. No uncommitted Shall files left behind
+		dirty, err := gitx.ShallUncommittedFiles(dir)
+		if err != nil {
+			t.Fatalf("run %d: ShallUncommittedFiles: %v", i, err)
+		}
+		if len(dirty) > 0 {
+			t.Fatalf("run %d: dirty Shall files left behind after interruption: %s", i, strings.Join(dirty, ", "))
+		}
+
+		headAfter, err := gitx.HeadCommit(dir)
+		if err != nil {
+			t.Fatalf("run %d: HeadCommit after: %v", i, err)
+		}
+		if headAfter != headBefore {
+			committed++
+		} else {
+			rolledBack++
+		}
+	}
+
+	// Verify the next write command succeeds cleanly
+	code, out, errOut := runCLI(t, dir, "", "modify", id, "--text", "Final clean text", "-m", "final", "--json")
+	if code != 0 {
+		t.Fatalf("modify after %d interruptions failed: %d %s %s", runs, code, out, errOut)
+	}
+	t.Logf("interrupt test: %d runs clean (committed=%d, rolledBack=%d)", runs, committed, rolledBack)
+}

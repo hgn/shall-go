@@ -673,10 +673,10 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 		}
 		// Write any attached blobs
 		if len(rs.attBlobs) > 0 {
+			tx.MarkDirty()
 			attDir := filepath.Join(tx.Repo.Root, "requirements", id, "attachments")
 			if err := os.MkdirAll(attDir, 0755); err != nil {
-				tx.Rollback()
-				return 2, err
+				return 2, tx.RollbackWithErr(err)
 			}
 			for h, data := range rs.attBlobs {
 				_ = os.WriteFile(filepath.Join(attDir, h), data, 0644)
@@ -685,8 +685,7 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 
 		newVer, err := rs.cur.Content.Version()
 		if err != nil {
-			tx.Rollback()
-			return 2, err
+			return 2, tx.RollbackWithErr(err)
 		}
 
 		if rs.isNew {
@@ -710,13 +709,11 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 			}
 			eid, err := entry.ComputeID()
 			if err != nil {
-				tx.Rollback()
-				return 2, err
+				return 2, tx.RollbackWithErr(err)
 			}
 			entry.ID = eid
 			if err := tx.WriteRequirementFiles(rs.cur, []core.LogEntry{entry}, nil, ""); err != nil {
-				tx.Rollback()
-				return 2, err
+				return 2, tx.RollbackWithErr(err)
 			}
 			changedItems = append(changedItems, changedItem{ID: id, From: nil, To: newVer, Status: rs.cur.Status})
 			changedIDs[id] = true
@@ -738,8 +735,7 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 			}
 			eid, err := entry.ComputeID()
 			if err != nil {
-				tx.Rollback()
-				return 2, err
+				return 2, tx.RollbackWithErr(err)
 			}
 			entry.ID = eid
 			newLog := append(append([]core.LogEntry(nil), rs.origLog...), entry)
@@ -758,8 +754,7 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 				triggerIDs[id] = true
 			}
 			if err := tx.WriteRequirementFiles(rs.cur, newLog, saveOld, saveOldHash); err != nil {
-				tx.Rollback()
-				return 2, err
+				return 2, tx.RollbackWithErr(err)
 			}
 			fromVer := rs.origVer
 			changedItems = append(changedItems, changedItem{ID: id, From: &fromVer, To: newVer, Status: rs.cur.Status})

@@ -46,12 +46,47 @@ func (a *App) cmdInit(args []string) (int, error) {
 			targetDir = filepath.Join(a.WorkDir, p.Args[0])
 		}
 	}
+
+	releaseSig := gitx.GuardSignals()
+	defer releaseSig()
+	if gitx.IsInterrupted() {
+		return 2, gitx.ErrInterrupted
+	}
+
+	_, statBeforeErr := os.Stat(targetDir)
+	createdDir := os.IsNotExist(statBeforeErr)
 	if err := os.MkdirAll(targetDir, 0755); err != nil {
 		return 2, fmt.Errorf("create directory %s: %w", targetDir, err)
 	}
 
+	createdGit := false
+	top := ""
+	common := ""
+	cleanupInit := func(origErr error) (int, error) {
+		var rbErrs []string
+		if createdDir {
+			if rerr := os.RemoveAll(targetDir); rerr != nil {
+				rbErrs = append(rbErrs, rerr.Error())
+			}
+		} else if top != "" {
+			if rbErr := gitx.RollbackShallFiles(top); rbErr != nil {
+				rbErrs = append(rbErrs, rbErr.Error())
+			}
+			if createdGit {
+				if rerr := os.RemoveAll(filepath.Join(top, ".git")); rerr != nil {
+					rbErrs = append(rbErrs, rerr.Error())
+				}
+			}
+		}
+		if len(rbErrs) > 0 {
+			return 2, fmt.Errorf("%w (rollback failed: %s)", origErr, strings.Join(rbErrs, "; "))
+		}
+		return 2, origErr
+	}
+
 	// Check if targetDir is already inside a Git repository
-	top, common, gitErr := gitx.FindRepoRoot(targetDir)
+	var gitErr error
+	top, common, gitErr = gitx.FindRepoRoot(targetDir)
 	if gitErr == nil {
 		// Inside a Git repo. Check if shall.toml exists at top level.
 		if _, err := os.Stat(filepath.Join(top, "shall.toml")); err == nil {
@@ -92,40 +127,75 @@ func (a *App) cmdInit(args []string) (int, error) {
 			initFmt = "sha1"
 		}
 		if _, err := gitx.Run(targetDir, nil, "init", "--object-format="+initFmt); err != nil {
-			return 2, err
+			return cleanupInit(err)
 		}
+		createdGit = true
 		top, common, err = gitx.FindRepoRoot(targetDir)
 		if err != nil {
-			return 2, err
+			return cleanupInit(err)
 		}
 	}
 
-	// Install hooks unless in a Git submodule (b69b853f)
+	// Validate message, author date, and author before writing files
+	msg := p.Flags["m"]
+	if msg == "" {
+		msg = "init"
+	} else {
+		var nerr error
+		msg, nerr = core.NormalizeString(msg)
+		if nerr != nil || msg == "" {
+			return cleanupInit(errors.New("message must not be empty"))
+		}
+	}
+	authorDate, err := gitx.AuthorDate()
+	if err != nil {
+		return cleanupInit(err)
+	}
+	author, err := gitx.Author(top)
+	if err != nil {
+		return cleanupInit(err)
+	}
+	author, err = core.NormalizeString(author)
+	if err != nil {
+		return cleanupInit(fmt.Errorf("invalid git author: %w", err))
+	}
+	agent := ""
+	if rawAgent := os.Getenv("SHALL_AGENT"); rawAgent != "" {
+		if n, nerr := core.NormalizeString(rawAgent); nerr == nil {
+			agent = n
+		}
+	}
+
+	if gitx.IsInterrupted() {
+		return cleanupInit(gitx.ErrInterrupted)
+	}
+
+	// Install hooks unless in a Git submodule (vpsvrnkznzystgxr)
 	if !gitx.IsSubmodule(top) {
 		if err := gitx.InstallHooks(common); err != nil {
-			return 2, err
+			return cleanupInit(err)
 		}
 	}
 
 	// Write shall.toml
 	cfgBytes, err := core.FormatConfig(core.DefaultConfig())
 	if err != nil {
-		return 2, err
+		return cleanupInit(err)
 	}
 	if err := os.WriteFile(filepath.Join(top, "shall.toml"), cfgBytes, 0644); err != nil {
-		return 2, err
+		return cleanupInit(err)
 	}
 
 	// Write empty shall.index
 	if err := os.WriteFile(filepath.Join(top, "shall.index"), []byte{}, 0644); err != nil {
-		return 2, err
+		return cleanupInit(err)
 	}
 
-	// Extend or create .gitattributes (3bcf0798, 8524ac38)
+	// Extend or create .gitattributes
 	gaPath := filepath.Join(top, ".gitattributes")
 	existingGA, err := os.ReadFile(gaPath)
 	if err != nil && !os.IsNotExist(err) {
-		return 2, err
+		return cleanupInit(err)
 	}
 	if err := core.CheckGitattributes(existingGA); err != nil {
 		var out strings.Builder
@@ -137,44 +207,14 @@ func (a *App) cmdInit(args []string) (int, error) {
 		}
 		out.WriteString("* -text\n")
 		if err := os.WriteFile(gaPath, []byte(out.String()), 0644); err != nil {
-			return 2, err
+			return cleanupInit(err)
 		}
 	}
 
-	msg := p.Flags["m"]
-	if msg == "" {
-		msg = "init"
-	} else {
-		var nerr error
-		msg, nerr = core.NormalizeString(msg)
-		if nerr != nil || msg == "" {
-			return 2, errors.New("message must not be empty")
-		}
-	}
-
-	authorDate, err := gitx.AuthorDate()
-	if err != nil {
-		return 2, err
-	}
-	author, err := gitx.Author(top)
-	if err != nil {
-		return 2, err
-	}
-	author, err = core.NormalizeString(author)
-	if err != nil {
-		return 2, fmt.Errorf("invalid git author: %w", err)
-	}
-	agent := ""
-	if rawAgent := os.Getenv("SHALL_AGENT"); rawAgent != "" {
-		if n, nerr := core.NormalizeString(rawAgent); nerr == nil {
-			agent = n
-		}
-	}
-
-	// Write default terms into terms/ (8eb187f7, 3998516f, 1e1cd25e)
+	// Write default terms into terms/
 	termsDir := filepath.Join(top, "terms")
 	if err := os.MkdirAll(termsDir, 0755); err != nil {
-		return 2, err
+		return cleanupInit(err)
 	}
 	for _, dt := range core.DefaultTerms() {
 		t := &core.Term{
@@ -193,13 +233,13 @@ func (a *App) cmdInit(args []string) (int, error) {
 		}
 		h := core.TermHash(t.Term)
 		if err := os.WriteFile(filepath.Join(termsDir, h+".toml"), core.FormatTermTOML(t), 0644); err != nil {
-			return 2, err
+			return cleanupInit(err)
 		}
 	}
 
 	commit, err := gitx.StageAndCommit(top, msg, authorDate)
 	if err != nil {
-		return 2, err
+		return cleanupInit(err)
 	}
 	return a.outputInit(p.Bools["json"], &commit, gitx.SyncNeeded(top))
 }

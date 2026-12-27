@@ -451,7 +451,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 				Findings: hRep.Errors,
 			}
 		}
-		// Fast-forward current branch to theirsCommit (no merge commit, 1c4aa951)
+		// Fast-forward current branch to theirsCommit (no merge commit)
+		if gitx.IsInterrupted() {
+			return "", nil, nil, gitx.ErrInterrupted
+		}
 		if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
 			return "", nil, nil, err
 		}
@@ -596,6 +599,9 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 
 	// 6. Advance current branch via fast-forward to newHead; preserves all dirty foreign files.
+	if gitx.IsInterrupted() {
+		return "", nil, nil, gitx.ErrInterrupted
+	}
 	if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", newHead); err != nil {
 		return "", nil, nil, err
 	}

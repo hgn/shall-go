@@ -165,24 +165,22 @@ func (a *App) cmdAttach(args []string) (int, error) {
 		core.SortAttachments(updated.Attachments)
 	}
 
-	// Write attachment bytes to attachments/<hash> (fd03774f)
+	// Write attachment bytes to attachments/<hash>
+	tx.MarkDirty()
 	attDir := filepath.Join(tx.Repo.Root, "requirements", updated.ID, "attachments")
 	if err := os.MkdirAll(attDir, 0755); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	attPath := filepath.Join(attDir, hash)
 	if _, err := os.Stat(attPath); os.IsNotExist(err) {
 		if err := os.WriteFile(attPath, data, 0644); err != nil {
-			tx.Rollback()
-			return 2, err
+			return 2, tx.RollbackWithErr(err)
 		}
 	}
 
 	newVer, err := updated.Content.Version()
 	if err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	contentChanged := newVer != oldVer
 
@@ -204,8 +202,7 @@ func (a *App) cmdAttach(args []string) (int, error) {
 	}
 	eid, err := entry.ComputeID()
 	if err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	entry.ID = eid
 
@@ -217,8 +214,7 @@ func (a *App) cmdAttach(args []string) (int, error) {
 		saveOldHash = oldVer
 	}
 	if err := tx.WriteRequirementFiles(updated, newLog, saveOld, saveOldHash); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 
 	commit, after, chk, err := tx.Commit(msg)
@@ -375,8 +371,7 @@ func (a *App) cmdDetach(args []string) (int, error) {
 		saveOldHash = oldVer
 	}
 	if err := tx.WriteRequirementFiles(updated, newLog, saveOld, saveOldHash); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 
 	commit, after, chk, err := tx.Commit(msg)

@@ -116,21 +116,18 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 
 	dirName := meta.DirName()
 	snapDir := filepath.Join(tx.Repo.Root, "snapshots", dirName)
+	tx.MarkDirty()
 	if err := os.MkdirAll(snapDir, 0755); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	if err := os.WriteFile(filepath.Join(snapDir, "meta.toml"), core.FormatSnapshotMetaTOML(meta), 0644); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	if err := os.WriteFile(filepath.Join(snapDir, "refs.txt"), refsBytes, 0644); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	if err := os.WriteFile(filepath.Join(snapDir, "shall.toml"), cfgBytes, 0644); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 
 	msg := p.Flags["m"]
@@ -139,8 +136,7 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 	} else {
 		msg, err = core.NormalizeString(msg)
 		if err != nil || msg == "" {
-			tx.Rollback()
-			return 2, errors.New("message must not be empty")
+			return 2, tx.RollbackWithErr(errors.New("message must not be empty"))
 		}
 	}
 

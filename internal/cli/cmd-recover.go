@@ -37,6 +37,12 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return 2, errors.New("repository has no commits")
 	}
 
+	releaseSig := gitx.GuardSignals()
+	defer releaseSig()
+	if gitx.IsInterrupted() {
+		return 2, gitx.ErrInterrupted
+	}
+
 	lock, err := repo.AcquireLock(common)
 	if err != nil {
 		return 2, err
@@ -144,61 +150,79 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return a.outputRecover(p.Bools["json"], top, nil, targetCommit, takenBack, discarded)
 	}
 
+	// Validate message and author date before mutating working tree
+	msg := p.Flags["m"]
+	if msg == "" {
+		parts := []string{"recover"}
+		if p.Bools["history"] {
+			parts = append(parts, "--history")
+		}
+		if p.Bools["discard"] {
+			parts = append(parts, "--discard")
+		}
+		msg = strings.Join(parts, " ")
+	} else {
+		msg, err = core.NormalizeString(msg)
+		if err != nil || msg == "" {
+			return 2, errors.New("message must not be empty")
+		}
+	}
+	authorDate, derr := gitx.AuthorDate()
+	if derr != nil {
+		return 2, derr
+	}
+	if gitx.IsInterrupted() {
+		return 2, gitx.ErrInterrupted
+	}
+
 	// Discard uncommitted Shall changes first
 	if len(discarded) > 0 {
-		for _, sp := range gitx.ShallPaths {
-			_, _ = gitx.Run(top, nil, "reset", "HEAD", "--", sp)
-			_, _ = gitx.Run(top, nil, "checkout", "HEAD", "--", sp)
-			_, _ = gitx.Run(top, nil, "clean", "-fd", "--", sp)
+		if rbErr := gitx.RollbackShallFiles(top); rbErr != nil {
+			return 2, fmt.Errorf("discard uncommitted Shall files: %w", rbErr)
 		}
+	}
+
+	rollbackRecover := func(origErr error) (int, error) {
+		if rbErr := gitx.RollbackShallFiles(top); rbErr != nil {
+			return 2, fmt.Errorf("%w (rollback failed: %v)", origErr, rbErr)
+		}
+		return 2, origErr
 	}
 
 	var commitPtr *string
 	if targetCommit != head {
+		if gitx.IsInterrupted() {
+			return rollbackRecover(gitx.ErrInterrupted)
+		}
 		// Restore all Shall files from targetCommit
-		// Remove current Shall paths first so files added after targetCommit are removed (5a9077ed)
+		// Remove current Shall paths first so files added after targetCommit are removed
 		for _, sp := range gitx.ShallPaths {
-			_ = os.RemoveAll(filepath.Join(top, sp))
+			if rerr := os.RemoveAll(filepath.Join(top, sp)); rerr != nil {
+				return rollbackRecover(rerr)
+			}
 		}
 		// Checkout Shall paths that exist in targetCommit
 		for _, sp := range gitx.ShallPaths {
+			if gitx.IsInterrupted() {
+				return rollbackRecover(gitx.ErrInterrupted)
+			}
 			if repo.HasFileInCommit(top, targetCommit, sp) {
 				if _, err := gitx.Run(top, nil, "--no-replace-objects", "checkout", targetCommit, "--", sp); err != nil {
-					return 2, err
+					return rollbackRecover(err)
 				}
 			} else {
-				// For directories (requirements, snapshots), check ls-tree
+				// For directories (requirements, snapshots, terms), check ls-tree
 				if lsOut, err := gitx.Run(top, nil, "--no-replace-objects", "ls-tree", targetCommit, sp); err == nil && strings.TrimSpace(lsOut) != "" {
 					if _, err := gitx.Run(top, nil, "--no-replace-objects", "checkout", targetCommit, "--", sp); err != nil {
-						return 2, err
+						return rollbackRecover(err)
 					}
 				}
 			}
 		}
 
-		msg := p.Flags["m"]
-		if msg == "" {
-			parts := []string{"recover"}
-			if p.Bools["history"] {
-				parts = append(parts, "--history")
-			}
-			if p.Bools["discard"] {
-				parts = append(parts, "--discard")
-			}
-			msg = strings.Join(parts, " ")
-		} else {
-			msg, err = core.NormalizeString(msg)
-			if err != nil || msg == "" {
-				return 2, errors.New("message must not be empty")
-			}
-		}
-		authorDate, derr := gitx.AuthorDate()
-		if derr != nil {
-			return 2, derr
-		}
 		c, err := gitx.StageAndCommit(top, msg, authorDate)
 		if err != nil {
-			return 2, err
+			return rollbackRecover(err)
 		}
 		commitPtr = &c
 	}

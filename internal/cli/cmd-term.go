@@ -328,8 +328,7 @@ func (a *App) cmdTermAdd(args []string) (int, error) {
 	})
 
 	if err := tx.WriteTermFile(t); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	commit, after, chk, err := tx.Commit(msg)
 	if err != nil {
@@ -451,8 +450,7 @@ func (a *App) cmdTermModify(args []string) (int, error) {
 	})
 
 	if err := tx.WriteTermFile(t); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	commit, after, chk, err := tx.Commit(msg)
 	if err != nil {
@@ -512,8 +510,7 @@ func (a *App) cmdTermRemove(args []string) (int, error) {
 	})
 
 	if err := tx.WriteTermFile(t); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	commit, after, chk, err := tx.Commit(msg)
 	if err != nil {

@@ -15,63 +15,74 @@ import (
 
 // WriteTx manages a locked, pre-checked, post-checked, rollback-safe write operation.
 type WriteTx struct {
-	Repo   *Repository
-	Lock   *Lock
-	Date   time.Time
-	Author string
-	Agent  string
+	Repo       *Repository
+	Lock       *Lock
+	Date       time.Time
+	Author     string
+	Agent      string
+	releaseSig func()
+	wrote      bool
+	committed  bool
 }
 
 // BeginWrite acquires the repository lock, checks clean Shall files and pre-check integrity.
 // Caller MUST call tx.Close() (typically via defer).
-// Ref: 34e3a967, ec4d4acc, a5e5de60, 319a12dd, 953bcef7
+// Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
 func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
+	releaseSig := gitx.GuardSignals()
+	if gitx.IsInterrupted() {
+		releaseSig()
+		return nil, nil, gitx.ErrInterrupted
+	}
 	top, common, err := gitx.FindRepoRoot(workDir)
 	if err != nil {
+		releaseSig()
 		return nil, nil, fmt.Errorf("not inside a Shall repository: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(top, "shall.toml")); err != nil {
+		releaseSig()
 		return nil, nil, errors.New("not a Shall repository (shall.toml not found)")
 	}
-	// 0d484b02: renew outdated hooks that were installed by an earlier version of shall
 	gitx.RenewHooksIfOutdated(top, common)
 	lock, err := AcquireLock(common)
 	if err != nil {
+		releaseSig()
 		return nil, nil, fmt.Errorf("acquire lock: %w", err)
 	}
+	fail := func(findings []Finding, err error) (*WriteTx, []Finding, error) {
+		lock.Release()
+		releaseSig()
+		return nil, findings, err
+	}
+	if gitx.IsInterrupted() {
+		return fail(nil, gitx.ErrInterrupted)
+	}
 
-	// Check uncommitted Shall files (a5e5de60)
 	dirty, err := gitx.ShallUncommittedFiles(top)
 	if err != nil {
-		lock.Release()
-		return nil, nil, err
+		return fail(nil, err)
 	}
 	if len(dirty) > 0 {
-		lock.Release()
-		return nil, nil, fmt.Errorf("uncommitted changes in Shall files: %s", strings.Join(dirty, ", "))
+		return fail(nil, fmt.Errorf("uncommitted changes in Shall files: %s", strings.Join(dirty, ", ")))
 	}
 
 	r, err := LoadFromStore(&FSStore{Root: top}, top, common, false)
 	if err != nil {
-		lock.Release()
-		return nil, nil, err
+		return fail(nil, err)
 	}
 
 	chk := r.Check()
 	if chk.HasBlockingErrors() {
-		lock.Release()
-		return nil, chk.Errors, errors.New("repository has integrity errors; run shall check or shall recover")
+		return fail(chk.Errors, errors.New("repository has integrity errors; run shall check or shall recover"))
 	}
 
 	author, err := gitx.Author(top)
 	if err != nil {
-		lock.Release()
-		return nil, nil, err
+		return fail(nil, err)
 	}
 	author, err = core.NormalizeString(author)
 	if err != nil {
-		lock.Release()
-		return nil, nil, fmt.Errorf("invalid git author: %w", err)
+		return fail(nil, fmt.Errorf("invalid git author: %w", err))
 	}
 
 	agent := ""
@@ -83,64 +94,96 @@ func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
 
 	date, err := gitx.AuthorDate()
 	if err != nil {
-		lock.Release()
-		return nil, nil, err
+		return fail(nil, err)
+	}
+	if gitx.IsInterrupted() {
+		return fail(nil, gitx.ErrInterrupted)
 	}
 
 	return &WriteTx{
-		Repo:   r,
-		Lock:   lock,
-		Date:   date,
-		Author: author,
-		Agent:  agent,
+		Repo:       r,
+		Lock:       lock,
+		Date:       date,
+		Author:     author,
+		Agent:      agent,
+		releaseSig: releaseSig,
 	}, nil, nil
 }
 
-// Close releases the repository lock.
+// MarkDirty marks that the transaction has modified Shall files on disk so Close will roll back if uncommitted.
+func (tx *WriteTx) MarkDirty() {
+	if tx != nil {
+		tx.wrote = true
+	}
+}
+
+// Close rolls back any uncommitted writes, releases the repository lock, and releases the signal guard.
 func (tx *WriteTx) Close() {
-	if tx != nil && tx.Lock != nil {
+	if tx == nil {
+		return
+	}
+	if tx.wrote && !tx.committed && tx.Repo != nil {
+		if rbErr := tx.Rollback(); rbErr != nil {
+			fmt.Fprintf(os.Stderr, "shall: rollback failed: %v\n", rbErr)
+		}
+	}
+	if tx.Lock != nil {
 		tx.Lock.Release()
 		tx.Lock = nil
 	}
+	if tx.releaseSig != nil {
+		tx.releaseSig()
+		tx.releaseSig = nil
+	}
 }
 
-// Rollback reverts all uncommitted changes to Shall files.
-// Ref: gknnrshnyqtjqqkp
-func (tx *WriteTx) Rollback() {
+// Rollback reverts all uncommitted changes to Shall files and reports any error.
+// Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
+func (tx *WriteTx) Rollback() error {
 	if tx == nil || tx.Repo == nil {
-		return
+		return nil
 	}
-	top := tx.Repo.Root
-	for _, p := range gitx.ShallPaths {
-		_, _ = gitx.Run(top, nil, "reset", "HEAD", "--", p)
-		_, _ = gitx.Run(top, nil, "checkout", "HEAD", "--", p)
-		_, _ = gitx.Run(top, nil, "clean", "-fd", "--", p)
+	tx.wrote = false
+	return gitx.RollbackShallFiles(tx.Repo.Root)
+}
+
+// RollbackWithErr rolls back uncommitted Shall changes and combines any rollback error with err.
+func (tx *WriteTx) RollbackWithErr(err error) error {
+	if rbErr := tx.Rollback(); rbErr != nil {
+		return fmt.Errorf("%w (rollback failed: %v)", err, rbErr)
 	}
+	return err
 }
 
 // Commit reloads the repository, runs post-checks, and commits if valid.
-// On post-check failure, rolls back and returns findings.
+// On post-check failure or interruption, rolls back and returns any rollback error too.
 func (tx *WriteTx) Commit(message string) (string, *Repository, *CheckResult, error) {
+	if gitx.IsInterrupted() {
+		return "", nil, nil, tx.RollbackWithErr(gitx.ErrInterrupted)
+	}
 	after, err := LoadFromStore(&FSStore{Root: tx.Repo.Root}, tx.Repo.Root, tx.Repo.GitCommonDir, false)
 	if err != nil {
-		tx.Rollback()
-		return "", nil, nil, err
+		return "", nil, nil, tx.RollbackWithErr(err)
+	}
+	if gitx.IsInterrupted() {
+		return "", nil, nil, tx.RollbackWithErr(gitx.ErrInterrupted)
 	}
 	chk := after.Check()
 	if chk.HasBlockingErrors() {
-		tx.Rollback()
-		return "", nil, chk, errors.New("operation would leave repository invalid")
+		return "", nil, chk, tx.RollbackWithErr(errors.New("operation would leave repository invalid"))
 	}
 	commit, err := gitx.StageAndCommit(tx.Repo.Root, message, tx.Date)
 	if err != nil {
-		tx.Rollback()
-		return "", nil, nil, err
+		return "", nil, nil, tx.RollbackWithErr(err)
 	}
+	tx.committed = true
+	tx.wrote = false
 	return commit, after, chk, nil
 }
 
 // WriteConfig writes shall.toml to disk.
 func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
+	tx.wrote = true
 	b, err := core.FormatConfig(cfg)
 	if err != nil {
 		return err
@@ -150,6 +193,7 @@ func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
 
 // WriteTermFile writes terms/<hash>.toml to disk.
 func (tx *WriteTx) WriteTermFile(t *core.Term) error {
+	tx.wrote = true
 	dir := filepath.Join(tx.Repo.Root, "terms")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -160,6 +204,7 @@ func (tx *WriteTx) WriteTermFile(t *core.Term) error {
 
 // WriteRequirementFiles writes requirement.toml, log.toml, optional old version file, and updates shall.index.
 func (tx *WriteTx) WriteRequirementFiles(req *core.Requirement, logEntries []core.LogEntry, saveOldVersion *core.Content, oldVerHash string) error {
+	tx.wrote = true
 	reqDir := filepath.Join(tx.Repo.Root, "requirements", req.ID)
 	if err := os.MkdirAll(reqDir, 0755); err != nil {
 		return err

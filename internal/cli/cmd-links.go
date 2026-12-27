@@ -128,8 +128,7 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 
 	newLog := append(append([]core.LogEntry(nil), lr.Log...), entry)
 	if err := tx.WriteRequirementFiles(updated, newLog, nil, ""); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 
 	commit, after, chk, err := tx.Commit(msg)

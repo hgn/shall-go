@@ -111,8 +111,7 @@ func (a *App) cmdRemoteAdd(name, rawURL, rawMsg string, jsonMode bool) (int, err
 	}
 
 	if err := tx.WriteConfig(tx.Repo.Config); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	commit, after, chk, err := tx.Commit(msg)
 	if err != nil {
@@ -163,8 +162,7 @@ func (a *App) cmdRemoteRemove(name, rawMsg string, jsonMode bool) (int, error) {
 	}
 
 	if err := tx.WriteConfig(tx.Repo.Config); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	// Post-check will automatically verify no link-target error was introduced (80b4a783)!
 	commit, after, chk, err := tx.Commit(msg)
@@ -251,8 +249,7 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 	}
 
 	if err := tx.WriteConfig(tx.Repo.Config); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	commit, after, chk, err := tx.Commit(msg)
 	if err != nil {

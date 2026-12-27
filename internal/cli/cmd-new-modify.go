@@ -68,8 +68,7 @@ func (a *App) cmdNew(args []string) (int, error) {
 	}
 
 	if err := tx.WriteRequirementFiles(req, []core.LogEntry{entry}, nil, ""); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 	commit, _, chk, err := tx.Commit(entry.Message)
 	if err != nil {
@@ -364,8 +363,7 @@ func (a *App) cmdModify(args []string) (int, error) {
 		saveOldHash = oldVer
 	}
 	if err := tx.WriteRequirementFiles(updated, newLog, saveOld, saveOldHash); err != nil {
-		tx.Rollback()
-		return 2, err
+		return 2, tx.RollbackWithErr(err)
 	}
 
 	commit, after, chk, err := tx.Commit(msg)

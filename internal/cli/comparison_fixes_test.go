@@ -562,3 +562,51 @@ func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
 		t.Errorf("expected exactly 1 format error (no index or link-target), got: %s", chkOut)
 	}
 }
+
+// Checks:
+// - sjhzhjyxtqsvsspk:a6c391b95c08a7b59e9841c34168d68fe5ff56e1b3b4846960113e736eba8377
+// - qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e
+func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
+	dir := initTestRepo(t)
+	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Will be deleted then recovered", "-m", "add A", "--json")
+	var rA struct{ Changed []struct{ ID string } }
+	_ = json.Unmarshal([]byte(outA), &rA)
+	idA := rA.Changed[0].ID
+
+	// Delete requirement A and its index line, commit with --no-verify
+	_ = os.RemoveAll(filepath.Join(dir, "requirements", idA))
+	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte{}, 0644)
+	_, _ = gitx.Run(dir, nil, "add", "-A", "--", "requirements", "shall.index")
+	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "delete req A")
+
+	// Recover --history restores A
+	code, recOut, errOut := runCLI(t, dir, "", "recover", "--history", "-m", "restore A", "--json")
+	if code != 0 {
+		t.Fatalf("recover --history failed: %d %s %s", code, recOut, errOut)
+	}
+
+	code, chkOut, errOut := runCLI(t, dir, "", "check", "--history", "--json")
+	if code != 0 {
+		t.Fatalf("check --history after recover should exit 0, got %d: %s %s", code, chkOut, errOut)
+	}
+	validateJSONSchema(t, "check", []byte(chkOut))
+	var res struct {
+		Notices []struct {
+			Code string   `json:"code"`
+			IDs  []string `json:"ids"`
+		} `json:"notices"`
+	}
+	_ = json.Unmarshal([]byte(chkOut), &res)
+	found := false
+	for _, n := range res.Notices {
+		if n.Code == "history-repaired" {
+			found = true
+			if len(n.IDs) != 1 || n.IDs[0] != idA {
+				t.Errorf("history-repaired must name [%s] in ids, got %v (full: %s)", idA, n.IDs, chkOut)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected history-repaired notice, got: %s", chkOut)
+	}
+}

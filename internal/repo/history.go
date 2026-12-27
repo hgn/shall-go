@@ -23,6 +23,7 @@ type CommitSoundness struct {
 	MissingEntries  map[string][]string // reqID -> missing log entry IDs
 	MissingSnaps    []string
 	MissingTerms    []string // term names whose file or log entries are missing (0174dd4b, 5eb2c1dd)
+	BadReqs         []string // requirement IDs with integrity errors in this commit (sjhzhjyx)
 	BadTerms        []string // term names with integrity errors in this commit (xhxnnmhw)
 }
 
@@ -291,6 +292,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			} else if rEntries, rerr := batch.ReadTree(reqDirEntry.OID); rerr != nil {
 				hasErr = true
 			} else {
+				badReqSet := map[string]bool{}
 				for _, re := range rEntries {
 					if !re.IsDir || !core.IsValidReqID(re.Name) {
 						hasErr = true
@@ -307,6 +309,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					reqInfo[id] = cr
 					if cr.selfErr {
 						hasErr = true
+						badReqSet[id] = true
 					}
 					if cr.req != nil {
 						reqObjs[id] = cr.req
@@ -317,6 +320,10 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 						inv.unreadableReqs[id] = true
 					}
 				}
+				for id := range badReqSet {
+					cs.BadReqs = append(cs.BadReqs, id)
+				}
+				sort.Strings(cs.BadReqs)
 			}
 		}
 
@@ -677,6 +684,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			}
 		} else {
 			earlierUnsound := false
+			repairedIDSet := map[string]bool{}
 			repairedTermSet := map[string]bool{}
 			for _, c := range rep.Order {
 				if c == headCommit {
@@ -685,6 +693,15 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				cs := rep.ByCommit[c]
 				if cs != nil && !cs.Ignored && !cs.Sound {
 					earlierUnsound = true
+					for _, id := range cs.MissingReqs {
+						repairedIDSet[id] = true
+					}
+					for id := range cs.MissingEntries {
+						repairedIDSet[id] = true
+					}
+					for _, id := range cs.BadReqs {
+						repairedIDSet[id] = true
+					}
 					for _, tn := range cs.MissingTerms {
 						repairedTermSet[tn] = true
 					}
@@ -694,6 +711,11 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				}
 			}
 			if earlierUnsound {
+				repairedIDs := []string{}
+				for id := range repairedIDSet {
+					repairedIDs = append(repairedIDs, id)
+				}
+				sort.Strings(repairedIDs)
 				var repairedTerms []string
 				for tn := range repairedTermSet {
 					repairedTerms = append(repairedTerms, tn)
@@ -702,7 +724,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				rep.Notices = append(rep.Notices, Finding{
 					Code:    "history-repaired",
 					Message: "an earlier commit was not sound, but the current commit is sound",
-					IDs:     []string{},
+					IDs:     repairedIDs,
 					Terms:   repairedTerms,
 				})
 			}

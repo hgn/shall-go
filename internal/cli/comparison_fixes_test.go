@@ -697,3 +697,25 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 		}
 	})
 }
+
+// Checks:
+// - qxgprnwqzkgpwqmg:6078dd3e0b4d2b4ccc8326e2323247f9b02fd9e2e32a6492f1524480c48e673b
+// - sjkgnvrjvpwgxjxq:92795ef983266c0278e9a27c619453b29f3514eb40d8306093c91ffc69da8d7d
+func TestRejectShallAgentWithControlChar(t *testing.T) {
+	dir := initTestRepo(t)
+	t.Setenv("SHALL_AGENT", "bad\x07agent")
+
+	code, out, _ := runCLI(t, dir, "", "new", "--text", "Should fail", "-m", "add", "--json")
+	if code != 2 {
+		t.Fatalf("new with control char in SHALL_AGENT must fail with exit 2, got %d: %s", code, out)
+	}
+	validateJSONSchema(t, "error", []byte(out))
+
+	// Also reject in shall init
+	newDir := filepath.Join(t.TempDir(), "fresh")
+	code, out, _ = runCLI(t, filepath.Dir(newDir), "", "init", newDir, "--json")
+	if code != 2 {
+		t.Fatalf("init with control char in SHALL_AGENT must fail with exit 2, got %d: %s", code, out)
+	}
+	validateJSONSchema(t, "error", []byte(out))
+}

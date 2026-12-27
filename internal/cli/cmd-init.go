@@ -161,9 +161,11 @@ func (a *App) cmdInit(args []string) (int, error) {
 	}
 	agent := ""
 	if rawAgent := os.Getenv("SHALL_AGENT"); rawAgent != "" {
-		if n, nerr := core.NormalizeString(rawAgent); nerr == nil {
-			agent = n
+		n, nerr := core.NormalizeString(rawAgent)
+		if nerr != nil {
+			return cleanupInit(fmt.Errorf("invalid SHALL_AGENT: %w", nerr))
 		}
+		agent = n
 	}
 
 	if gitx.IsInterrupted() {

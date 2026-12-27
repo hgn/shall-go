@@ -87,9 +87,11 @@ func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
 
 	agent := ""
 	if rawAgent := os.Getenv("SHALL_AGENT"); rawAgent != "" {
-		if n, nerr := core.NormalizeString(rawAgent); nerr == nil {
-			agent = n
+		n, nerr := core.NormalizeString(rawAgent)
+		if nerr != nil {
+			return fail(nil, fmt.Errorf("invalid SHALL_AGENT: %w", nerr))
 		}
+		agent = n
 	}
 
 	date, err := gitx.AuthorDate()

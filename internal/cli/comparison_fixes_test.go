@@ -196,3 +196,53 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 		}
 	})
 }
+
+// Checks:
+// - 450e9791-e64a-4fb6-a0eb-a1f92e332a52:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
+func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
+	t.Run("damaged-term-file-gives-format-only", func(t *testing.T) {
+		dir := initTestRepo(t)
+		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "-m", "add")
+		h := core.TermHash("Alpha")
+		p := filepath.Join(dir, "terms", h+".toml")
+		_ = os.WriteFile(p, []byte("invalid [ toml ===\n"), 0644)
+		_, _ = gitx.Run(dir, nil, "add", p)
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "break term")
+
+		code, out, _ := runCLI(t, dir, "", "check", "--history", "--json")
+		if code != 1 {
+			t.Fatalf("expected exit 1, got %d: %s", code, out)
+		}
+		if strings.Contains(out, `"code":"history"`) {
+			t.Errorf("damaged term file must not also report history error: %s", out)
+		}
+		if !strings.Contains(out, `"code":"format"`) {
+			t.Errorf("expected format error: %s", out)
+		}
+	})
+
+	t.Run("damaged-req-log-gives-format-only", func(t *testing.T) {
+		dir := initTestRepo(t)
+		_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Req", "-m", "add", "--json")
+		var r struct {
+			Changed []struct{ ID string }
+		}
+		_ = json.Unmarshal([]byte(newOut), &r)
+		id := r.Changed[0].ID
+		lp := filepath.Join(dir, "requirements", id, "log.toml")
+		_ = os.WriteFile(lp, []byte("invalid [ toml ===\n"), 0644)
+		_, _ = gitx.Run(dir, nil, "add", lp)
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "break log")
+
+		code, out, _ := runCLI(t, dir, "", "check", "--history", "--json")
+		if code != 1 {
+			t.Fatalf("expected exit 1, got %d: %s", code, out)
+		}
+		if strings.Contains(out, `"code":"history"`) {
+			t.Errorf("damaged log.toml must not also report history error: %s", out)
+		}
+		if !strings.Contains(out, `"code":"format"`) {
+			t.Errorf("expected format error: %s", out)
+		}
+	})
+}

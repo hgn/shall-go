@@ -144,12 +144,15 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	partnerIDCache := map[string]map[string]bool{} // partnerKey -> set of req IDs
 
 	type commitInventory struct {
-		reqTrees    map[string]string              // reqID -> treeOID (fast equality skip!)
-		logEntries  map[string]map[string]bool     // reqID -> set of log entry IDs
-		snapshots   map[string]bool                // snapshot IDs
-		termBlobs   map[string]string              // termHash -> blobOID (fast equality skip!)
-		termNames   map[string]string              // termHash -> term spelling
-		termEntries map[string][]core.TermLogEntry // termHash -> log entries
+		reqTrees           map[string]string              // reqID -> treeOID (fast equality skip!)
+		logEntries         map[string]map[string]bool     // reqID -> set of log entry IDs
+		unreadableReqs     map[string]bool                // reqID exists in commit but log failed to parse (450e9791)
+		snapshots          map[string]string              // snapshot ID -> dirName
+		unreadableSnapDirs map[string]bool                // snapshot dir exists in commit but meta failed to parse (450e9791)
+		termBlobs          map[string]string              // termHash -> blobOID (fast equality skip!)
+		termNames          map[string]string              // termHash -> term spelling
+		termEntries        map[string][]core.TermLogEntry // termHash -> log entries
+		unreadableTerms    map[string]bool                // termHash file exists in commit but failed to parse (450e9791)
 	}
 
 	hasShall := map[string]bool{}
@@ -269,12 +272,15 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		reqObjs := map[string]*core.Requirement{}
 		reqInfo := map[string]*cachedReqDir{}
 		inv := &commitInventory{
-			reqTrees:    map[string]string{},
-			logEntries:  map[string]map[string]bool{},
-			snapshots:   map[string]bool{},
-			termBlobs:   map[string]string{},
-			termNames:   map[string]string{},
-			termEntries: map[string][]core.TermLogEntry{},
+			reqTrees:           map[string]string{},
+			logEntries:         map[string]map[string]bool{},
+			unreadableReqs:     map[string]bool{},
+			snapshots:          map[string]string{},
+			unreadableSnapDirs: map[string]bool{},
+			termBlobs:          map[string]string{},
+			termNames:          map[string]string{},
+			termEntries:        map[string][]core.TermLogEntry{},
+			unreadableTerms:    map[string]bool{},
 		}
 
 		if reqDirEntry, exists := rootMap["requirements"]; exists {
@@ -305,6 +311,8 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					}
 					if cr.logEntryIDs != nil {
 						inv.logEntries[id] = cr.logEntryIDs
+					} else {
+						inv.unreadableReqs[id] = true
 					}
 				}
 			}
@@ -405,7 +413,9 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 						hasErr = true
 					}
 					if csnap.id != "" {
-						inv.snapshots[csnap.id] = true
+						inv.snapshots[csnap.id] = se.Name
+					} else {
+						inv.unreadableSnapDirs[se.Name] = true
 					}
 					// Check snapshot refs against this commit's req logs
 					for _, ref := range csnap.refs {
@@ -479,6 +489,8 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 								}
 							}
 						}
+					} else {
+						inv.unreadableTerms[h] = true
 					}
 				}
 			}
@@ -503,6 +515,10 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 				if curTreeOID, ok := inv.reqTrees[reqID]; ok && curTreeOID == ancTreeOID {
 					continue
 				}
+				if inv.unreadableReqs[reqID] {
+					// 450e9791: file exists in commit but failed to parse (format already reported)
+					continue
+				}
 				curEntries, ok := inv.logEntries[reqID]
 				if !ok {
 					missingReqSet[reqID] = true
@@ -517,14 +533,18 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					}
 				}
 			}
-			for sid := range ancInv.snapshots {
-				if !inv.snapshots[sid] {
+			for sid, ancDir := range ancInv.snapshots {
+				if _, ok := inv.snapshots[sid]; !ok && !inv.unreadableSnapDirs[ancDir] {
 					missingSnapSet[sid] = true
 				}
 			}
 			for th, ancBlobOID := range ancInv.termBlobs {
 				// Fast path: identical blob OID means identical term and log entries
 				if curBlobOID, ok := inv.termBlobs[th]; ok && curBlobOID == ancBlobOID {
+					continue
+				}
+				if inv.unreadableTerms[th] {
+					// 450e9791: term file exists in commit but failed to parse (format already reported)
 					continue
 				}
 				curTermEntries, ok := inv.termEntries[th]

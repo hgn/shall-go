@@ -23,7 +23,7 @@ type Finding struct {
 	Terms   []string `json:"terms,omitempty"`
 }
 
-// MarshalJSON ensures Finding.IDs and Finding.Terms are always sorted in JSON (390be0ce, d1d5541c).
+// MarshalJSON ensures Finding.IDs and Finding.Terms are always sorted in JSON (ksgvygwyvmjgrgqp:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a, xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5).
 func (f Finding) MarshalJSON() ([]byte, error) {
 	ids := make([]string, len(f.IDs))
 	copy(ids, f.IDs)
@@ -90,7 +90,7 @@ type Repository struct {
 	Partners       []*PartnerRepo
 	PartnerReqs    map[string]*LoadedReq   // first-wins lookup of partner requirements by ID
 	AllPartnerReqs map[string][]*LoadedReq // all occurrences across partners (for diverging check)
-	PartnerTerms   []*LoadedTerm           // partner terms in partner search order (4aa6402f)
+	PartnerTerms   []*LoadedTerm           // partner terms in partner search order (mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353)
 }
 
 // PartnerRepo represents a loaded partner repository at a recorded commit.
@@ -144,7 +144,7 @@ func ResolvePartnerURL(baseDir, rawURL string) string {
 // LoadFromStore loads a Repository from any FileStore. It tolerates invalid files
 // so that `shall check`, `shall show`, `shall list`, `shall prime`, and `shall recover`
 // can inspect broken repositories.
-// Only an unknown spec-version returns an error immediately (08950645).
+// Only an unknown spec-version returns an error immediately (grsngpmnmktsqstg:b7c85abb3dfb676f588f8a444fc70f1c966599851dddc5b157ccaa9af0bcd011).
 func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool) (*Repository, error) {
 	r := &Repository{
 		Root:           root,
@@ -164,7 +164,7 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 			if errors.As(parseErr, &unk) {
 				return nil, unk
 			}
-			// Keep nil Config; Check() will report format error
+			// Keep nil Config; Check will report format error
 		} else {
 			r.Config = cfg
 		}
@@ -221,7 +221,7 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 }
 
 func (r *Repository) loadPartners(remotes []core.RemoteDecl, baseDir, gitCommonDir string, visited map[string]bool) {
-	// Breadth-first order so direct partners come before their partners (1c335335)
+	// Breadth-first order so direct partners come before their partners (hwkknkknspkthsht:94e5916defdc2a6f5ad539d29490134047c1430e07dff531df41583a0afb8bab)
 	type queueItem struct {
 		decl    core.RemoteDecl
 		baseDir string
@@ -275,7 +275,7 @@ func (r *Repository) loadPartners(remotes []core.RemoteDecl, baseDir, gitCommonD
 			r.AllPartnerReqs[id] = append(r.AllPartnerReqs[id], lr)
 		}
 
-		// Collect partner terms sorted by lowercase form within this partner (4aa6402f, 518f9a45)
+		// Collect partner terms sorted by lowercase form within this partner (mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353, nhrzstmngzwqnvyq:9281a40748c0f38c41603817a3bb682eea5ab08d09f8f746654233b93749ef59)
 		var pTerms []*LoadedTerm
 		for _, lt := range pRepo.Terms {
 			if lt.Term == nil {
@@ -315,7 +315,7 @@ func loadSingleRequirement(store FileStore, id string) *LoadedReq {
 	if b, err := store.ReadFile(reqPath); err == nil {
 		req, perr := core.ParseRequirement(b)
 		if perr != nil {
-			// Fall back to lenient parse so show/list can still output the requirement and report errors (0eee12d3)
+			// Fall back to lenient parse so show/list can still output the requirement and report errors (gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497)
 			req, _ = core.ParseRequirementLenient(b, id)
 		}
 		if req != nil {
@@ -485,7 +485,7 @@ func loadSnapshotsFromStore(store FileStore) []*LoadedSnapshot {
 				snaps = append(snaps, snap)
 			}
 		}
-		// Sort newest first (729225c5), tie-break by ID
+		// Sort newest first (qjsjjnwnnxxqnnpp:e4de8fe3ae7408f6fb9940299dc8153e581f1debe68e711e46935ba87395ce10), tie-break by ID
 		sort.Slice(snaps, func(i, j int) bool {
 			di := snaps[i].Meta.Date
 			dj := snaps[j].Meta.Date

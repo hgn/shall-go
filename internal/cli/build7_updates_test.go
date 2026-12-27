@@ -18,7 +18,7 @@ import (
 // - mvrqrknvrykvzmzh:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174
 // - nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b
 func TestBuild7SafetyAndJSONRules(t *testing.T) {
-	// 1. 9f2b2a26: write command commits ONLY Shall files, leaving staged/unstaged/untracked foreign files untouched
+	// 1. szjvjtjpkryjmryg:3e2b61b7c8f2af00a76e82d577a546d860d8ebfabfbfd6e4d520285b7fea4448: write command commits ONLY Shall files, leaving staged/unstaged/untracked foreign files untouched
 	t.Run("write-command-preserves-staged-foreign-file", func(t *testing.T) {
 		dir := initTestRepo(t)
 		_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("v1\n"), 0644)
@@ -50,7 +50,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 		}
 	})
 
-	// 2. 9a8a674a: invalid input -> only message (no errors); repo error (removing used group/label) -> includes errors
+	// 2. strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a: invalid input -> only message (no errors); repo error (removing used group/label) -> includes errors
 	t.Run("error-json-input-vs-repo-errors", func(t *testing.T) {
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "group", "add", "g1")
@@ -88,7 +88,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 		}
 	})
 
-	// 3. 390be0ce: omitted names and finding IDs are sorted ascending in JSON
+	// 3. ksgvygwyvmjgrgqp:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a: omitted names and finding IDs are sorted ascending in JSON
 	t.Run("sorted-omitted-and-finding-ids", func(t *testing.T) {
 		dir := initTestRepo(t)
 		_, out1, _ := runCLI(t, dir, "", "new", "--text", "Req 1", "--rationale", "why", "-m", "add", "--json")
@@ -136,7 +136,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 		}
 	})
 
-	// 4. 4b87835b: clone and plumbing fetch do not output sync-needed
+	// 4. mvrqrknvrykvzmzh:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174: clone and plumbing fetch do not output sync-needed
 	t.Run("clone-and-plumbing-fetch-no-sync-needed", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "remote.git")
 		_, _ = gitx.Run("", nil, "init", "--bare", bare)
@@ -167,7 +167,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 		}
 	})
 
-	// 5. 5eb2c1dd: check --history does NOT report history error if HEAD only has its own integrity error
+	// 5. nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b: check --history does NOT report history error if HEAD only has its own integrity error
 	t.Run("history-no-duplicate-error-when-head-invalid", func(t *testing.T) {
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "new", "--text", "Valid", "-m", "add")
@@ -204,7 +204,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 // - hpjzxypshvmrxzsy:890f749322432a38c9094eb2ac6a08122d986ad687eb35859cbf6d70cd1e2a45
 func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
 	dir := initTestRepo(t)
-	// Create a pre-shall commit? Already initialized; create a branch with a non-shall orphan commit to test 12b0dbc7
+	// Create a pre-shall commit? Already initialized; create a branch with a non-shall orphan commit to test hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "A v1", "-m", "a1", "--json")
 	var rA struct {
 		Changed []struct{ ID, To string }
@@ -242,7 +242,7 @@ func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
 		t.Errorf("expected snapshot and commit objects: %s", out)
 	}
 
-	// 3. Reject conflicting or mixed diff options (e7716eaa, 4e9b992a)
+	// 3. Reject conflicting or mixed diff options (yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163, mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1)
 	if code, _, _ := runCLI(t, dir, "", "diff", "--since-snapshot", "s1", "--since-commit", c1); code != 2 {
 		t.Errorf("expected exit 2 for both --since-snapshot and --since-commit")
 	}
@@ -260,7 +260,7 @@ func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
 		t.Errorf("expected compared-with.commit=%s, got: %s", c1, out)
 	}
 
-	// 5. outdated --branch <current> -> compared-with has key "commit" (162fde69)
+	// 5. outdated --branch <current> -> compared-with has key "commit" (hpjzxypshvmrxzsy:890f749322432a38c9094eb2ac6a08122d986ad687eb35859cbf6d70cd1e2a45)
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
 	_ = json.Unmarshal([]byte(brOut), &br)
@@ -273,12 +273,12 @@ func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
 		t.Errorf("expected compared-with.commit=%s for --branch, got: %s", c2, out)
 	}
 
-	// 6. outdated rejects multiple state options (9d5f32bf)
+	// 6. outdated rejects multiple state options (sxnzkjvzktvvpnsr:ee1ffe4fe582f42a03abf771be350164c674b72e2013f67eb72ab82f6f9fb9e3)
 	if code, _, _ := runCLI(t, dir, "", "outdated", idA+":"+verA1, "--snapshot", "s1", "--commit", c1); code != 2 {
 		t.Errorf("expected exit 2 when combining --snapshot and --commit")
 	}
 
-	// 7. Commit without Shall repository fails (12b0dbc7)
+	// 7. Commit without Shall repository fails (hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb)
 	emptyTree, _ := gitx.Run(dir, nil, "hash-object", "-t", "tree", "/dev/null")
 	nonShallCommit, err := gitx.Run(dir, nil, "commit-tree", strings.TrimSpace(emptyTree), "-m", "no shall")
 	if err == nil {

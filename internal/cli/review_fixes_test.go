@@ -174,7 +174,7 @@ exit 0
 		t.Fatalf("expected exit 1 on quit after edit, got %d: out=%s err=%s", code, out, errOut)
 	}
 
-	// 1. Initial editor file must contain x-owner, links, and attachment (3c02b325, ee0d1129)
+	// 1. Initial editor file must contain x-owner, links, and attachment (kwgjvkjnmnrkmpmp:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177, yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a)
 	initBytes, err := os.ReadFile(initialCapture)
 	if err != nil {
 		t.Fatalf("editor was not invoked: %v (out=%s)", err, out)
@@ -186,7 +186,7 @@ exit 0
 		}
 	}
 
-	// 2. Second editor call must preserve USER_EDIT_SENTINEL (def799d0)
+	// 2. Second editor call must preserve USER_EDIT_SENTINEL (xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33)
 	secBytes, err := os.ReadFile(secondCapture)
 	if err != nil {
 		t.Fatalf("second editor invocation missing: %v", err)
@@ -195,7 +195,7 @@ exit 0
 		t.Errorf("edited text was lost on retry! second file:\n%s", string(secBytes))
 	}
 
-	// 3. Output must name the kept temp file path and file must exist (185e5237)
+	// 3. Output must name the kept temp file path and file must exist (hrnynjkqznqnrwgv:e4a2b07fd66875c53c0cc1882d94e0162740dd8fbfb8b4d8690da9c32b679375)
 	combinedOut := out + errOut
 	if !strings.Contains(combinedOut, "shall-conflict-") {
 		t.Errorf("expected temp file path to be named after sync ended without success, got:\n%s", combinedOut)

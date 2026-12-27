@@ -13,7 +13,7 @@ import (
 )
 
 // cmdAttach implements `shall attach <id|anchor> <file> --description <text> [--content] [--name <name>] [--type <type>] -m <message> [--json]`.
-// Ref: 7458de37, 6594ec7d, ce286fb2, 51a04b27, 953a688f, fd03774f, 6a6114d5
+// Ref: qmnrxykqtnvtnrkp:bae86cfc30f8c6b1fa12ed5bc6c59e07d3fe301444e7e1d1269258d224f33e25, pnsmywqxzqqsgsmq:7d33fbde8a74cf1a4e6bef865a26cf5df7c34359cbf358ac8876fe6ac4067796, wyjrpzvjnhqxszzk:788cae600af4c0047ce061c64f892077c153e16b85dd6a5339dd00d31bc74dfa, nhtgmvjqpthnwzxv:0e7aa9b05b4dd0de64d363577472827e03ebca509043de118783ec9fc72cfd8e, snktprrzprysqxsr:ec2c2dfdd78ec482ac5d8328c35577a6789902496533bf92f6ce00dd07b30e50, zxgkqqmzwpzwxvmg:55d4156aedc78ef6512da33c0fc1338d42cbd09018e1e95e8e20ad3862b4d418, ptphhmxnmpxjypzs:e1363e4edfc513e1b569091eed6fc05599bd6f1cdf14bc1d27d1a11cc598ba81
 func (a *App) cmdAttach(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "description"},
@@ -49,7 +49,7 @@ func (a *App) cmdAttach(args []string) (int, error) {
 	var attName, attType string
 
 	if fileArg == "-" {
-		// 6594ec7d: stdin requires --name and --type
+		// pnsmywqxzqqsgsmq:7d33fbde8a74cf1a4e6bef865a26cf5df7c34359cbf358ac8876fe6ac4067796: stdin requires --name and --type
 		if p.StdinUsed {
 			return 2, errors.New("standard input (-) can only be used once per command")
 		}
@@ -120,7 +120,7 @@ func (a *App) cmdAttach(args []string) (int, error) {
 	updated := lr.Req.Clone()
 	isBinding := p.Bools["content"]
 
-	// Check conflict across binding vs illustration (953a688f)
+	// Check conflict across binding vs illustration (snktprrzprysqxsr:ec2c2dfdd78ec482ac5d8328c35577a6789902496533bf92f6ce00dd07b30e50)
 	if isBinding {
 		for _, a := range updated.Attachments {
 			if a.Name == attName {
@@ -267,7 +267,7 @@ func (a *App) outputNoOpMutate(jsonMode bool, repoRoot string) (int, error) {
 }
 
 // cmdDetach implements `shall detach <id|anchor> <name> -m <message> [--json]`.
-// Ref: 46dab420, 19b3f9ff, baeeaf8a, db15bba6, 066eff5d
+// Ref: mpxtvmjggjnmtmmm:76d7be44c9032edaed00590111169b705bad2e83a419e4c59ea8167114289393, hsvkzszzktyjyqqm:19285eac8f7100bed83effba6cbbe226d552b379bfb630f6123e31f844a82dec, vtyytzrtwhxhsgym:8f8f03b5a13b6d355119ea59cdc914e339e7aa8fe85cac1633770ab1f32ed912, xvhnvvtpzvggpshs:6b1c08de121c0dfd3b88e08008f727ca191f933302c2c35d2631448c1088fd58, gppyzznxjxjpvgyy:85b36c6c38fc9fad994d5320473723fbf9da323ac1c84e43315ace2d442ceb4c
 func (a *App) cmdDetach(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "m"},
@@ -332,7 +332,7 @@ func (a *App) cmdDetach(args []string) (int, error) {
 		if len(updated.Attachments) == 0 {
 			updated.Attachments = nil
 		}
-		// baeeaf8a: record empty list in set when last illustration is removed
+		// vtyytzrtwhxhsgym:8f8f03b5a13b6d355119ea59cdc914e339e7aa8fe85cac1633770ab1f32ed912: record empty list in set when last illustration is removed
 		newIllus := updated.Attachments
 		if newIllus == nil {
 			newIllus = []core.Attachment{}

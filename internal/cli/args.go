@@ -13,7 +13,7 @@ import (
 type FlagSpec struct {
 	Name       string // without leading dashes, e.g. "text", "json", "m"
 	IsBool     bool
-	Repeatable bool // only true for --mine-term and --theirs-term (fb349506)
+	Repeatable bool // only true for --mine-term and --theirs-term (zvkmsngpvmjqgsww:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e)
 }
 
 // ParsedArgs holds parsed options and positional arguments.
@@ -33,7 +33,7 @@ func (p *ParsedArgs) HasFlag(name string) bool {
 }
 
 // ParseFlags parses args in any order, supporting --name value, --name=value, -m value, -m=value,
-// rejecting unknown or duplicate flags (fb349506), and supporting "-" from stdin at most once (ad5493f1).
+// rejecting unknown or duplicate flags (zvkmsngpvmjqgsww:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e), and supporting "-" from stdin at most once (txnmskzhphhxspsp:e10d6541845185f4f1400b1085d167f838663f4c28f26c86fca9fc42d2b4e28f).
 // Ref: jnvnmshzkmsqqzrz, zvkmsngpvmjqgsww, txnmskzhphhxspsp
 func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Reader, resolveStdinForArgs bool) (*ParsedArgs, error) {
 	specMap := make(map[string]FlagSpec, len(specs))

@@ -33,12 +33,12 @@ func TestLogRules(t *testing.T) {
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "field", "add", "x-prio", "--type", "integer", "--default", "0")
 
-	// Empty -m fails (ee0a9275)
+	// Empty -m fails (yygtsjqntxwnpgjm:436784b93d1c43ab774301123ec26fdc45965b4032676a249a2ebcbb1b401bff)
 	if code, _, _ := runCLI(t, dir, "", "new", "--text", "A", "-m", "", "--json"); code != 2 {
 		t.Fatalf("expected exit 2 for empty -m")
 	}
 
-	// Create without SHALL_AGENT -> agent omitted (92305b82)
+	// Create without SHALL_AGENT -> agent omitted (sjkgnvrjvpwgxjxq:92795ef983266c0278e9a27c619453b29f3514eb40d8306093c91ffc69da8d7d)
 	t.Setenv("SHALL_AGENT", "")
 	code, out, errOut := runCLI(t, dir, "", "new", "--text", "Req A", "-m", "initial", "--json")
 	if code != 0 {
@@ -50,7 +50,7 @@ func TestLogRules(t *testing.T) {
 	_ = json.Unmarshal([]byte(out), &r1)
 	idA, ver1 := r1.Changed[0].ID, r1.Changed[0].To
 
-	// Read log.toml directly to inspect first entry (97f8b5d0, c8df6b69, a8844cd7, d965e7e9, e94f34d2, 0ece9289)
+	// Read log.toml directly to inspect first entry (sqzrvnxgznjszhhz:f5667aeb7a1353d6193bfe755273c798d33bb672e149c20355dd961df2e6c886, wrxzpvpsjnsrsmkj:9808f2c335a468cc51d04ebdba63bade14f3e5a908633679131bd951685942e5, trrmmwxqxgwynvkv:21ec56871405cf2fdf47adf7c041cb76018bed4abbadeaf5cbc16c2cf9d580bc, xspnyqysxrngrxpk:bc8b3fbee08b2992189f32cd6ebf357469199b371c16a1a347ebfeb0f6587e7f, ysmzkmxjwnjhmxyr:a052066b4f3668b0afc95f504dbbbecb650c06cf6843824c5ecdc47eea680c64, gywysjrszsrrkwrw:daf00409be9264d92b92bc521eb8219fa45df394bc87d01f2d74afc093b3f290)
 	logPath := filepath.Join(dir, "requirements", idA, "log.toml")
 	b, err := os.ReadFile(logPath)
 	if err != nil {
@@ -73,7 +73,7 @@ func TestLogRules(t *testing.T) {
 		}
 	}
 
-	// No-op modify adds NO log entry (a233a30d)
+	// No-op modify adds NO log entry (tjkktkgxqmxjksqk:33ffeec7f85923cff9524b95559372b7245cd71a57dff47a2f9cbd74f7dd63b7)
 	if code, _, _ := runCLI(t, dir, "", "modify", idA, "--text", "Req A", "-m", "noop", "--json"); code != 0 {
 		t.Fatalf("noop modify failed")
 	}
@@ -83,7 +83,7 @@ func TestLogRules(t *testing.T) {
 		t.Fatalf("noop modify added log entry: got %d", len(entries2))
 	}
 
-	// Modify with SHALL_AGENT set -> adds 1 entry at end with agent & prev=[e0.ID] (4482a4cf, 4d9cf24e, 92305b82, 97304675, 1373ab63)
+	// Modify with SHALL_AGENT set -> adds 1 entry at end with agent & prev=[e0.ID] (mmrjtmwzzyxyhnzr:130174dff9ecac9efbbcdf5c9801d92bfea39c442d499ac0bd733e42cc2c1e19, mxswzjmyhzzztkrq:fac07548ab00ddcc01c42969d2fdf4f30b39427c60675108dba0804b739fed1b, sjkgnvrjvpwgxjxq:92795ef983266c0278e9a27c619453b29f3514eb40d8306093c91ffc69da8d7d, sqkgmpqnvxvqwhtr:466506059671485d74fa46e7724325c22a46edd2f0ecc662d99dc438c0d0be54, hkqktvpkgvwrztgy:bcc4525feaf5b35fa146a150e54b74400baad162b6cedc493a203c92298c4679)
 	t.Setenv("SHALL_AGENT", "test-agent")
 	if code, out, errOut := runCLI(t, dir, "", "modify", idA, "--rationale", "because", "-m", "add rationale", "--json"); code != 0 {
 		t.Fatalf("modify failed: %d %s %s", code, out, errOut)
@@ -98,7 +98,7 @@ func TestLogRules(t *testing.T) {
 		t.Errorf("unexpected second entry: %+v", e1)
 	}
 
-	// Link add/remove recorded sorted in link-add / link-remove (250603fb)
+	// Link add/remove recorded sorted in link-add / link-remove (jngpgkzvnvjmyvng:0813d7398e416db3aacdac341bd0f4a054dbecd00ea2914d1b4e4cec8ae4e16d)
 	_, outB, _ := runCLI(t, dir, "", "new", "--text", "Req B", "-m", "add B", "--json")
 	var rB struct {
 		Changed []struct{ ID string }
@@ -118,7 +118,7 @@ func TestLogRules(t *testing.T) {
 		t.Errorf("unexpected link-remove: %+v", entries5[3].LinkRemove)
 	}
 
-	// Illustration attach/detach records complete new attachment list in set (fafabc06)
+	// Illustration attach/detach records complete new attachment list in set (ztztvwgpnkjjnmrg:5692c790685e17be28d53fe9d9343aaa5536fde53d42c6d66c7bb3b976d46463)
 	att := filepath.Join(t.TempDir(), "pic.txt")
 	_ = os.WriteFile(att, []byte("pic\n"), 0644)
 	runCLI(t, dir, "", "attach", idA, att, "--description", "pic", "-m", "att")
@@ -134,7 +134,7 @@ func TestLogRules(t *testing.T) {
 		t.Errorf("detach entry should set empty attachment list: %+v", entries7[5].Set)
 	}
 
-	// Replay error if log entry adds existing link or removes non-existent link (c99828a2)
+	// Replay error if log entry adds existing link or removes non-existent link (wssrjrtjrpyykwmp:c6f64d5be35a0e9c4de143c4bd82cd2897aa94b7ef925b29e8f784a375634942)
 	badEntries := append([]core.LogEntry(nil), entries5...)
 	badRemove := core.LogEntry{
 		Prev:       []string{badEntries[len(badEntries)-1].ID},
@@ -174,7 +174,7 @@ func TestMergeLogEntryPrevAndOrder(t *testing.T) {
 	runCLI(t, dir, "", "modify", idA, "--text", "Main", "--rationale", "main-r", "-m", "main mod")
 
 	// Merge taking theirs -> merge log entry has 2 prevs; set is relative to first prev (main),
-	// and side's entry was appended after main's entry (0b15fdd8, 5bae6611)
+	// and side's entry was appended after main's entry (gvhnzxxrhgphpmsp:f4060299b911c4eef477123f14dfdb93b8eb25c771e42290c4f4b59917dec2ab, nvtypphhwzkthjjy:07db53aff49482f73e3f052ccae27eacd6abec111a50b5658bea4c323045908f)
 	code, out, errOut := runCLI(t, dir, "", "plumbing", "merge", "side", "--theirs", idA, "-m", "pick side", "--json")
 	if code != 0 {
 		t.Fatalf("merge failed: %d %s %s", code, out, errOut)
@@ -194,7 +194,7 @@ func TestMergeLogEntryPrevAndOrder(t *testing.T) {
 	if mergeEntry.Set["rationale"] != "side-r" {
 		t.Errorf("expected merge set.rationale relative to first prev, got %+v", mergeEntry.Set)
 	}
-	// Check passes cleanly (replay independent of branch entry order, af4297da)
+	// Check passes cleanly (replay independent of branch entry order, tzmjsqxtkhwqmnwm:6a7e06542a0d19b201f80430d671c4e063c737ce5f7a0f581020823f2128f378)
 	if code, chkOut, _ := runCLI(t, dir, "", "check", "--json"); code != 0 {
 		t.Fatalf("check after merge failed: %s", chkOut)
 	}

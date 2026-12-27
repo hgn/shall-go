@@ -97,7 +97,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		return r.Changed[0].ID
 	}
 
-	// Case 1: plumbing merge fails due to link cycle (00ac0f44)
+	// Case 1: plumbing merge fails due to link cycle (ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611)
 	t.Run("link-cycle", func(t *testing.T) {
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)
@@ -127,7 +127,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		assertForeignFilesPreserved(t, dir, "link-cycle")
 	})
 
-	// Case 2: plumbing merge fails due to non-Shall file conflict (70798129)
+	// Case 2: plumbing merge fails due to non-Shall file conflict (qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221)
 	t.Run("non-shall-conflict", func(t *testing.T) {
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)
@@ -169,7 +169,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		assertForeignFilesPreserved(t, dir, "non-shall-conflict")
 	})
 
-	// Case 3: plumbing merge fails due to unsound history (6a1e97ac)
+	// Case 3: plumbing merge fails due to unsound history (pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57)
 	t.Run("unsound-history", func(t *testing.T) {
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)

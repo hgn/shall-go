@@ -82,7 +82,7 @@ func (s *FSStore) Exists(relPath string) bool {
 }
 
 // GitTreeStore reads files directly from a Git commit without checking it out.
-// Uses --no-replace-objects so history checks ignore Git replacement objects (c802b646).
+// Uses --no-replace-objects so history checks ignore Git replacement objects (wrgjvpmpjmmjthtw:b7ad2c99d7a9ebc4cb59e625dce1dc92d727ce88e4411264eddc5073c9c56903).
 type GitTreeStore struct {
 	GitDir string
 	Commit string

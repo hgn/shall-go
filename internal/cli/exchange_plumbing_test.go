@@ -46,7 +46,7 @@ func TestRemotePartners(t *testing.T) {
 	}
 	validateJSONSchema(t, "show", []byte(out))
 
-	// Modifying partner requirement must fail (d9003a2c)
+	// Modifying partner requirement must fail (xsggktjwthjtzwxx:e271d322486cc86fec0f6bf7ba57d5867d725698a1e425158d7d4cb2fbd164d8)
 	code, out, _ = runCLI(t, mainDir, "", "modify", partnerReqID, "--text", "hack", "-m", "try", "--json")
 	if code != 2 {
 		t.Fatalf("expected failure modifying partner req, got %d", code)
@@ -69,14 +69,14 @@ func TestRemotePartners(t *testing.T) {
 	}
 	validateJSONSchema(t, "link", []byte(out))
 
-	// Removing partner while linked must fail (80b4a783)
+	// Removing partner while linked must fail (rgvmtqrkjwgwnvhw:ba03cf890d6e08d6312cae99c0caadb542b372bb33c006713309907c59f4f157)
 	code, out, _ = runCLI(t, mainDir, "", "remote", "remove", "upstream", "--json")
 	if code != 2 {
 		t.Fatalf("expected failure removing needed partner, got %d", code)
 	}
 	validateJSONSchema(t, "error", []byte(out))
 
-	// Modify partner requirement, then remote update -> reports localID as affected (2c1bf788)
+	// Modify partner requirement, then remote update -> reports localID as affected (jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727)
 	runCLI(t, partnerDir, "", "modify", partnerReqID, "--text", "Partner req v2", "-m", "update partner")
 	code, out, errOut = runCLI(t, mainDir, "", "remote", "update", "upstream", "--json")
 	if code != 0 {
@@ -174,7 +174,7 @@ func TestCloneSyncAndConflicts(t *testing.T) {
 	}
 	validateJSONSchema(t, "sync", []byte(out))
 
-	// B resolves conflict using --mine + field override (c158c4e7)
+	// B resolves conflict using --mine + field override (whnrwmyqnsgtpjyh:18426e7c64d8fbbcb8c69cfeaa1b516f3c360717c58745255a75d52e74f8afdb)
 	code, out, errOut = runCLI(t, copyB, "", "sync", "--mine", sharedID[:8], "--text", "Combined A and B", "-m", "combine both sides", "--json")
 	if code != 0 {
 		t.Fatalf("sync B resolve failed: %d %s %s", code, out, errOut)

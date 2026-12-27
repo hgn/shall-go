@@ -25,7 +25,7 @@ import (
 func TestBuild5Requirements(t *testing.T) {
 	dir := initTestRepo(t)
 
-	// 1. Removing undeclared group, label, field, partner all fail (3d793ffc)
+	// 1. Removing undeclared group, label, field, partner all fail (kxqskzzwyqpsxqxw:e521a672e96228a89f01221986da2493fb772501312beb342e21b83c391de0ea)
 	for _, args := range [][]string{
 		{"group", "remove", "nope", "--json"},
 		{"label", "remove", "nope", "--json"},
@@ -39,7 +39,7 @@ func TestBuild5Requirements(t *testing.T) {
 		validateJSONSchema(t, "error", []byte(out))
 	}
 
-	// 2. Duplicate label in --labels fails (8bf1132e)
+	// 2. Duplicate label in --labels fails (rvzhhkjyqvnvwpqp:25e5dad0276a98b03901e74954d41fa7827d88b14918aabf5388ccc70d8b436f)
 	runCLI(t, dir, "", "label", "add", "hlr")
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "Dup label", "--labels", "hlr,hlr", "-m", "dup", "--json")
 	if code != 2 {
@@ -50,7 +50,7 @@ func TestBuild5Requirements(t *testing.T) {
 		t.Fatalf("expected exit 2 for duplicate --labels in list, got %d: %s", code, out)
 	}
 
-	// 3. GIT_AUTHOR_DATE applies to commit and log entry (5e657f5b)
+	// 3. GIT_AUTHOR_DATE applies to commit and log entry (nypnqznvwyqrmhrj:870e8560f4366ac28aaf2384402e270ebf8960eda00203c63f123f3531bf21b5)
 	t.Setenv("GIT_AUTHOR_DATE", "2026-05-01T12:34:56Z")
 	code, out, errOut := runCLI(t, dir, "", "new", "--text", "Fixed date req", "--labels", "hlr", "-m", "fixed", "--json")
 	if code != 0 {
@@ -69,7 +69,7 @@ func TestBuild5Requirements(t *testing.T) {
 		t.Errorf("expected modified date from GIT_AUTHOR_DATE, got: %s", out)
 	}
 
-	// 4. Snapshot omitted.versions only if >1 version existed at snapshot time (6d2db5f9)
+	// 4. Snapshot omitted.versions only if >1 version existed at snapshot time (pxjxvnzsqkzvjxzx:0226d63983b32781029d3c9a1196327d718e726f90e663b55d602e86285b02a0)
 	runCLI(t, dir, "", "snapshot", "new", "--name", "s1")
 	runCLI(t, dir, "", "modify", id, "--text", "Updated after s1", "-m", "v2")
 
@@ -84,7 +84,7 @@ func TestBuild5Requirements(t *testing.T) {
 		t.Errorf("omitted must not name versions in snapshot s1: %s", out)
 	}
 
-	// 5. No secondary findings when snapshot refs.txt hash is wrong (450e9791)
+	// 5. No secondary findings when snapshot refs.txt hash is wrong (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
 	snapEntries, _ := os.ReadDir(filepath.Join(dir, "snapshots"))
 	refsPath := filepath.Join(dir, "snapshots", snapEntries[0].Name(), "refs.txt")
 	_ = os.WriteFile(refsPath, []byte("not-valid-refs-at-all"), 0644)
@@ -103,7 +103,7 @@ func TestBuild5Requirements(t *testing.T) {
 	}
 	_, _ = gitx.Run(dir, nil, "checkout", "HEAD", "--", ".")
 
-	// 6. sync-needed on a new branch only counts commits in no origin branch (777a5caa)
+	// 6. sync-needed on a new branch only counts commits in no origin branch (qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4)
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
 	code, _, errOut = runCLI(t, dir, "", "sync", originDir, "--json")
@@ -253,7 +253,7 @@ func TestSafetyAndCheckRules(t *testing.T) {
 	_ = json.Unmarshal([]byte(out), &r)
 	id := r.Changed[0].ID
 
-	// 1. Cannot remove group or label while used (3eaf99ca)
+	// 1. Cannot remove group or label while used (kytzsswtzgzkjzgm:77712bff606f0387e6237fa257b6c80adc2ce04e9bdf7f51863c3357c1cfefa3)
 	if code, _, _ := runCLI(t, dir, "", "group", "remove", "g1", "--json"); code != 2 {
 		t.Errorf("expected exit 2 removing used group")
 	}
@@ -261,14 +261,14 @@ func TestSafetyAndCheckRules(t *testing.T) {
 		t.Errorf("expected exit 2 removing used label")
 	}
 
-	// 2. Write command fails if Shall file has uncommitted changes (a5e5de60)
+	// 2. Write command fails if Shall file has uncommitted changes (tnynxypggknktznh:981b0e4b101ba5709fa91de4eb81a17149ce404eef5e06fc34dc07e1356b94be)
 	_ = os.WriteFile(filepath.Join(dir, "requirements", "stray.txt"), []byte("x"), 0644)
 	if code, _, _ := runCLI(t, dir, "", "new", "--text", "Blocked", "-m", "x", "--json"); code != 2 {
 		t.Errorf("expected exit 2 with untracked file in requirements/")
 	}
 	_ = os.Remove(filepath.Join(dir, "requirements", "stray.txt"))
 
-	// 3. Write command fails in invalid repository (953bcef7, 319a12dd)
+	// 3. Write command fails in invalid repository (snkvwyzqtvvpgrhg:31d516ea5271fb5eb92b48c0ee05d70ae15926f10c9cb68e5cdbcacbcb8f6bcc, khsthjxxkmmsnxtm:141d2f6a6133565d9f72cb9fd4e269ab89212b1235e264e9e5ed6ded60e40525)
 	_ = os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
 	_, _ = gitx.Run(dir, nil, "add", ".gitattributes")
 	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "break repo")
@@ -277,20 +277,20 @@ func TestSafetyAndCheckRules(t *testing.T) {
 	}
 	runCLI(t, dir, "", "recover")
 
-	// 4. clone fails if directory exists and is not empty (26aa1643)
+	// 4. clone fails if directory exists and is not empty (jptthpmkgztpvgjq:158e8c2dfa6dca06f445f9a4b0a4ebd7d49e6994c02e61ee645204d076cae69d)
 	nonEmpty := t.TempDir()
 	_ = os.WriteFile(filepath.Join(nonEmpty, "keep.txt"), []byte("hi"), 0644)
 	if code, _, _ := runCLI(t, t.TempDir(), "", "clone", dir, nonEmpty, "--json"); code != 2 {
 		t.Errorf("expected exit 2 cloning into non-empty directory")
 	}
 
-	// 5. sync fails if origin has unrelated history (5115673e)
+	// 5. sync fails if origin has unrelated history (nhhnpqkyvttmpsjz:308b9a13d2f4439dfe55bdf25082d5fadd647a582be372dffd6ad583a05401d3)
 	otherRepo := initTestRepo(t)
 	if code, _, _ := runCLI(t, dir, "", "sync", otherRepo, "--json"); code != 2 {
 		t.Errorf("expected exit 2 syncing with unrelated origin")
 	}
 
-	// 6. sync fails if origin history is rewritten (f06714c5)
+	// 6. sync fails if origin history is rewritten (zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb)
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
 	runCLI(t, dir, "", "sync", originDir)
@@ -301,7 +301,7 @@ func TestSafetyAndCheckRules(t *testing.T) {
 		t.Errorf("expected exit 2 when origin was rewritten")
 	}
 
-	// 7. show --attachment fails if file hash mismatches (841b95ec)
+	// 7. show --attachment fails if file hash mismatches (rmhvsnywhswvkrhv:fce8b0811f505589d82b145df6206a0761a2ec83847b9d32845cbf5b025f5c2e)
 	attSrc := filepath.Join(t.TempDir(), "note.txt")
 	_ = os.WriteFile(attSrc, []byte("original"), 0644)
 	runCLI(t, dir, "", "attach", id, attSrc, "--description", "Note", "-m", "att")
@@ -313,7 +313,7 @@ func TestSafetyAndCheckRules(t *testing.T) {
 	}
 	_, _ = gitx.Run(dir, nil, "checkout", "HEAD", "--", ".")
 
-	// 8. remote-missing reported by check, does NOT block write commands (0ae7505d, 675979d9)
+	// 8. remote-missing reported by check, does NOT block write commands (gtyqngnxkwnxphwt:1c908647ff4de42d8bc34eb79a6c7a245ead2209c633a7672f1cb5737b9cc802, pqnsqsxsxsknpjsh:38acf8b64a100220100ab1dfc38aa0332644bb0a868c4c460c3dcd1c5581d564)
 	partnerDir := initTestRepo(t)
 	runCLI(t, dir, "", "remote", "add", "p1", partnerDir)
 	// Delete cached partner mirror

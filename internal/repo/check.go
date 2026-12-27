@@ -58,7 +58,7 @@ func (r *Repository) Check() *CheckResult {
 		res.Notices = append(res.Notices, Finding{Code: code, Message: msg, IDs: ids})
 	}
 
-	// 1. Check .gitattributes (00b90615, 8524ac38, 24941be0)
+	// 1. Check .gitattributes (ggvsgphnrqjprkxx:55b6a71a7f291d6b3b3c8718fdff1e632a6581f2375382f97f46bf6f411c9d82, rnjmtwkrnwzpvsjt:4cd3ad276405cbd02fd74a6fe6a0caefb458adbe64508dbd8f0c722932e5e729, jmsmhvygypzswysy:6bcd7cd7b6a5d14e8b13be7e295bf7751ee5b90c38611e06dcc28abfb5cb7f15)
 	gaBytes, err := r.Store.ReadFile(".gitattributes")
 	if err != nil {
 		addErr("gitattributes", ".gitattributes is missing")
@@ -66,7 +66,7 @@ func (r *Repository) Check() *CheckResult {
 		addErr("gitattributes", err.Error())
 	}
 
-	// 2. Check shall.toml (97148a22)
+	// 2. Check shall.toml (sqhmrtjjszsnzjgs:8b322676cd053f41f5fc49374375059bff74d1f760f967be6443244ae2007f69)
 	var cfg *core.Config
 	cfgBytes, err := r.Store.ReadFile("shall.toml")
 	if err != nil {
@@ -116,7 +116,7 @@ func (r *Repository) Check() *CheckResult {
 		addErr("format", fmt.Sprintf("cannot read requirements/: %v", err))
 	}
 
-	// 4. Check shall.index (72712ef3, 5b21734a)
+	// 4. Check shall.index (qjqhjyzkxtpnjhrw:44a585590b20a16d2b697af151d06e120e394769f76808d8c3e3886a143783e8, nvjhqkmtmzswrqnp:cd12289e64e77f79443b3beda75c1154a8aaa58060bbeb4af8a7350e959381ed)
 	missingReqsReported := map[string]bool{}
 	for id := range misnamedReqIDs {
 		missingReqsReported[id] = true
@@ -158,7 +158,7 @@ func (r *Repository) Check() *CheckResult {
 		}
 	}
 
-	// 5. Check partners: remote-missing (0ae7505d) and diverging (ac815c42)
+	// 5. Check partners: remote-missing (gtyqngnxkwnxphwt:1c908647ff4de42d8bc34eb79a6c7a245ead2209c633a7672f1cb5737b9cc802) and diverging (twrhnwmjxhpkwghq:154cc84b47096f5554ddc9d4a5838c73edbddf6f36cff838301445dc3c483342)
 	for _, p := range r.Partners {
 		if p.Missing {
 			addErr("remote-missing", fmt.Sprintf("partner %q has not been fetched at commit %s", p.Name, p.Commit))
@@ -181,7 +181,7 @@ func (r *Repository) Check() *CheckResult {
 		addNotice("diverging", fmt.Sprintf("%d requirement(s) reachable through partners with different versions", len(divIDs)), divIDs...)
 	}
 
-	// 6. Check links: link-duplicate (5e44f438), link-target (cde68f0b), link-cycle (279a712a), inactive-target (a3237431)
+	// 6. Check links: link-duplicate (nymmzmkrkxjjrtkg:504ee5cfd38fe32a451b450331c1813e66b0f9a351710b2b9d6796ce4c69eaaa), link-target (wxyprzgvmsxszrgw:188d774df68e113d38180698e12f58e466c1c61c8536cf4873abaf0155df10b5), link-cycle (jqstqhjtkthrxxjx:f836d5452f74cb218554f378e5da378c785ad21c97cfc0a2bddf8ef142091517), inactive-target (tkjkqmkhqphvhwms:3b8bba50447b205195235192d37cea247890c7b3ec2d32d93c353728a873892d)
 	var sortedReqIDs []string
 	for id := range reqObjs {
 		sortedReqIDs = append(sortedReqIDs, id)
@@ -212,7 +212,7 @@ func (r *Repository) Check() *CheckResult {
 				addErr("link-target", fmt.Sprintf("link %s from %s points to non-existent target", l, id), id)
 				continue
 			}
-			// inactive-target notice (a3237431): draft or active refines/depends-on rejected/retired
+			// inactive-target notice (tkjkqmkhqphvhwms:3b8bba50447b205195235192d37cea247890c7b3ec2d32d93c353728a873892d): draft or active refines/depends-on rejected/retired
 			if (req.Status == core.StatusDraft || req.Status == core.StatusActive) &&
 				(l.Type == core.LinkRefines || l.Type == core.LinkDependsOn) &&
 				targetLR.Req != nil &&
@@ -222,14 +222,14 @@ func (r *Repository) Check() *CheckResult {
 		}
 	}
 
-	// Cycle detection across all link types (279a712a, 15a75a9f)
+	// Cycle detection across all link types (jqstqhjtkthrxxjx:f836d5452f74cb218554f378e5da378c785ad21c97cfc0a2bddf8ef142091517, hntqntszspykgnpv:f50e185f3b2b13d3522bb1b4ac0dda76e7a29da1b4d83a513160fb105f0fa2a3)
 	if cycles := findLinkCycles(reqObjs); len(cycles) > 0 {
 		for _, cyc := range cycles {
 			addErr("link-cycle", fmt.Sprintf("link cycle involving %s", strings.Join(cyc, ", ")), cyc...)
 		}
 	}
 
-	// 7. Check snapshots/ (d8d8683d, 5c267b2c, 9c243789, d005dba0)
+	// 7. Check snapshots/ (xrxrprkxjvvkwpwm:5a657f686cfee56b080c27187b8620ac7d490dcd9f5fe36b8937da70115662b1, nwjpqvjwssnzkgyv:70414b39ce302e74d065d29df5ac613dda29754c155bc47a03013c166f80d5fe, swjmkqrshjjtkhgp:f81cfb136abb478abb29bc92f820513c225ac9490448ec7afb97259e6356b507, xggnxvtgnwmtntzg:7ad288764b1c151e059fd1db460e6d7e1a36770ab00ed0928f6435ac9546f4be)
 	if entries, err := r.Store.ListDir("snapshots"); err == nil {
 		nameCounts := map[string][]string{}
 		for _, e := range entries {
@@ -256,7 +256,7 @@ func (r *Repository) Check() *CheckResult {
 		addErr("format", fmt.Sprintf("cannot read snapshots/: %v", err))
 	}
 
-	// 8. Check terms/ (d005dba0, ce2ae623, 66ecccfb, 53ff3d44, d1d5541c)
+	// 8. Check terms/ (xggnxvtgnwmtntzg:7ad288764b1c151e059fd1db460e6d7e1a36770ab00ed0928f6435ac9546f4be, wyjtypjkpxqpyjrh:189004932390645c7665b7c62f6ca2527c853d3976d622ce9be0639ce0d1acf6, ppywwwzvjvspnngs:e3c41f8e0a81e6b09038d27e8e9636365cd95ed84eaf7bc29b57980f42c06785, nkzzkxmmzywnmzyt:81f20fb66b8991d2e19442078eab891cfd234961555786f6db6db3d7c4437d6f, xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5)
 	r.checkTermsDir(res)
 
 	return res
@@ -430,7 +430,7 @@ func (r *Repository) checkRequirementDir(
 		}
 	}
 
-	// Check undeclared group, labels, custom fields (ffccffa8)
+	// Check undeclared group, labels, custom fields (zzwwzztrtrynxshn:7e3dc273811a574495f2becb78433dcab4e0a7b7b172a6f281edcd7d9ce4853a)
 	if req != nil && cfg != nil {
 		if len(req.Group) > 0 && !cfg.HasGroup(req.Group) {
 			addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared group %s", id, core.FormatGroupPath(req.Group)), id)
@@ -484,14 +484,14 @@ func (r *Repository) checkRequirementDir(
 		} else {
 			logEntries = parsedLog
 			reqLogs[id] = logEntries
-			// Check log-hash (0060b052)
+			// Check log-hash (ggpgvgnjtsvjjgnj:7b1665cf3f275ca108c3d4a9f6c69101c19c3e0d76f6524152cf6c0bc807fed0)
 			for _, e := range logEntries {
 				computed, cerr := e.ComputeID()
 				if cerr != nil || computed != e.ID {
 					addErr("log-hash", fmt.Sprintf("log entry %s in %s has wrong ID (expected %s)", e.ID, id, computed), id)
 				}
 			}
-			// Check log-structure (bda66317)
+			// Check log-structure (vxtppkhqjmmjnqkp:c9de8213d7851fb0c9385fc79324f29c42558fd436dbc25b5ec41fe7997d1d62)
 			if serr := core.ValidateLogStructure(logEntries); serr != nil {
 				badLogReqs[id] = true
 				addErr("log-structure", fmt.Sprintf("%s/log.toml: %v", base, serr), id)
@@ -500,14 +500,14 @@ func (r *Repository) checkRequirementDir(
 				headEntry := logEntries[len(logEntries)-1]
 				reqHeads[id] = headEntry.ID
 				logHeadVer = headEntry.Version
-				// Check log-replay (01aae002)
+				// Check log-replay (ghttyggjgmtwwmpx:89b3b47471b44acc83b23f39b71d98111988139e6933d84bb64d3a5304afa6f9)
 				states, rerr := core.ReplayAllEntries(logEntries)
 				if rerr != nil {
 					addErr("log-replay", fmt.Sprintf("%s/log.toml replay failed: %v", base, rerr), id)
 				} else if req != nil && reqVer != "" {
 					headState := states[headEntry.ID]
 					// Deduplicate links before replay comparison so a duplicate link
-					// is reported once as link-duplicate, not also as log-replay (450e9791).
+					// is reported once as link-duplicate, not also as log-replay (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761).
 					cmpReq := req
 					if len(req.Links) > 1 {
 						seen := make(map[core.Link]bool, len(req.Links))
@@ -555,7 +555,7 @@ func (r *Repository) checkRequirementDir(
 		}
 	}
 
-	// Check versions/ (4dc19e7d, f6ad9d65, 245d32f2, 97148a22)
+	// Check versions/ (mxwhsyqxyjsgpxxv:5e546284837d075b8c76431562aa1cd5a1595f9bb233a97222024a17433fab50, zptxsxpnpzjkygtp:8632572b13cf7801d0703bdfe9d83ad57584a120d3e16404a1ea8351feeac876, jmnxkjzjjjgmhxtw:eadfc7366c1f9c476764deb5d0e91861429bc26f560ad85b1cc3cc5d6abb71e4, sqhmrtjjszsnzjgs:8b322676cd053f41f5fc49374375059bff74d1f760f967be6443244ae2007f69)
 	existingVerFiles := map[string]bool{}
 	if vEntries, err := r.Store.ListDir(base + "/versions"); err == nil {
 		for _, ve := range vEntries {
@@ -596,14 +596,14 @@ func (r *Repository) checkRequirementDir(
 	if logValidStruct && reqVer != "" {
 		for v := range namedVersions {
 			// Skip reqVer and also skip logHeadVer (which lives in requirement.toml,
-			// not versions/; if requirement.toml was edited, log-replay already reported it, 450e9791).
+			// not versions/; if requirement.toml was edited, log-replay already reported it, mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761).
 			if v != reqVer && v != logHeadVer && !existingVerFiles[v] {
 				addErr("version-missing", fmt.Sprintf("missing version file %s/versions/%s.toml", base, v), id)
 			}
 		}
 	}
 
-	// Check attachments/ (48c5eaf4, f156e416, 6db42df1, 97148a22, 450e9791)
+	// Check attachments/ (mrwnytzmsnpwvhwv:e360b4bc5d8ab706b117fd2bff5e8d9c8c71e6ca717d4e71c68a3ccb5ed65b2e, zhnpymhprjsvywyv:aa765a9ec19f2e3b67ccfef780a5dfd41b4543374f457c7eb698ba4fd9f68a8f, pxvmjxzhmskxhpxm:d6a88de2720406ab2af3090ee9b77fc91a824b469185a8375cb5d946367cd5dc, sqhmrtjjszsnzjgs:8b322676cd053f41f5fc49374375059bff74d1f760f967be6443244ae2007f69, mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
 	existingAttFiles := map[string]bool{}
 	if aEntries, err := r.Store.ListDir(base + "/attachments"); err == nil {
 		for _, ae := range aEntries {
@@ -687,7 +687,7 @@ func (r *Repository) checkSnapshotDir(
 	if err != nil {
 		addErr("format", fmt.Sprintf("missing %s/refs.txt", base))
 	} else if core.SHA256Bytes(refsBytes) != meta.Refs {
-		// 450e9791: hash is wrong, do not report secondary findings depending on refs.txt content
+		// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: hash is wrong, do not report secondary findings depending on refs.txt content
 		addErr("snapshot-hash", fmt.Sprintf("snapshot %s refs.txt hash mismatch", dirName))
 	} else {
 		refs, rerr := core.ParseSnapshotRefs(refsBytes)
@@ -696,7 +696,7 @@ func (r *Repository) checkSnapshotDir(
 		} else {
 			for _, ref := range refs {
 				if badLogReqs[ref.ID] {
-					// 450e9791: log.toml failed to parse/validate, do not report secondary snapshot-ref
+					// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: log.toml failed to parse/validate, do not report secondary snapshot-ref
 					continue
 				}
 				logs, ok := reqLogs[ref.ID]
@@ -728,7 +728,7 @@ func (r *Repository) checkSnapshotDir(
 	if err != nil {
 		addErr("format", fmt.Sprintf("missing %s/shall.toml", base))
 	} else if core.SHA256Bytes(cfgBytes) != meta.Config {
-		// 450e9791: hash is wrong, do not report secondary findings depending on shall.toml content
+		// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: hash is wrong, do not report secondary findings depending on shall.toml content
 		addErr("snapshot-hash", fmt.Sprintf("snapshot %s shall.toml hash mismatch", dirName))
 	} else {
 		if _, perr := core.ParseConfig(cfgBytes); perr != nil {

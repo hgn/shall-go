@@ -20,7 +20,7 @@ type initOutput struct {
 }
 
 // cmdInit implements `shall init [<directory>] [--object-format sha1|sha256] [-m <message>] [--json]`.
-// Ref: c084becb, 5956d3c8, 3bcf0798, 82b36cf6, e838b86f, b69b853f, 9a689504
+// Ref: wgrmvywvpnkqzwgt:98ebb0653b1a38a67f2c80ba59e33365003633543f8b802ef6fdbc776ac9c82f, nsnpxkwrjhrxpsyx:f4c158dbb6d0b57a3eceb2b80fe040e670ba7fc242378e66b712be03cd85b684, kvwzgqsrgvrkywnj:262e7e548348f04e1f68aabeed5a404f5d68dcf1fb123e11493fbb3418fbe713, rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be2968756cb5b85, yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44, vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f, stprsngmxjgtjqwn:1e4f741139722894a1fffc0cbffb07871d0b245c7b8bb2e6ac74eb4bae1e0d8a
 func (a *App) cmdInit(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "object-format"},
@@ -90,7 +90,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 	if gitErr == nil {
 		// Inside a Git repo. Check if shall.toml exists at top level.
 		if _, err := os.Stat(filepath.Join(top, "shall.toml")); err == nil {
-			// Existing Shall repository (82b36cf6)
+			// Existing Shall repository (rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be2968756cb5b85)
 			if objFmt != "" {
 				actualFmt, ferr := gitx.ObjectFormat(top)
 				if ferr != nil {
@@ -106,7 +106,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 			}
 			return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(top))
 		}
-		// Not a Shall repository yet. Fail if it has commits (e838b86f).
+		// Not a Shall repository yet. Fail if it has commits (yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44).
 		if gitx.HasCommits(top) {
 			return 2, errors.New("cannot initialize Shall inside an existing Git repository that already has commits")
 		}
@@ -121,7 +121,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 			}
 		}
 	} else {
-		// Initialize a new Git repo with sha1 by default (5956d3c8)
+		// Initialize a new Git repo with sha1 by default (nsnpxkwrjhrxpsyx:f4c158dbb6d0b57a3eceb2b80fe040e670ba7fc242378e66b712be03cd85b684)
 		initFmt := objFmt
 		if initFmt == "" {
 			initFmt = "sha1"

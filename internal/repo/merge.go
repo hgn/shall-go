@@ -40,7 +40,7 @@ type ConflictDecision struct {
 	Message string
 }
 
-// TermConflict describes a glossary term modified on both sides of a merge to different states (ae0710d7).
+// TermConflict describes a glossary term modified on both sides of a merge to different states (tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72).
 type TermConflict struct {
 	Hash   string
 	Base   *LoadedTerm
@@ -77,7 +77,7 @@ func (p *MergePlan) HasConflicts() bool {
 }
 
 // PlanMerge computes the 3-way merge plan between oursCommit and theirsCommit.
-// Ref: 1c4aa951, a8b94d02, 5d7b0fdc, 1876d4b4, 11c14d6b, 77d0b7b4, c06ce271
+// Ref: hwmttsnhmwzpspqw:4ed3a889b433a2bf5a1ee3784b7257e55f1da1bc061720f33020a4db3380a830, trvsmxgjgrtjmgzq:7728060ca3cc1f3dfe7d0b2a084f4c3cf49cfecf236a536efdc2e20c80cbad71, nxqvgzxwysrhkkgx:e151b59a8287cbbc6430e2b6c48777868e151433e95046948a68aacf1f44d926, hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e, hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd, qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c, wgpwyjqhvvjykgty:3a7b6cbf414a9c885318afe977b9f7b62a9193540ef2ec3c9ffc0671a4268b4e
 func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, error) {
 	if oursCommit == theirsCommit {
 		return &MergePlan{OursCommit: oursCommit, TheirsCommit: theirsCommit, UpToDate: true}, nil
@@ -117,7 +117,7 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		TheirsRepo:   theirsRepo,
 	}
 
-	// Find requirement conflicts (5d7b0fdc)
+	// Find requirement conflicts (nxqvgzxwysrhkkgx:e151b59a8287cbbc6430e2b6c48777868e151433e95046948a68aacf1f44d926)
 	allIDs := map[string]bool{}
 	for id := range oursRepo.Reqs {
 		allIDs[id] = true
@@ -162,7 +162,7 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		}
 	}
 
-	// Find term conflicts (ae0710d7, aa173218)
+	// Find term conflicts (tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72, tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21)
 	allTermHashes := map[string]bool{}
 	for h := range oursRepo.Terms {
 		allTermHashes[h] = true
@@ -197,14 +197,14 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		return core.TermLower(plan.TermConflicts[i].Mine.Term.Term) < core.TermLower(plan.TermConflicts[j].Mine.Term.Term)
 	})
 
-	// Merge configuration declarations (1876d4b4, 11c14d6b, 77d0b7b4)
+	// Merge configuration declarations (hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e, hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd, qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c)
 	mergedCfg, err := mergeConfigs(top, gitCommonDir, baseRepo.Config, oursRepo.Config, theirsRepo.Config)
 	if err != nil {
 		return nil, err
 	}
 	plan.MergedConfig = mergedCfg
 
-	// Check duplicate snapshot names across both sides (c06ce271)
+	// Check duplicate snapshot names across both sides (wgpwyjqhvvjykgty:3a7b6cbf414a9c885318afe977b9f7b62a9193540ef2ec3c9ffc0671a4268b4e)
 	snapNames := map[string]map[string]bool{}
 	for _, s := range oursRepo.Snapshots {
 		if snapNames[s.Meta.Name] == nil {
@@ -294,7 +294,7 @@ func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*c
 	}
 	sort.Strings(out.Labels)
 
-	// Custom fields: 3-way merge (77d0b7b4)
+	// Custom fields: 3-way merge (qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c)
 	allFields := map[string]bool{}
 	for k := range base.Fields {
 		allFields[k] = true
@@ -335,7 +335,7 @@ func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*c
 		}
 	}
 
-	// Remotes: 3-way merge (11c14d6b, 77d0b7b4)
+	// Remotes: 3-way merge (hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd, qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c)
 	baseR := remoteMap(base.Remotes)
 	oursR := remoteMap(ours.Remotes)
 	theirsR := remoteMap(theirs.Remotes)
@@ -378,7 +378,7 @@ func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*c
 			} else if !inO && !inT {
 				// Both removed
 			} else if inO && inT && or.URL == tr.URL {
-				// 11c14d6b: if one commit descends from the other, use the later one
+				// hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd: if one commit descends from the other, use the later one
 				resolved := ResolvePartnerURL(top, or.URL)
 				cacheDir := PartnerCacheDir(gitCommonDir, resolved)
 				if gitx.IsAncestor(cacheDir, or.Commit, tr.Commit) {
@@ -423,7 +423,7 @@ func remoteMap(rems []core.RemoteDecl) map[string]core.RemoteDecl {
 
 // ExecuteMerge applies a MergePlan (with decisions for all conflicts) and creates a Git merge commit
 // (or fast-forwards if plan.FastForward).
-// Ref: 1c4aa951, 70798129, 00ac0f44, 6a1e97ac, 6a281bfa, 5bae6611, b92c344a, 0b15fdd8, 68e5e772, 1876d4b4, aa173218, 6fc103c9
+// Ref: hwmttsnhmwzpspqw:4ed3a889b433a2bf5a1ee3784b7257e55f1da1bc061720f33020a4db3380a830, qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221, ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611, pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57, ptjrhvztzjxtrynx:7497891a1dc848b5b8df2b7165d0555239592b7292d8b90b26ccacc80a31a67e, nvtypphhwzkthjjy:07db53aff49482f73e3f052ccae27eacd6abec111a50b5658bea4c323045908f, vsjwkmmtxthjymxx:f068c4369f71a88f72ccc56556c9a4af403a96e5b20f2d6bc814e288342c4bf5, gvhnzxxrhgphpmsp:f4060299b911c4eef477123f14dfdb93b8eb25c771e42290c4f4b59917dec2ab, prynyqqjhgrhsgjg:a7b55bb44a377d3ce3f5193684247c4f7fc576bc1d3928fecd9f16f64977fa7e, hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e, tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21, pzwhgkwsxvmrynnr:5d2ce2f6d8a1461df7a0ba7a88c525e15b21067fe74d7fc38445992480d3577c
 func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, commitMsg, author, agent string, now time.Time) (commit string, after *Repository, notices []Finding, err error) {
 	if plan.UpToDate {
 		r, rerr := Open(top)
@@ -431,7 +431,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 
 	if plan.FastForward {
-		// Validate target commit integrity and history soundness before fast-forwarding (00ac0f44, 6a1e97ac)
+		// Validate target commit integrity and history soundness before fast-forwarding (ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611, pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57)
 		if plan.TheirsRepo != nil {
 			chk := plan.TheirsRepo.Check()
 			if chk.HasBlockingErrors() {
@@ -478,7 +478,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 
 	// Compute and validate the entire merge out-of-tree so a failed merge never
-	// touches the working tree, index, or HEAD (bb4a4e05, 03558915, 00ac0f44).
+	// touches the working tree, index, or HEAD (vvmtmygnmxvgpqnq:4ae4ca9d6aafdae00953e3ba0648504a60332030559cb919a5e53728fa2571e6, gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f, ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611).
 
 	// 1. Write all merged Shall files into a temporary staging directory and validate them.
 	stagingDir, err := os.MkdirTemp("", "shall-merge-stage-*")
@@ -503,7 +503,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		}
 	}
 
-	// 2. Compute the 3-way Git tree merge in memory/object-DB and detect non-Shall conflicts (70798129).
+	// 2. Compute the 3-way Git tree merge in memory/object-DB and detect non-Shall conflicts (qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221).
 	mtOut, mtErr := gitx.Run(top, nil, "merge-tree", "--write-tree", "--name-only", plan.OursCommit, plan.TheirsCommit)
 	if mtErr != nil {
 		var exitErr *exec.ExitError
@@ -586,7 +586,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 	newHead := strings.TrimSpace(newHeadOut)
 
-	// 5. Verify history soundness from baseCommit to newHead before updating HEAD (6a1e97ac).
+	// 5. Verify history soundness from baseCommit to newHead before updating HEAD (pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57).
 	hRep, herr := AnalyzeHistory(top, gitCommonDir, newHead, plan.BaseCommit)
 	if herr != nil {
 		return "", nil, nil, herr
@@ -622,7 +622,7 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 		}
 	}
 
-	// Write all snapshots from both sides (c06ce271)
+	// Write all snapshots from both sides (wgpwyjqhvvjykgty:3a7b6cbf414a9c885318afe977b9f7b62a9193540ef2ec3c9ffc0671a4268b4e)
 	writeSnap := func(store FileStore, dirName string) error {
 		dst := filepath.Join(top, "snapshots", dirName)
 		if err := os.MkdirAll(dst, 0755); err != nil {
@@ -747,7 +747,7 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 				return err
 			}
 
-			// Combine logs: ours entries first, then theirs entries not in ours (5bae6611)
+			// Combine logs: ours entries first, then theirs entries not in ours (nvtypphhwzkthjjy:07db53aff49482f73e3f052ccae27eacd6abec111a50b5658bea4c323045908f)
 			var combinedLog []core.LogEntry
 			seenLog := map[string]bool{}
 			for _, e := range oLR.Log {
@@ -761,7 +761,7 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 				}
 			}
 
-			// Build merge decision log entry relative to oLR (0b15fdd8, b92c344a)
+			// Build merge decision log entry relative to oLR (gvhnzxxrhgphpmsp:f4060299b911c4eef477123f14dfdb93b8eb25c771e42290c4f4b59917dec2ab, vsjwkmmtxthjymxx:f068c4369f71a88f72ccc56556c9a4af403a96e5b20f2d6bc814e288342c4bf5)
 			newVer, err := dec.Req.Content.Version()
 			if err != nil {
 				return err
@@ -808,7 +808,7 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 			continue
 		}
 
-		// Non-conflict: pick side that changed (a8b94d02)
+		// Non-conflict: pick side that changed (trvsmxgjgrtjmgzq:7728060ca3cc1f3dfe7d0b2a084f4c3cf49cfecf236a536efdc2e20c80cbad71)
 		bHead := ""
 		if bLR != nil {
 			bHead = bLR.HeadID
@@ -830,7 +830,7 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 		mergedReqs[id] = chosen.Req
 	}
 
-	// Ensure declarations needed by merged requirements stay in mergedConfig (1876d4b4)
+	// Ensure declarations needed by merged requirements stay in mergedConfig (hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e)
 	cfg := plan.MergedConfig
 	for _, req := range mergedReqs {
 		if req == nil {
@@ -877,12 +877,12 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 		return err
 	}
 
-	// Rewrite shall.index (68e5e772)
+	// Rewrite shall.index (prynyqqjhgrhsgjg:a7b55bb44a377d3ce3f5193684247c4f7fc576bc1d3928fecd9f16f64977fa7e)
 	if err := os.WriteFile(filepath.Join(top, "shall.index"), core.FormatIndex(indexEntries), 0644); err != nil {
 		return err
 	}
 
-	// Merge and write all terms (aa173218, 6fc103c9)
+	// Merge and write all terms (tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21, pzwhgkwsxvmrynnr:5d2ce2f6d8a1461df7a0ba7a88c525e15b21067fe74d7fc38445992480d3577c)
 	allTermHashes := map[string]bool{}
 	for h := range plan.OursRepo.Terms {
 		allTermHashes[h] = true
@@ -944,7 +944,7 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 	return nil
 }
 
-// termHasEntriesOtherLacks returns true if a has any log entry not present in b (aa173218).
+// termHasEntriesOtherLacks returns true if a has any log entry not present in b (tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21).
 func termHasEntriesOtherLacks(a, b *LoadedTerm) bool {
 	if a == nil || a.Term == nil {
 		return false
@@ -967,7 +967,7 @@ func termHasEntriesOtherLacks(a, b *LoadedTerm) bool {
 	return false
 }
 
-// mergeTermLogs merges two term logs per 6fc103c9:
+// mergeTermLogs merges two term logs per pzwhgkwsxvmrynnr:5d2ce2f6d8a1461df7a0ba7a88c525e15b21067fe74d7fc38445992480d3577c:
 // common prefix first, then remaining mine, then entries of theirs not yet present (no duplicates).
 // If targetState != nil and the last entry does not agree with targetState, moves mine's last entry to the end.
 func mergeTermLogs(mine, theirs []core.TermLogEntry, targetState *core.Term) []core.TermLogEntry {

@@ -111,7 +111,7 @@ func ParseConfig(data []byte) (*Config, error) {
 			seen[key] = true
 			cfg.Groups = append(cfg.Groups, path)
 		}
-		// Check every parent of a declared group is declared too (c531dfa0).
+		// Check every parent of a declared group is declared too (wnkhxztgnhrqrswt:7dd8c0746c4a441341820cd9d4b5808ca1da271300a18e4aeccc73e863757d3b).
 		for _, path := range cfg.Groups {
 			for i := 1; i < len(path); i++ {
 				parentKey := FormatGroupPath(path[:i])

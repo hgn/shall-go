@@ -11,13 +11,13 @@ import (
 )
 
 // cmdLink implements `shall link <id|anchor> <type> <id> -m <message> [--json]`.
-// Ref: 22c5ded6, 2175f6bb, f89149c5, 58a76c1b, 74d7dc20, b194225a
+// Ref: jjwnxyxphsyrgvkr:9f06ea766897dacad680445ff05ad31d7207dcb9ec64d8995d27632824926928, jhqnzpvvmtzvtjgh:0ac2dfe51623c136625e52d13d751daa2af7379acfd85f63a37ad7770dac380a, zrshmswnnvsmskzw:86e2f36de418c7c60410fc1174b733b03a07d3e74bce9cb412e09b71961fa6ee, nrtqpwhvvjqvzjhm:5b47e1ae7c1f191722c182cd3528e8cd02d593a0e792f013e59642aebc058b8a, qmxqxwjgswnzyvrz:e22c7f9c9de8e579f377e0d64ae2094f7d9da5558d5cc167c9d2764ad09b34c9, vhsmjjntrxnjkkvs:7573118e4007d525a273e1e9033c1366e81e54101dea8c9032d72059c5308387
 func (a *App) cmdLink(args []string) (int, error) {
 	return a.runLinkUnlink(args, true)
 }
 
 // cmdUnlink implements `shall unlink <id|anchor> <type> <id> -m <message> [--json]`.
-// Ref: 81630772, 19b3f9ff, 2258d32d
+// Ref: rhpkgqqjkphksmjj:fc163ae5f0d96a6f7a3e9dc4cd3aa9dd6d45260c11f09ea4cfccfc269dec1fb5, hsvkzszzktyjyqqm:19285eac8f7100bed83effba6cbbe226d552b379bfb630f6123e31f844a82dec, jjnrxkjxggnwwxyj:b236c0aba210159c6f69a49549d1244d7b3e93eac27d4b3739de1de3d1dc6586
 func (a *App) cmdUnlink(args []string) (int, error) {
 	return a.runLinkUnlink(args, false)
 }
@@ -50,7 +50,7 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 		return 2, fmt.Errorf("invalid link type %q (must be refines, depends-on, or replaces)", linkType)
 	}
 
-	// 2175f6bb: target must be an ID, an anchor is refused
+	// jhqnzpvvmtzvtjgh:0ac2dfe51623c136625e52d13d751daa2af7379acfd85f63a37ad7770dac380a: target must be an ID, an anchor is refused
 	if strings.Contains(p.Args[2], ":") {
 		return 2, errors.New("link target must be an ID, not an anchor")
 	}
@@ -84,7 +84,7 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 
 	if isAdd {
 		if existsIdx >= 0 {
-			// 58a76c1b: adding an existing link is no change
+			// nrtqpwhvvjqvzjhm:5b47e1ae7c1f191722c182cd3528e8cd02d593a0e792f013e59642aebc058b8a: adding an existing link is no change
 			sn := gitx.SyncNeeded(tx.Repo.Root)
 			if p.Bools["json"] {
 				return 0, WriteJSON(a.Stdout, mutateOutput{
@@ -101,7 +101,7 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 		core.SortLinks(updated.Links)
 	} else {
 		if existsIdx < 0 {
-			// 19b3f9ff: removing a non-existent link fails
+			// hsvkzszzktyjyqqm:19285eac8f7100bed83effba6cbbe226d552b379bfb630f6123e31f844a82dec: removing a non-existent link fails
 			return 2, fmt.Errorf("link %s does not exist on %s", link, lr.ID)
 		}
 		updated.Links = append(updated.Links[:existsIdx], updated.Links[existsIdx+1:]...)

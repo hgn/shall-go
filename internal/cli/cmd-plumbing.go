@@ -15,7 +15,7 @@ import (
 )
 
 // cmdPlumbing dispatches `shall plumbing <apply|branch|fetch|merge|push|--help>`.
-// Ref: cbabbeb4, 918fb5c6
+// Ref: wvtvvyvmszkzjsph:3ff7896f86829f12d731e7c34f1fa84ac06c41976be98c2b01060b6bbd96376a, shrzvnwpxjyrtpth:7d73443c44c7744c7433bf9548cbcf008744b49598a0d918491ea701170d5957
 func (a *App) cmdPlumbing(args []string) (int, error) {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		a.printPlumbingHelp()
@@ -40,7 +40,7 @@ func (a *App) cmdPlumbing(args []string) (int, error) {
 }
 
 // cmdPlumbingBranch implements `shall plumbing branch [<name> [--worktree <dir>]] [--json]`.
-// Ref: 7344bf22, 54a3da1e, 9c4000c5
+// Ref: qkmmvzjjppyxksvg:f880cde105ff08f792529b222eb82630afd741bc45c0660ed1e63e3dcbed17fa, nmtkxthyhwhmvxsy:2b9b92045784cbcbe2be1e85026bfb1d3182aefb5cdb93f58499969fedc112d5, swmgggwnxwnrjqqj:5e803312f14523df699526a805b742fb6581b3a49d7f094217c80e7c6a917816
 func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "worktree"},
@@ -54,7 +54,7 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 	}
 	jsonMode := p.Bools["json"]
 
-	// Without <name>: read-only (54a3da1e)
+	// Without <name>: read-only (nmtkxthyhwhmvxsy:2b9b92045784cbcbe2be1e85026bfb1d3182aefb5cdb93f58499969fedc112d5)
 	if len(p.Args) == 0 {
 		if p.HasFlag("worktree") {
 			return 2, errors.New("--worktree requires a branch name")
@@ -66,7 +66,7 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 		return a.outputBranches(top, jsonMode, false)
 	}
 
-	// With <name>: write command (54a3da1e)
+	// With <name>: write command (nmtkxthyhwhmvxsy:2b9b92045784cbcbe2be1e85026bfb1d3182aefb5cdb93f58499969fedc112d5)
 	name := p.Args[0]
 	// xptskngzxmppmhyy: branch name must not start with origin/
 	if strings.HasPrefix(name, "origin/") {
@@ -152,7 +152,7 @@ func (a *App) outputBranches(dir string, jsonMode bool, includeSyncNeeded bool) 
 }
 
 // cmdPlumbingFetch implements `shall plumbing fetch [--json]`.
-// Ref: cf525454, db3d7719
+// Ref: wznjnmnmxmygxrsz:a8ca98e8d724561ee5e87dcacd774f1586c3835ac07a2f80a02e239eab66de9b, xvkxqqhshpvyhwvk:f4997ddf2ced699bb39f1aed4599216df900a6a71d6b390b821a8c3a9f432c34
 func (a *App) cmdPlumbingFetch(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "json", IsBool: true},
@@ -187,7 +187,7 @@ func (a *App) cmdPlumbingFetch(args []string) (int, error) {
 }
 
 // cmdPlumbingPush implements `shall plumbing push [--json]`.
-// Ref: 8483e94c, 1c798577
+// Ref: rmrkysmwjpxswqrr:1680d00005fff305575ebf3c9ddc816615740839948ddaff30065c30a6b90ba3, hwqsrnqqtjgxjwsr:f505d9f598501c09b6e4bde76dbacecd8accc270e8106de388653be83d7ef037
 func (a *App) cmdPlumbingPush(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "json", IsBool: true},
@@ -229,7 +229,7 @@ func (a *App) cmdPlumbingPush(args []string) (int, error) {
 }
 
 // cmdPlumbingMerge implements `shall plumbing merge <branch> [--mine ...] [--theirs ...] [<field>...] [-m <msg>] [--json]`.
-// Ref: 2f4e85be, 17378f68, 6bc5c6d5
+// Ref: jzmyrnvyppvpvkjg:626711fa34e46a5e8f476a40fd8d7f5acbfd3f5a94c46389e77873f742b6da70, hqkqrzprmhpkxkmq:9911f62d3137b79c0b793cc54394285f7a5a6d1c4d5b859ddefd794b87e58603, pvwnwpxngpvksqnr:f6a5a212879dd28d25c8da17d33f176f5f8903956c097f6586e27f1bdb1b4a51
 func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	p, err := ParseFlags(args, mergeFlagSpecs, true, a.Stdin, false)
 	if err != nil {
@@ -273,7 +273,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	}
 	if !plan.UpToDate {
 		if plan.HasConflicts() {
-			// 2f4e85be: plumbing merge never asks
+			// jzmyrnvyppvpvkjg:626711fa34e46a5e8f476a40fd8d7f5acbfd3f5a94c46389e77873f742b6da70: plumbing merge never asks
 			code, decisions, termDecisions, msg, _, derr := a.resolveConflicts(tx, plan, p, false)
 			if derr != nil {
 				return 2, derr
@@ -359,7 +359,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 }
 
 // cmdPlumbingApply implements `shall plumbing apply -m <message> [--json]`.
-// Ref: 1298c3c3, 597a4807, b0de809e, c4da4b9b, 0398c759
+// Ref: hjsrwkwkqhthszxz:11730afb2471052a2d0833457b103c05a86ad42f02063e526a5bcb494c525560, nsqtmrgqvgjtztqw:09d76722d322c7c452ad230cc25fb7154df29fc53c38661f573842d53042a7ee, vgxyrgsyhpqkjnqs:4b7e38fc2fb1ef6d94b2993813317ec8ad382ea83b74705996f283b35df68ca3, wmxtmvsvhktvzptg:a2dcfe4ce18431e44b076663610ffc94fb0d8ae0a2eae2ebf7518372b3d43b94, gksrwqnsypjhvyjm:ee5bd83fc5f558783293b7ca848083c1174426ef22017f8edc34ed1decaf3fb6
 func (a *App) cmdPlumbingApply(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "m"},
@@ -394,13 +394,13 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	// Snapshot pre-existing IDs so operations can only refer to IDs that existed before the call (b0de809e)
+	// Snapshot pre-existing IDs so operations can only refer to IDs that existed before the call (vgxyrgsyhpqkjnqs:4b7e38fc2fb1ef6d94b2993813317ec8ad382ea83b74705996f283b35df68ca3)
 	preExisting := map[string]bool{}
 	for id := range tx.Repo.Reqs {
 		preExisting[id] = true
 	}
 
-	// Track per-requirement working state so multiple ops on the same requirement produce at most 1 log entry (c4da4b9b)
+	// Track per-requirement working state so multiple ops on the same requirement produce at most 1 log entry (wmxtmvsvhktvzptg:a2dcfe4ce18431e44b076663610ffc94fb0d8ae0a2eae2ebf7518372b3d43b94)
 	type reqState struct {
 		isNew    bool
 		orig     *core.Requirement
@@ -860,7 +860,7 @@ func equalAttachments(a, b []core.Attachment) bool {
 	return true
 }
 
-// parseBatchLines parses `shall plumbing apply` stdin according to 597a4807:
+// parseBatchLines parses `shall plumbing apply` stdin according to nsqtmrgqvgjtztqw:09d76722d322c7c452ad230cc25fb7154df29fc53c38661f573842d53042a7ee:
 // words separated by spaces, quoted with ' or ", \" and \\ inside double quotes,
 // quoted words may span lines, empty lines and lines starting with # are ignored.
 func parseBatchLines(input string) ([][]string, error) {

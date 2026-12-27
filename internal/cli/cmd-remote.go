@@ -16,7 +16,7 @@ import (
 //	shall remote remove <name> [-m <message>] [--json]
 //	shall remote update <name> [<commit>] [--accept-rewritten] [-m <message>] [--json]
 //
-// Ref: cae9a264, 48902a52, 29cc6b0e, 7ccf2ecc, 80b4a783, 8d9381e4, f62ec82f, 572bcb52, 2c1bf788
+// Ref: wtystjpmywvkyqhk:e6a3257dfda792c35c4215123e6594b5ad7696590638757d67dcbe74ebf866c4, mrsgjtnjjnvjmgvg:c98af49e58550204c75763d3101508dc4fdd83d6ac2338f0b6af553396d5b04b, jswwpvgytvryghjj:d41a4a89f8539b617bdf120f77ed86e6e93443403bd2061784dde6d6cf468e55, qwwzjywwvthpmyjr:401a57c56478f467a53ac86f2804522b91a2529b1fdf9b1d8e8f5b9220002f28, rgvmtqrkjwgwnvhw:ba03cf890d6e08d6312cae99c0caadb542b372bb33c006713309907c59f4f157, rxskrhymsntnttzj:e30b160ea60f373b3697a90331fd4ca07b17ef84f09080f6ba6ae1db9a1b0bca, zpjywrjzpzrpwsvh:569806d0ba7a62ddf4017787b7a272c455c7933583d1595a47816fbf28569168, nqjvwvnjpxhqgrkq:6b3d86e402525075b4a039a82b801e60056f15621dc0797e84d1ca4bddabe250, jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727
 func (a *App) cmdRemote(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "accept-rewritten", IsBool: true},
@@ -136,7 +136,7 @@ func (a *App) cmdRemoteRemove(name, rawMsg string, jsonMode bool) (int, error) {
 		return 2, fmt.Errorf("partner %q does not exist", name)
 	}
 
-	// 80b4a783: fail if any partner is missing (so we cannot determine whether a link needs it)
+	// rgvmtqrkjwgwnvhw:ba03cf890d6e08d6312cae99c0caadb542b372bb33c006713309907c59f4f157: fail if any partner is missing (so we cannot determine whether a link needs it)
 	for _, p := range tx.Repo.Partners {
 		if p.Missing {
 			return 2, fmt.Errorf("cannot remove partner %q: partner %q is not fetched", name, p.Name)
@@ -164,7 +164,7 @@ func (a *App) cmdRemoteRemove(name, rawMsg string, jsonMode bool) (int, error) {
 	if err := tx.WriteConfig(tx.Repo.Config); err != nil {
 		return 2, tx.RollbackWithErr(err)
 	}
-	// Post-check will automatically verify no link-target error was introduced (80b4a783)!
+	// Post-check will automatically verify no link-target error was introduced (rgvmtqrkjwgwnvhw:ba03cf890d6e08d6312cae99c0caadb542b372bb33c006713309907c59f4f157)!
 	commit, after, chk, err := tx.Commit(msg)
 	if err != nil {
 		if chk != nil {
@@ -210,7 +210,7 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 		}
 		newCommit = tip
 	} else {
-		// Resolve commit strictly by hex ID in partner cache (6c424574)
+		// Resolve commit strictly by hex ID in partner cache (pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb)
 		resolvedCommit, err := gitx.ResolveCommitID(cacheDir, targetRef)
 		if err != nil {
 			return 2, fmt.Errorf("partner %q: %w", name, err)
@@ -222,14 +222,14 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 		return a.outputRemoteMutate(jsonMode, tx.Repo, nil, nil)
 	}
 
-	// 7ccf2ecc: refuse commit neither before nor after recorded commit unless --accept-rewritten
+	// qwwzjywwvthpmyjr:401a57c56478f467a53ac86f2804522b91a2529b1fdf9b1d8e8f5b9220002f28: refuse commit neither before nor after recorded commit unless --accept-rewritten
 	isBefore := gitx.IsAncestor(cacheDir, newCommit, rem.Commit)
 	isAfter := gitx.IsAncestor(cacheDir, rem.Commit, newCommit)
 	if !isBefore && !isAfter && !acceptRewritten {
 		return 2, fmt.Errorf("commit %s is neither ancestor nor descendant of recorded commit %s (use --accept-rewritten)", Shorten(newCommit, 8), Shorten(rem.Commit, 8))
 	}
 
-	// Record old partner requirement versions/statuses to compute affected notice (2c1bf788)
+	// Record old partner requirement versions/statuses to compute affected notice (jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727)
 	oldPartnerReqs := map[string]struct{ ver, status string }{}
 	for id, pr := range tx.Repo.PartnerReqs {
 		if pr.Req != nil {
@@ -259,7 +259,7 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 		return 2, err
 	}
 
-	// Compute affected notice for local requirements depending on changed/ended partner requirements (2c1bf788)
+	// Compute affected notice for local requirements depending on changed/ended partner requirements (jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727)
 	trigger := map[string]bool{}
 	for id, pr := range after.PartnerReqs {
 		if pr.Req == nil {

@@ -22,7 +22,7 @@ type CommitSoundness struct {
 	MissingReqs     []string
 	MissingEntries  map[string][]string // reqID -> missing log entry IDs
 	MissingSnaps    []string
-	MissingTerms    []string // term names whose file or log entries are missing (0174dd4b, 5eb2c1dd)
+	MissingTerms    []string // term names whose file or log entries are missing (ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0, nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b)
 	BadReqs         []string // requirement IDs with integrity errors in this commit (sjhzhjyx)
 	BadTerms        []string // term names with integrity errors in this commit (xhxnnmhw)
 }
@@ -38,7 +38,7 @@ type HistoryReport struct {
 }
 
 // CheckHistory examines the history leading to HEAD.
-// Ref: 0174dd4b, 09353292, 0edae7f3, 4ad45c76, 4e693566, 5eb2c1dd, 76a9cf94, c802b646
+// Ref: ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0, gsknkjsjnxvrjvzm:c8d071339e00c3201dcf4884bd1e48ebf5274644e39b727b8b943226f9b5c9cb, gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4, mtxmnwqpnpjjnsmv:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1, mypsknppsytrrmkn:151c2810adaa5cd7b96d088b7e1d6ed095ee71e5195c937669bc2773d2bd97b4, nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b, qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e, wrgjvpmpjmmjthtw:b7ad2c99d7a9ebc4cb59e625dce1dc92d727ce88e4411264eddc5073c9c56903
 func (r *Repository) CheckHistory() (*CheckResult, error) {
 	head, err := gitx.HeadCommit(r.Root)
 	if err != nil {
@@ -92,7 +92,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		ByCommit: make(map[string]*CommitSoundness),
 	}
 
-	// Check if shallow repository (4e693566)
+	// Check if shallow repository (mypsknppsytrrmkn:151c2810adaa5cd7b96d088b7e1d6ed095ee71e5195c937669bc2773d2bd97b4)
 	if out, err := gitx.Run(gitDir, nil, "rev-parse", "--is-shallow-repository"); err == nil {
 		if strings.TrimSpace(out) == "true" {
 			rep.Shallow = true
@@ -149,13 +149,13 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	type commitInventory struct {
 		reqTrees           map[string]string              // reqID -> treeOID (fast equality skip!)
 		logEntries         map[string]map[string]bool     // reqID -> set of log entry IDs
-		unreadableReqs     map[string]bool                // reqID exists in commit but log failed to parse (450e9791)
+		unreadableReqs     map[string]bool                // reqID exists in commit but log failed to parse (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
 		snapshots          map[string]string              // snapshot ID -> dirName
-		unreadableSnapDirs map[string]bool                // snapshot dir exists in commit but meta failed to parse (450e9791)
+		unreadableSnapDirs map[string]bool                // snapshot dir exists in commit but meta failed to parse (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
 		termBlobs          map[string]string              // termHash -> blobOID (fast equality skip!)
 		termNames          map[string]string              // termHash -> term spelling
 		termEntries        map[string][]core.TermLogEntry // termHash -> log entries
-		unreadableTerms    map[string]bool                // termHash file exists in commit but failed to parse (450e9791)
+		unreadableTerms    map[string]bool                // termHash file exists in commit but failed to parse (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
 	}
 
 	hasShall := map[string]bool{}
@@ -180,7 +180,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			rootMap[e.Name] = e
 		}
 
-		// Determine if c or any ancestor has shall.toml (0edae7f3)
+		// Determine if c or any ancestor has shall.toml (gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4)
 		parentHasShall := false
 		for _, p := range node.parents {
 			if hasShall[p] {
@@ -195,7 +195,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 		}
 		hasShall[c] = true
 
-		// Gather nearest sound ancestors (09353292)
+		// Gather nearest sound ancestors (gsknkjsjnxvrjvzm:c8d071339e00c3201dcf4884bd1e48ebf5274644e39b727b8b943226f9b5c9cb)
 		nsSet := map[string]bool{}
 		for _, p := range node.parents {
 			if !inScope[p] {
@@ -442,7 +442,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			}
 		}
 
-		// 7b. Check terms/ (cached by blob OID, 0174dd4b)
+		// 7b. Check terms/ (cached by blob OID, ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0)
 		badTermSet := map[string]bool{}
 		if termsDirEntry, exists := rootMap["terms"]; exists {
 			if !termsDirEntry.IsDir {
@@ -545,7 +545,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					continue
 				}
 				if inv.unreadableReqs[reqID] {
-					// 450e9791: file exists in commit but failed to parse (format already reported)
+					// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: file exists in commit but failed to parse (format already reported)
 					continue
 				}
 				curEntries, ok := inv.logEntries[reqID]
@@ -573,7 +573,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 					continue
 				}
 				if inv.unreadableTerms[th] {
-					// 450e9791: term file exists in commit but failed to parse (format already reported)
+					// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: term file exists in commit but failed to parse (format already reported)
 					continue
 				}
 				curTermEntries, ok := inv.termEntries[th]
@@ -668,7 +668,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 			if len(headCS.MissingTerms) > 0 {
 				parts = append(parts, fmt.Sprintf("missing terms or term log entries: %s", strings.Join(headCS.MissingTerms, ", ")))
 			}
-			// 5eb2c1dd: only report history error if requirements, log entries, terms, or snapshots are missing;
+			// nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b: only report history error if requirements, log entries, terms, or snapshots are missing;
 			// if HEAD is unsound only due to its own integrity errors, check already reports those.
 			if len(parts) > 0 {
 				sort.Strings(ids)

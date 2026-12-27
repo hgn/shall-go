@@ -35,7 +35,7 @@ var mergeFlagSpecs = []FlagSpec{
 }
 
 // cmdSync implements `shall sync [<url>] [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>] [--json]`.
-// Ref: 3b114a50, 42c06b8d, 03a9f4ea, 0de8c31e, a17e366e, 5115673e, f06714c5, 1c4aa951, 3d015eda, 679a8568, ad9efba3, 127493ae, 322d4067, c233e0de, 69c7cee1, 95874d63, 2261c260, d2670d5f, c158c4e7, f7cd0f8a, 2ee4fb13, 0729f67f, be774662, 2cce0972, 6bc5c6d5
+// Ref: kvhhmtngxnrqhvgn:34eb95f5fbed6edebea89b721760e56a35da7ceb26011ccb4aefedd85cc9c8d2, mjwgpvrxjwnjgsjg:d3f5f38d1e7b5c5e7f0e675f2a8f1fe7c742551272d5e36119e64e9b0a960a32, gktszmytmyzwvrvq:08809a42d45d7fa104f1903627af95c8f3df3618783ca271ea1b23f539fce7fe, gxyrwkhyxgpghgpz:ef18fc4bbf87690d33dc87260a5c256081a044aeab6b58476bd0b68140adce07, thqykppyzqvmvhkv:b11a6be76a31e5b701b52c390f5b5d032226e07c8274250df911862d1cb6b616, nhhnpqkyvttmpsjz:308b9a13d2f4439dfe55bdf25082d5fadd647a582be372dffd6ad583a05401d3, zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb, hwmttsnhmwzpspqw:4ed3a889b433a2bf5a1ee3784b7257e55f1da1bc061720f33020a4db3380a830, kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b, pqstrnpryqytnsrp:d9dad8f703d8a2df32a98fd8fa4120eec4178746796c48fd314877a48221190c, txsyzvtkxhyqpzqs:3742471d6f73f693d5c75f4a53ef6b4c38b9e1fa71287ffc96522edbea43a32c, hjqmsktynsymtpwm:27ba0978dbe5d6e297f6914cb68b10f1ee4d4d2f2d8160a011298b305d79189c, kjjxmgpqyjrkhjms:df847c7a02a14f2309762eb0f701edb04668a6b6b19b79e19b1b1ea88574b53b, wjkkygxynzvppttj:75a08438d8bc199e09720c238aaaa72b566120eeb1b262a081f2c521d87b86b7, pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60, snrqmxpkknyhgrtw:a4cc1504f5a7f1c124082ab6f34ea3360f55980b6ce08889168a713e0140fb42, jjphwjpggrkzmkyk:c9e907c70bd2e93294eb35342a8dc4f1cc10f43055831ea3ecd7f05542e62f9d, xjpqgxnzhwspqvsr:1f3e774a4db4082fb7ac185bc573eedc2667b1a22626133d422729f89a85d089, whnrwmyqnsgtpjyh:18426e7c64d8fbbcb8c69cfeaa1b516f3c360717c58745255a75d52e74f8afdb, zqwxgzrtppnpgwjt:cbac508009d1c5180910edf6cb2927c71b5887dcfa771d9a1d48502fa9f3d142, jyymzvhkktvxhmts:9af0e9eb214d1562f73eeb8036da9eaa487c186b4f55a54b5631a64cb7b58891, gqjszpqzsszpswxq:deebc8e2a51a317106fd402106095047e5206cb7803fbe2e6c91831376e1984e, vyqqmppjzpmgjpxp:5e4cf6a7068c42e51733041e8438d37c042e48602b22ca884506e8be5ea7a868, jwwygsqjtskntpzs:82d2aca46a9707b43a366bd7f60e91be3786dc60adf83831e06bfc8f3cb13a83, pvwnwpxngpvksqnr:f6a5a212879dd28d25c8da17d33f176f5f8903956c097f6586e27f1bdb1b4a51
 func (a *App) cmdSync(args []string) (int, error) {
 	p, err := ParseFlags(args, mergeFlagSpecs, true, a.Stdin, false)
 	if err != nil {
@@ -55,13 +55,13 @@ func (a *App) cmdSync(args []string) (int, error) {
 	top := tx.Repo.Root
 	common := tx.Repo.GitCommonDir
 
-	// a17e366e: fail if no branch is checked out
+	// thqykppyzqvmvhkv:b11a6be76a31e5b701b52c390f5b5d032226e07c8274250df911862d1cb6b616: fail if no branch is checked out
 	branch, err := gitx.CurrentBranch(top)
 	if err != nil || branch == "" {
 		return 2, errors.New("sync requires a checked-out branch (HEAD is detached)")
 	}
 
-	// Determine origin URL (42c06b8d, 03a9f4ea, 0de8c31e)
+	// Determine origin URL (mjwgpvrxjwnjgsjg:d3f5f38d1e7b5c5e7f0e675f2a8f1fe7c742551272d5e36119e64e9b0a960a32, gktszmytmyzwvrvq:08809a42d45d7fa104f1903627af95c8f3df3618783ca271ea1b23f539fce7fe, gxyrwkhyxgpghgpz:ef18fc4bbf87690d33dc87260a5c256081a044aeab6b58476bd0b68140adce07)
 	existingOrigin, origErr := gitx.Run(top, nil, "remote", "get-url", "origin")
 	hasOrigin := origErr == nil
 	existingOrigin = strings.TrimSpace(existingOrigin)
@@ -78,7 +78,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 		fetchTarget = givenURL
 	}
 
-	// Record previously fetched origin/<branch> and requirement heads for 2ee4fb13 & f06714c5
+	// Record previously fetched origin/<branch> and requirement heads for jyymzvhkktvxhmts:9af0e9eb214d1562f73eeb8036da9eaa487c186b4f55a54b5631a64cb7b58891 & zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb
 	remoteRef := "refs/remotes/origin/" + branch
 	prevRemoteCommit := ""
 	if out, err := gitx.Run(top, nil, "rev-parse", "--verify", remoteRef); err == nil {
@@ -89,10 +89,10 @@ func (a *App) cmdSync(args []string) (int, error) {
 		prevRemoteRepo, _ = repo.OpenAtCommit(top, prevRemoteCommit, common)
 	}
 
-	// Fetch all partners first (notices only, never moves recorded commit, c233e0de, 322d4067)
+	// Fetch all partners first (notices only, never moves recorded commit, wjkkygxynzvppttj:75a08438d8bc199e09720c238aaaa72b566120eeb1b262a081f2c521d87b86b7, kjjxmgpqyjrkhjms:df847c7a02a14f2309762eb0f701edb04668a6b6b19b79e19b1b1ea88574b53b)
 	allNotices := repo.FetchAllPartners(tx.Repo)
 
-	// Retry loop in case origin changes before push (3d015eda)
+	// Retry loop in case origin changes before push (kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b)
 	const maxSyncRetries = 3
 	for attempt := 0; attempt < maxSyncRetries; attempt++ {
 		// Fetch origin
@@ -117,7 +117,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 			theirsCommit = strings.TrimSpace(out)
 		}
 
-		// f06714c5: if newest commit at origin does not descend from previously fetched one, keep earlier state and fail
+		// zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb: if newest commit at origin does not descend from previously fetched one, keep earlier state and fail
 		if prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, prevRemoteCommit, theirsCommit) {
 			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, prevRemoteCommit)
 			return 2, fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(prevRemoteCommit, 8))
@@ -144,7 +144,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 				}
 			}
 			if !plan.UpToDate {
-				// 2ee4fb13: if decision flags were given and origin fetched a further change to a named req or term, decide nothing
+				// jyymzvhkktvxhmts:9af0e9eb214d1562f73eeb8036da9eaa487c186b4f55a54b5631a64cb7b58891: if decision flags were given and origin fetched a further change to a named req or term, decide nothing
 				if hasDecisionFlags && prevRemoteRepo != nil && plan.HasConflicts() {
 					namedIDs, nerr := parseConflictIDs(tx.Repo, p)
 					if nerr == nil {
@@ -190,7 +190,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
 					}
 
-					// If interactive, lock was released and re-acquired; check if ours changed (0729f67f)
+					// If interactive, lock was released and re-acquired; check if ours changed (gqjszpqzsszpswxq:deebc8e2a51a317106fd402106095047e5206cb7803fbe2e6c91831376e1984e)
 					curHead, _ := gitx.HeadCommit(top)
 					if curHead != oursCommit {
 						if len(tempFiles) > 0 {
@@ -266,9 +266,9 @@ func (a *App) cmdSync(args []string) (int, error) {
 			}
 		}
 
-		// Push to origin if needed (6f68070f: never force-push)
+		// Push to origin if needed (pzprgqgzxnqjmnvm:e1de0837e4152e29006e986be2a06d774e0ce4c4c95f312f7d70517be0906a19: never force-push)
 		if sent > 0 {
-			// 157765e1, 6a1e97ac: verify history soundness from last common commit before sending
+			// hnqqpnyhykgtqrnq:ba2bb9c8a197d1934e93e24deddc0a3c8ba9e7a160d88b3114f1545212c897d3, pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57: verify history soundness from last common commit before sending
 			hRep, herr := repo.AnalyzeHistory(top, common, newHead, theirsCommit)
 			if herr != nil {
 				return 2, herr
@@ -278,19 +278,19 @@ func (a *App) cmdSync(args []string) (int, error) {
 			}
 			pushTarget := fetchTarget
 			if _, pushErr := gitx.Run(top, nil, "push", pushTarget, branch+":"+branch); pushErr != nil {
-				// If non-fast-forward because origin changed in the meantime, retry (3d015eda)
+				// If non-fast-forward because origin changed in the meantime, retry (kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b)
 				if strings.Contains(pushErr.Error(), "non-fast-forward") || strings.Contains(pushErr.Error(), "fetch first") {
 					prevRemoteCommit = theirsCommit
 					continue
 				}
-				// 679a8568: keep finished merge, fail with error
+				// pqstrnpryqytnsrp:d9dad8f703d8a2df32a98fd8fa4120eec4178746796c48fd314877a48221190c: keep finished merge, fail with error
 				return 2, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
 			}
 			// Update local remote-tracking ref
 			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, newHead)
 		}
 
-		// 03a9f4ea, 42c06b8d: set or replace origin URL once exchange succeeded
+		// gktszmytmyzwvrvq:08809a42d45d7fa104f1903627af95c8f3df3618783ca271ea1b23f539fce7fe, mjwgpvrxjwnjgsjg:d3f5f38d1e7b5c5e7f0e675f2a8f1fe7c742551272d5e36119e64e9b0a960a32: set or replace origin URL once exchange succeeded
 		if givenURL != "" {
 			if hasOrigin {
 				_, _ = gitx.Run(top, nil, "remote", "set-url", "origin", givenURL)
@@ -588,7 +588,7 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 				return 2, nil, nil, "", nil, fmt.Errorf("named term is not in conflict")
 			}
 		}
-		// 1e2a9453, 621e1835: all conflicts of both kinds must be decided in one call
+		// hyjtsmnkhwzrgntn:75ae3e994b9c392ef464189d2eade769aafe0a56f32ec49858d5a3bed1e03412, pjhyhrknwmmvgsvg:4a9174f59176677589c77399a813c8eef3aa565fe99f407a355dcfb924d54d2d: all conflicts of both kinds must be decided in one call
 		if len(choices) != len(plan.Conflicts) || len(termChoices) != len(plan.TermConflicts) {
 			return 1, nil, nil, "", nil, nil
 		}
@@ -664,13 +664,13 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 		return 2, nil, nil, "", nil, errors.New("field options on sync/merge require --mine/--theirs or --mine-term/--theirs-term")
 	}
 
-	// 95874d63: never ask if SHALL_AGENT is set, --json, not a terminal, or plumbing merge
+	// snrqmxpkknyhgrtw:a4cc1504f5a7f1c124082ab6f34ea3360f55980b6ce08889168a713e0140fb42: never ask if SHALL_AGENT is set, --json, not a terminal, or plumbing merge
 	isTTY := a.forceInteractive || (IsTerminal(a.Stdin) && IsTerminal(a.Stdout))
 	if !allowInteractive || p.Bools["json"] || os.Getenv("SHALL_AGENT") != "" || !isTTY {
 		return 1, nil, nil, "", nil, nil
 	}
 
-	// Interactive resolution (69c7cee1, c12110c6, 0729f67f, 621e1835)
+	// Interactive resolution (pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60, whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913, gqjszpqzsszpswxq:deebc8e2a51a317106fd402106095047e5206cb7803fbe2e6c91831376e1984e, pjhyhrknwmmvgsvg:4a9174f59176677589c77399a813c8eef3aa565fe99f407a355dcfb924d54d2d)
 	tx.Lock.Release()
 	reader := bufio.NewReader(a.Stdin)
 	decisions := map[string]repo.ConflictDecision{}
@@ -930,8 +930,8 @@ func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPat
 }
 
 // editConflictInEditor opens the Git editor on a temp file outside the repo with conflict markers.
-// Reuses existingPath when retrying so edited text is never lost (def799d0).
-// Ref: 3c02b325, ee0d1129, def799d0, 185e5237, bf0d5c2b
+// Reuses existingPath when retrying so edited text is never lost (xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33).
+// Ref: kwgjvkjnmnrkmpmp:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177, yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a, xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33, hrnynjkqznqnrwgv:e4a2b07fd66875c53c0cc1882d94e0162740dd8fbfb8b4d8690da9c32b679375, vzgxnwjvjtzhwtzz:7dee2ab5026d99250fb7c1bc7d11b68ae0e841efa706b43e47ccc0c8074d0080
 func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, existingPath string) (string, *core.Requirement, error) {
 	m, t := c.Mine.Req, c.Theirs.Req
 	tfPath := existingPath
@@ -958,15 +958,15 @@ func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, ex
 		writeField("labels", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
 		writeField("rationale", m.Rationale, t.Rationale)
 
-		// Differing links (ee0d1129: one line each)
+		// Differing links (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: one line each)
 		if !reflect.DeepEqual(m.Links, t.Links) {
 			writeField("links", formatLinksForEditor(m.Links), formatLinksForEditor(t.Links))
 		}
-		// Differing illustrations (ee0d1129: one line each)
+		// Differing illustrations (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: one line each)
 		if !reflect.DeepEqual(m.Attachments, t.Attachments) {
 			writeField("attachment", formatAttsForEditor(m.Attachments), formatAttsForEditor(t.Attachments))
 		}
-		// Differing binding attachments (ee0d1129: one line each)
+		// Differing binding attachments (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: one line each)
 		if !reflect.DeepEqual(m.Content.Attachments, t.Content.Attachments) {
 			writeField("content.attachment", formatAttsForEditor(m.Content.Attachments), formatAttsForEditor(t.Content.Attachments))
 		}
@@ -1020,7 +1020,7 @@ func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, ex
 		return tfPath, nil, errors.New("conflict markers still present in edited file")
 	}
 
-	// Build allowed pools for links and attachments (ee0d1129: can only be kept or removed)
+	// Build allowed pools for links and attachments (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: can only be kept or removed)
 	allowedLinks := map[string]core.Link{}
 	for _, l := range m.Links {
 		allowedLinks[l.String()] = l
@@ -1254,7 +1254,7 @@ func formatCustomValForEditor(cfg *core.Config, req *core.Requirement, key strin
 	return ""
 }
 
-// computeIncomingAffected reports affected requirements for changes arriving via sync or plumbing merge (2c1bf788).
+// computeIncomingAffected reports affected requirements for changes arriving via sync or plumbing merge (jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727).
 func computeIncomingAffected(before, after *repo.Repository) []repo.Finding {
 	if before == nil || after == nil {
 		return nil

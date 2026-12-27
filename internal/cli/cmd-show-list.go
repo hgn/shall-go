@@ -12,7 +12,7 @@ import (
 )
 
 // cmdShow implements `shall show <id|anchor> [--full] [--log] [--versions] [--snapshot <snap>] [--attachment <name>] [--json]`.
-// Ref: 35dc008b, 17a33378, d77f6bab, a218505b, 4c258b43, 6d687d72, 841b95ec, c36ea1db, 08df60f4, 02cbb603, 9a6f72c2, f80ad265, 0eee12d3
+// Ref: knxwggrvykwthnjy:990dceed41b4a19b873d8e6fd239223d2a09aca44f67d7a15e4bd6d84ce11612, hqtkkkqrwyrpmhrj:ad2b36fdbefd2e4457d932537546f5090ca420cce6bada5cfb3893c0605ec968, xqqzpvtvwxtwyphk:fecb171beca281b7c1b04c4fdc532a65c9e3ed1e4ee55053df6433f57eef09f8, tjhrngnvzjkyjmwv:d7b9c7bc3a734d9629273a1eb5e94b347a1c32034da30652a9f898f00b5e858b, mwjnrvmkrskwvrpw:506bbd7f504a2e5afbfcc552016ab52c87bbe153bdace9f414753f0882c82a77, pxprqxqjzywphnwy:039476b2e82c66c7df764162fcb2b1fee009c24f678cf906b8ec2bfe561a9dd3, rmhvsnywhswvkrhv:fce8b0811f505589d82b145df6206a0761a2ec83847b9d32845cbf5b025f5c2e, wkpythxvvhqwrkng:9455bd2605fc96a19f0a417afcf0f467254347bcd54b424466b5c29c23790ede, grxzpgzmtvsjpxzr:93621ae7f513d879b129c5f412a86199b2a03886d4293fe32ee8d79d6663b52c, gjwvvpgkskvrhzmx:bea75c13a65555806c3e82bf84ba3d81bb167892dc6bbb52b0c4f7e085ae38b7, stpzqjwjrvsqjhhn:45f2c71841a5e68e66f657f9a884697acbac71f30e6ab598d66a9bbc6f60ae75, zrgtxjpnkwqjhtmp:27fe6dc1e9d06f58c803d7243dbf1764f706458c0143b0304d84130da8720e86, gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497
 func (a *App) cmdShow(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "full", IsBool: true},
@@ -96,7 +96,7 @@ func (a *App) cmdShow(args []string) (int, error) {
 	// Handle --attachment <name>
 	if p.HasFlag("attachment") {
 		attName := p.Flags["attachment"]
-		// Content attachments first, then current illustrations (6d687d72)
+		// Content attachments first, then current illustrations (pxprqxqjzywphnwy:039476b2e82c66c7df764162fcb2b1fee009c24f678cf906b8ec2bfe561a9dd3)
 		var found *core.Attachment
 		for i := range displayContent.Attachments {
 			if displayContent.Attachments[i].Name == attName {
@@ -144,7 +144,7 @@ func (a *App) cmdShow(args []string) (int, error) {
 		return 0, nil
 	}
 
-	// Collect requirement-specific errors (0eee12d3)
+	// Collect requirement-specific errors (gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497)
 	var reqErrors []repo.Finding
 	reqErrors = append(reqErrors, extraErrors...)
 	if !p.HasFlag("snapshot") && lr.Partner == "" {
@@ -152,7 +152,7 @@ func (a *App) cmdShow(args []string) (int, error) {
 		reqErrors = append(reqErrors, chk.ErrorsForRequirement(fullID)...)
 	}
 
-	// view-attachments notice (f80ad265)
+	// view-attachments notice (zrgtxjpnkwqjhtmp:27fe6dc1e9d06f58c803d7243dbf1764f706458c0143b0304d84130da8720e86)
 	var notices []repo.Finding
 	allAtts := append(append([]core.Attachment(nil), displayContent.Attachments...), lr.Req.Attachments...)
 	if len(allAtts) > 0 {
@@ -282,7 +282,7 @@ func (a *App) printShowText(r *repo.Repository, lr *repo.LoadedReq, c core.Conte
 			fmt.Fprintf(a.Stdout, "  %s: %s\n", Shorten(vh, verLen), firstLine(lr.Versions[vh].Text))
 		}
 	}
-	// Mention omitted parts (95081a76)
+	// Mention omitted parts (sngrhtqptwnjxtzm:8810025a823a13aa404b2c09711df241efa3f654a577ba5d2f9ea4a288863031)
 	if omitted, ok := reqMap["omitted"].([]string); ok && len(omitted) > 0 {
 		fmt.Fprintf(a.Stdout, "\nomitted: %s\n", strings.Join(omitted, ", "))
 	}
@@ -304,7 +304,7 @@ func firstLine(s string) string {
 }
 
 // cmdList implements `shall list [--all] [--full] [--group <g>] [--labels <l,...>] [--filter <cel>] [--snapshot <snap>] [--json]`.
-// Ref: 3f849acd, dbff1972, 47aefd73, 27959235, 3a101e90, df81f10f, 8421ea2d, 85f8f869, 30f9c618, 40a48696, cd619d54, da9c485a, cf53738b
+// Ref: kzrmstwxtwyqygps:27fdff2b35a14dc9f2ff3d54524b1c79655d7b017113f921b65a538c6a5bb909, xvzzhsqjqgwyyrsk:0a9a3901c92a173182dde8d08c441051185d98c19b0b74361efa1d661e44e82f, mqtyzxqktrhvjqmq:4b4953cb772ee2a896c4b65cd4bac44ba29a560535bcd710f64ed870aaa9ff78, jqsnsjknhvhkhhmy:defdb12590787d1d3e87ec75bac40913c04c64338c30c2625a7d17e956330b9a, kthghysgktwxtjzv:45e69264915e8251c4d79f0ae4b7a0647114c2fbdb77d95580b279f6408b8383, xzrhzhgzkxstvptp:b972064f277adc891406ea987051ae3f66fc6c4b5e64a1c076f8f44f215f1fb2, rmjhytjxwsvzsmjn:8410483745f6f9c11104d0802ad44067b1f701affd64be408add369b2c87da02, rnzrzrpsxskwnhpn:724c150fdd01d870e20341620a06e5ea9d13e48eadf2ecb84f7990b36537f937, kgzswphrkphkryjs:d6a2c3e254cc9b85ae1bbfc04b2de4a7b466fca25f899ff081e6f4310e7ab890, mgtmrpspyrnhtgtk:115019c6d2dc4e6a4d7ffc2be426b5788c48559d037b6d78af62a88a3631a118, wxphsxnmkrxwxzkm:c33bb7de656d49130738129d3cabe5de8625ce42751742419d379afdcd166530, xtswmrntrpttjyyh:4a8790a28d45ae4ebe83a7ceb60a26be441241b3f25e71ab3f686f51ea7a63aa, wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e
 func (a *App) cmdList(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "all", IsBool: true},
@@ -348,7 +348,7 @@ func (a *App) cmdList(args []string) (int, error) {
 		cfg = core.DefaultConfig()
 	}
 
-	// Validate --group and --labels against configuration (df81f10f)
+	// Validate --group and --labels against configuration (xzrhzhgzkxstvptp:b972064f277adc891406ea987051ae3f66fc6c4b5e64a1c076f8f44f215f1fb2)
 	var filterGroup []string
 	if p.HasFlag("group") {
 		gp, err := core.ParseGroupPath(p.Flags["group"])
@@ -391,7 +391,7 @@ func (a *App) cmdList(args []string) (int, error) {
 		celEval = fn
 	}
 
-	// Collect all parseable requirements sorted by group then ID (30f9c618)
+	// Collect all parseable requirements sorted by group then ID (kgzswphrkphkryjs:d6a2c3e254cc9b85ae1bbfc04b2de4a7b466fca25f899ff081e6f4310e7ab890)
 	var allReqs []*repo.LoadedReq
 	for _, lr := range viewRepo.Reqs {
 		if lr.Req == nil {
@@ -401,7 +401,7 @@ func (a *App) cmdList(args []string) (int, error) {
 	}
 	sort.Slice(allReqs, func(i, j int) bool {
 		gi, gj := allReqs[i].Req.Group, allReqs[j].Req.Group
-		// Requirements without a group come last (30f9c618)
+		// Requirements without a group come last (kgzswphrkphkryjs:d6a2c3e254cc9b85ae1bbfc04b2de4a7b466fca25f899ff081e6f4310e7ab890)
 		if len(gi) == 0 && len(gj) > 0 {
 			return false
 		}
@@ -414,7 +414,7 @@ func (a *App) cmdList(args []string) (int, error) {
 		return allReqs[i].ID < allReqs[j].ID
 	})
 
-	// Filter by --group, --labels, and --filter (a15ebde4: filter evaluated including rejected/retired)
+	// Filter by --group, --labels, and --filter (thnyvxymwnwzrnxy:c58fd68967e6473b4f63d5e2aba8c5460df98647d7a4b2673b48741eea9a6fec: filter evaluated including rejected/retired)
 	var matched []*repo.LoadedReq
 	endedCount := 0
 	for _, lr := range allReqs {
@@ -493,7 +493,7 @@ func (a *App) cmdList(args []string) (int, error) {
 		return 0, WriteJSON(a.Stdout, out)
 	}
 
-	// Text table output (da9c485a, cf53738b)
+	// Text table output (xtswmrntrpttjyyh:4a8790a28d45ae4ebe83a7ceb60a26be441241b3f25e71ab3f686f51ea7a63aa, wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e)
 	a.printListTable(viewRepo, matched)
 	if listSnapshots && len(r.Snapshots) > 0 {
 		fmt.Fprintln(a.Stdout, "\nSnapshots:")

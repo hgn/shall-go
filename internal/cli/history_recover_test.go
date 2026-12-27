@@ -36,7 +36,7 @@ func TestHistoryAndRecover(t *testing.T) {
 	_ = json.Unmarshal([]byte(out), &newResp)
 	id := newResp.Changed[0].ID
 
-	// Valid repo: recover is a no-op (9b92cf20)
+	// Valid repo: recover is a no-op (svsjwzjgjwwgmjss:a23481a9b1168feb83cf4093ba9828cd546b9e57f7d8a8a26ca81a92b426803a)
 	code, out, _ = runCLI(t, dir, "", "recover", "--json")
 	if code != 0 || !strings.Contains(out, `"commit":null`) {
 		t.Fatalf("expected no-op recover: code=%d out=%s", code, out)
@@ -51,14 +51,14 @@ func TestHistoryAndRecover(t *testing.T) {
 	// Also add an uncommitted change
 	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte("corrupt\n"), 0644)
 
-	// Recover without --discard must fail (41088d6c)
+	// Recover without --discard must fail (mhgrrxpwxnjtyxrq:97f4025a3d25ce8071353dc131cc814cbf70f2011677b6b5ba01bb62e145d619)
 	code, out, _ = runCLI(t, dir, "", "recover", "--json")
 	if code != 2 {
 		t.Fatalf("expected exit 2 without --discard, got %d", code)
 	}
 	validateJSONSchema(t, "error", []byte(out))
 
-	// Recover --discard --dry-run succeeds without committing (a1d3afef)
+	// Recover --discard --dry-run succeeds without committing (thxktzyzxjmwrhwm:0c6fd4375486346ffd9c2fae1e2242b5f01a07b51f3b7de7d8a08cac446345c5)
 	code, out, _ = runCLI(t, dir, "", "recover", "--discard", "--dry-run", "--json")
 	if code != 0 || !strings.Contains(out, `"commit":null`) || !strings.Contains(out, `"shall.index"`) {
 		t.Fatalf("dry-run recover unexpected: code=%d out=%s", code, out)
@@ -72,7 +72,7 @@ func TestHistoryAndRecover(t *testing.T) {
 	}
 	validateJSONSchema(t, "recover", []byte(out))
 
-	// check --history should now succeed with history-repaired notice (76a9cf94)
+	// check --history should now succeed with history-repaired notice (qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e)
 	code, out, _ = runCLI(t, dir, "", "check", "--history", "--json")
 	if code != 0 || !strings.Contains(out, `"history-repaired"`) {
 		t.Fatalf("expected history-repaired notice: code=%d out=%s", code, out)

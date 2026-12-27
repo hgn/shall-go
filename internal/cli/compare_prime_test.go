@@ -50,7 +50,7 @@ func TestSnapshotDiffAndOutdated(t *testing.T) {
 	}
 	validateJSONSchema(t, "snapshot-new", []byte(out))
 
-	// Duplicate snapshot name must fail (af743351)
+	// Duplicate snapshot name must fail (tzqmkknhjkzhrkhv:b9b857b952596fed22b66a8dd56528363741b529d77287fb29cdebd276635f13)
 	code, out, _ = runCLI(t, dir, "", "snapshot", "new", "--name", "r1", "--json")
 	if code != 2 {
 		t.Fatalf("expected failure on duplicate snapshot name, got %d", code)

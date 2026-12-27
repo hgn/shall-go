@@ -26,7 +26,7 @@ type WriteTx struct {
 }
 
 // BeginWrite acquires the repository lock, checks clean Shall files and pre-check integrity.
-// Caller MUST call tx.Close() (typically via defer).
+// Caller MUST call tx.Close (typically via defer).
 // Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
 func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
 	releaseSig := gitx.GuardSignals()
@@ -260,7 +260,7 @@ func (tx *WriteTx) UpdateIndexEntry(id, head string) error {
 // ComputeAffectedNotice finds draft/active requirements that refine or depend-on any requirement
 // whose content changed or whose status became rejected/retired, excluding requirements whose
 // content was changed by the same command.
-// Ref: 08e639c6, 51042f3c, ae6def78
+// Ref: grypkswppzyzwhzg:c9fab3c5b8bab2e63d4e6d3402107a3bfe98680df159514b4c2867e468483e3f, nhgmjzkwzzvgtxhs:ec1ebac6aa9d0beb02db6d4fa461e85ada3776dfbb6006ebbc3bffbe377bbd39, typxyzqrqttvmjmp:f59fba60f2b8ed87920d3a41b9dbd5ff5aa6d1f3240c23666733bd416fb46617
 func ComputeAffectedNotice(after *Repository, triggerIDs map[string]bool, contentChangedIDs map[string]bool) *Finding {
 	if len(triggerIDs) == 0 {
 		return nil

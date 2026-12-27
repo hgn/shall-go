@@ -40,7 +40,7 @@ var fieldFlagSpecs = []FlagSpec{
 }
 
 // cmdNew implements `shall new --text <text> [<field option>]... -m <message>`.
-// Ref: 61a4b040, 03df4615, 08782314, 2668ec5a, 59ecb407, c8df6b69
+// Ref: phtmvgmgstvrynnz:830bfbca573700e0195ed8a3c474559682a4cf94cff4f85a458f96eecc164afe, gkxzmphnmwjsyhpy:52f30f37c9289cddcdacd5d0dbd3a0cf50671aa973b73bace42a815a91cd3479, grqrjkhmjxmxswxg:5855c6720d73941a95c734adda67de016bfc9d794daf63bc4a6169fcda8bbb94, jpprywntqtmnznnh:5c2675b77466a08c2f41f6c97275d7782ff162681c156359350aec5b047136f0, nsywvmgqjrthmgst:ee7f53b88ba7de65efa085ecea2afb99111121d564f84f06b69b749c4c700025, wrxzpvpsjnsrsmkj:9808f2c335a468cc51d04ebdba63bade14f3e5a908633679131bd951685942e5
 func (a *App) cmdNew(args []string) (int, error) {
 	p, err := ParseFlags(args, fieldFlagSpecs, true, a.Stdin, false)
 	if err != nil {
@@ -181,7 +181,7 @@ func buildNewRequirement(r *repo.Repository, p *ParsedArgs, author, agent string
 		}
 	}
 
-	// Validate custom field options and populate all non-retired declared custom fields (08782314, a9e2e4a4)
+	// Validate custom field options and populate all non-retired declared custom fields (grqrjkhmjxmxswxg:5855c6720d73941a95c734adda67de016bfc9d794daf63bc4a6169fcda8bbb94, tsyjymtmjnrtnmqy:aa2ed8f89f50017f6e32d14c790e58f1dc643f898048804a46266316f535146c)
 	for k := range p.CustomFlags {
 		decl, ok := cfg.Fields[k]
 		if !ok {
@@ -274,7 +274,7 @@ func buildNewRequirement(r *repo.Repository, p *ParsedArgs, author, agent string
 }
 
 // cmdModify implements `shall modify <id|anchor> <field option>... -m <message>`.
-// Ref: 1eaab18d, aa988fc1, c797cce7, 58a76c1b, b04886dd, 7a034d31, 820ec13d, 08e639c6, 51042f3c, b194225a
+// Ref: hyttvhrxhrvrwpzv:213745493ea7799816bb6a0eb801c4fe516a1a2e967f0a4b2f19cebe15de2370, ttsrrzwhxsqwnvyy:1c519e8b0aae2734d1b8354e24f600537595e32a8d888c3e38c488f80da154a1, wqsqwwyqgprmjnjn:2ce66d986a1aa7bb14f9d0c6e04f310a8fe002a2b2b6f1cacea7960c17f7e695, nrtqpwhvvjqvzjhm:5b47e1ae7c1f191722c182cd3528e8cd02d593a0e792f013e59642aebc058b8a, vgmrrpxxhyssrnpk:555479cb790f6286b6c6f8fc049c2de75cd3912d75f748a99922f2e18c67de16, qtgkmxkhhmgtxtrg:88d2a051dda1a70ce0e362ba9fcac373883a8f3c2d0015953afc60def13be4a1, rjgywhkxkpymgymw:4d7131801257afed000b7f72beafd148bab231d1a3866e8387bec7d3a01dd19a, grypkswppzyzwhzg:c9fab3c5b8bab2e63d4e6d3402107a3bfe98680df159514b4c2867e468483e3f, nhgmjzkwzzvgtxhs:ec1ebac6aa9d0beb02db6d4fa461e85ada3776dfbb6006ebbc3bffbe377bbd39, vhsmjjntrxnjkkvs:7573118e4007d525a273e1e9033c1366e81e54101dea8c9032d72059c5308387
 func (a *App) cmdModify(args []string) (int, error) {
 	p, err := ParseFlags(args, fieldFlagSpecs, true, a.Stdin, false)
 	if err != nil {
@@ -326,7 +326,7 @@ func (a *App) cmdModify(args []string) (int, error) {
 	}
 	contentChanged := newVer != oldVer
 	if !changed && !contentChanged {
-		// No-op (7a034d31, a233a30d)
+		// No-op (qtgkmxkhhmgtxtrg:88d2a051dda1a70ce0e362ba9fcac373883a8f3c2d0015953afc60def13be4a1, tjkktkgxqmxjksqk:33ffeec7f85923cff9524b95559372b7245cd71a57dff47a2f9cbd74f7dd63b7)
 		sn := gitx.SyncNeeded(tx.Repo.Root)
 		if p.Bools["json"] {
 			return 0, WriteJSON(a.Stdout, mutateOutput{
@@ -409,7 +409,7 @@ func (a *App) cmdModify(args []string) (int, error) {
 }
 
 // resolveWritableTarget resolves <id> or <id>:<version> for write commands,
-// rejecting partner requirements (d9003a2c) and non-current anchors (aa988fc1).
+// rejecting partner requirements (xsggktjwthjtzwxx:e271d322486cc86fec0f6bf7ba57d5867d725698a1e425158d7d4cb2fbd164d8) and non-current anchors (ttsrrzwhxsqwnvyy:1c519e8b0aae2734d1b8354e24f600537595e32a8d888c3e38c488f80da154a1).
 func resolveWritableTarget(r *repo.Repository, arg string) (*repo.LoadedReq, error) {
 	idPart := arg
 	verPart := ""
@@ -465,7 +465,7 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 			}
 			newF = f
 			if newF == "" {
-				// c797cce7: empty --formal also clears formal-language
+				// wqsqwwyqgprmjnjn:2ce66d986a1aa7bb14f9d0c6e04f310a8fe002a2b2b6f1cacea7960c17f7e695: empty --formal also clears formal-language
 				newFL = ""
 			}
 		}
@@ -565,7 +565,7 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 		if decl.Content {
 			cur, present := req.Content.Custom[name]
 			if !present && val == decl.Default {
-				// 58a76c1b: setting a missing custom field to its default is no change
+				// nrtqpwhvvjqvzjhm:5b47e1ae7c1f191722c182cd3528e8cd02d593a0e792f013e59642aebc058b8a: setting a missing custom field to its default is no change
 				continue
 			}
 			if present && cur == val {

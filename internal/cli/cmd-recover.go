@@ -13,7 +13,7 @@ import (
 )
 
 // cmdRecover implements `shall recover [--history] [--discard] [--dry-run] [-m <message>] [--json]`.
-// Ref: 23527771, 243b524a, 41088d6c, 5a9077ed, 642d5eb9, 9224a0ec, 9b92cf20, a1d3afef, e5c3f73d, ef553daa, 499c8a20, f4ed3f16
+// Ref: jknjqqqhpvhvvnyw:9a39fa2c4d650626bc7c7f94bec9cb389ef60d238ed1ef9c89ad24a20b455134, jmkvnjmtqzryvjgn:a7b9d68387b8b1c85fcb56729d4e514f03da00ca9aad1d31bf91258b8b9e8f06, mhgrrxpwxnjtyxrq:97f4025a3d25ce8071353dc131cc814cbf70f2011677b6b5ba01bb62e145d619, ntsgqqyxtkxkvnym:011633fb0635010f17417ce289e2fa69df2cea724db43b7bc8879ecf3a341308, pmjxnyvskzqrpsry:d5323d023749b1e6f5303227729bad4074a5ada9420204bcdd6f4e82cceda547, sjjmtgywpptjnjth:c5d47fe3f253c585d7c219f555abc9b192b987dca1595f7ae090acc169ffa5d9, svsjwzjgjwwgmjss:a23481a9b1168feb83cf4093ba9828cd546b9e57f7d8a8a26ca81a92b426803a, thxktzyzxjmwrhwm:0c6fd4375486346ffd9c2fae1e2242b5f01a07b51f3b7de7d8a08cac446345c5, ynwkzqkxmprhggyv:225478d7734c9555660459e69d88538459c2d1dedf40bc6189b362b9cffd04da, yznnkxttmhsmwqrs:f19ae409a7660fd145595669f3de8a558476e7ef2c0113566b6fd93254e070b4, msswrtjgjgjqppgq:6439c33be6604c622efd1028fa4efaf2d1f62194c85d57b10178b5c0ce669cd5, zmyxkzhpgrnnwjyg:5226118a454728e8feca16efbfb00ebb3bfaa0eff1cf568ca0cb87cf6a40e0d7
 func (a *App) cmdRecover(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "history", IsBool: true},
@@ -58,7 +58,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return 2, err
 	}
 
-	// ef553daa: fail if current commit has an unknown spec-version
+	// yznnkxttmhsmwqrs:f19ae409a7660fd145595669f3de8a558476e7ef2c0113566b6fd93254e070b4: fail if current commit has an unknown spec-version
 	if _, err := repo.OpenAtCommit(top, head, common); err != nil {
 		var unk *core.UnknownSpecVersionError
 		if errors.As(err, &unk) {
@@ -66,7 +66,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		}
 	}
 
-	// 41088d6c: fail if uncommitted changes exist unless --discard
+	// mhgrrxpwxnjtyxrq:97f4025a3d25ce8071353dc131cc814cbf70f2011677b6b5ba01bb62e145d619: fail if uncommitted changes exist unless --discard
 	dirty, err := gitx.ShallUncommittedFiles(top)
 	if err != nil {
 		return 2, err
@@ -75,7 +75,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return 2, fmt.Errorf("uncommitted changes in Shall files (use --discard to throw them away): %s", strings.Join(dirty, ", "))
 	}
 
-	// Follow first parents from HEAD (23527771)
+	// Follow first parents from HEAD (jknjqqqhpvhvvnyw:9a39fa2c4d650626bc7c7f94bec9cb389ef60d238ed1ef9c89ad24a20b455134)
 	out, err := gitx.Run(top, nil, "--no-replace-objects", "rev-list", "--first-parent", "HEAD")
 	if err != nil {
 		return 2, err
@@ -106,7 +106,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		} else {
 			cr, oerr := repo.OpenAtCommit(top, c, common)
 			if oerr != nil {
-				// ef553daa: skip earlier commits with unknown spec-version
+				// yznnkxttmhsmwqrs:f19ae409a7660fd145595669f3de8a558476e7ef2c0113566b6fd93254e070b4: skip earlier commits with unknown spec-version
 				takenBack = append(takenBack, c)
 				continue
 			}
@@ -123,7 +123,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return 2, errors.New("no valid commit found to recover to")
 	}
 
-	// Verify that with --history, restoring targetCommit on top of HEAD would be sound (e5c3f73d)
+	// Verify that with --history, restoring targetCommit on top of HEAD would be sound (ynwkzqkxmprhggyv:225478d7734c9555660459e69d88538459c2d1dedf40bc6189b362b9cffd04da)
 	if p.Bools["history"] && targetCommit != head {
 		// Check if any nearest sound ancestor of HEAD (e.g. from a side branch of a merge)
 		// has entries/snapshots not present in targetCommit.
@@ -140,12 +140,12 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		discarded = []string{}
 	}
 
-	// 9b92cf20: valid repository without uncommitted changes -> no-op
+	// svsjwzjgjwwgmjss:a23481a9b1168feb83cf4093ba9828cd546b9e57f7d8a8a26ca81a92b426803a: valid repository without uncommitted changes -> no-op
 	if targetCommit == head && len(discarded) == 0 {
 		return a.outputRecover(p.Bools["json"], top, nil, head, takenBack, discarded)
 	}
 
-	// a1d3afef: --dry-run only shows what would happen
+	// thxktzyzxjmwrhwm:0c6fd4375486346ffd9c2fae1e2242b5f01a07b51f3b7de7d8a08cac446345c5: --dry-run only shows what would happen
 	if p.Bools["dry-run"] {
 		return a.outputRecover(p.Bools["json"], top, nil, targetCommit, takenBack, discarded)
 	}

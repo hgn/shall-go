@@ -14,7 +14,7 @@ import (
 
 // cmdDiff implements `shall diff --since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>]`
 // and `shall diff <anchor> <anchor>`.
-// Ref: 4e9b992a, e7716eaa, 12b0dbc7, 6c424574, 6ab403c0, 80b795e2, f8f50e77, 3f9022d2, 1bca116b, 0a652fea, a8207560, 42beaf88, 4e5eda69, e684e845
+// Ref: mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1, yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163, hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb, pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb, ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584, rgvqsnyjjmptkvxh:bc54a1687d1bf4abfc9f4b61e6dc62b387c5b5ec1fdbb036a94eea647c7982c3, zrzngyqqxpzmpqsn:228b2e475d75837f414b24fbbf1ab04630b5ddeecdc1939666af721d454fa6af, kzsgjjxjqjgktzwx:5047d3e78dd25fccf4f2ec4372432d7720869b9306f1bde13706319430cc026c, hvwthhpvwyhwrqkh:9f6c420cb0ddccf842627335c5fd7ba12ba5794effe739a89d2db6d9d12bb11f, gtpnjzytstjvhhtz:5b7ada49dcb1baad42b6e7fdad4f3e627186c18043d5ec2396dc201a5c022c57, trjgqnpghhqythtx:5945a3e864f884accc800902ce08fa4a4d6b86436c94b946131a138db98421bc, mjvytzrrqtvxsqhp:ffc791d9426cdbf9ddf55f7b039e22a7757eaa5cd311b531ef5508126b4d64e4, mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4, yprmyrmnvvsgntqw:de3141aba02857035e9c0343c88ddb24a5907a8eac2744d52b7b180fd2607164
 func (a *App) cmdDiff(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "since-snapshot"},
@@ -46,11 +46,11 @@ func (a *App) cmdDiff(args []string) (int, error) {
 	}
 
 	if hasStateOpts {
-		// e7716eaa: state options cannot be combined with positional anchor arguments
+		// yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163: state options cannot be combined with positional anchor arguments
 		if len(p.Args) > 0 {
 			return 2, errors.New("diff state options cannot be combined with anchor arguments")
 		}
-		// 4e9b992a: exactly one --since-* option, at most one --until-* option
+		// mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1: exactly one --since-* option, at most one --until-* option
 		if sinceCount > 1 {
 			return 2, errors.New("only one of --since-snapshot, --since-commit, and --since-branch may be given")
 		}
@@ -128,7 +128,7 @@ func (a *App) cmdDiff(args []string) (int, error) {
 			r2 = cr
 			toRef = map[string]any{"commit": hash}
 		default:
-			// 4e9b992a: without a second state, compare with the checked-out commit; to is null in JSON (4e5eda69)
+			// mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1: without a second state, compare with the checked-out commit; to is null in JSON (mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4)
 			head, herr := gitx.HeadCommit(r.Root)
 			if herr != nil {
 				return 2, herr
@@ -144,7 +144,7 @@ func (a *App) cmdDiff(args []string) (int, error) {
 		return a.diffStates(r1, r2, fromRef, toRef, append(errs1, errs2...), jsonMode)
 	}
 
-	// e7716eaa: positional arguments are two anchors
+	// yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163: positional arguments are two anchors
 	if len(p.Args) != 2 {
 		return 2, errors.New("usage: shall diff --since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>] | shall diff <anchor> <anchor>")
 	}
@@ -178,7 +178,7 @@ func openCommitForCompare(r *repo.Repository, ref string) (*repo.Repository, str
 }
 
 func openExactCommitForCompare(r *repo.Repository, commit string) (*repo.Repository, string, error) {
-	// 12b0dbc7: fail if the commit contains no Shall repository
+	// hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb: fail if the commit contains no Shall repository
 	if !repo.HasFileInCommit(r.Root, commit, "shall.toml") {
 		return nil, "", fmt.Errorf("commit %s does not contain a Shall repository", commit)
 	}
@@ -273,7 +273,7 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 	}
 	var changedList []diffChanged
 
-	// Track IDs whose content differs or that became rejected/retired (including partners, a8207560)
+	// Track IDs whose content differs or that became rejected/retired (including partners, trjgqnpghhqythtx:5945a3e864f884accc800902ce08fa4a4d6b86436c94b946131a138db98421bc)
 	triggerTargets := map[string]bool{}
 	sameContent := map[string]bool{}
 
@@ -316,7 +316,7 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 		}
 	}
 
-	// Include partners when looking for the cause of affected (a8207560)
+	// Include partners when looking for the cause of affected (trjgqnpghhqythtx:5945a3e864f884accc800902ce08fa4a4d6b86436c94b946131a138db98421bc)
 	for id, pr1 := range r1.PartnerReqs {
 		pr2, ok := r2.PartnerReqs[id]
 		if !ok || pr1.Req == nil || pr2.Req == nil {
@@ -330,7 +330,7 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 	}
 
 	// Affected: content same in both states, draft or active in second state,
-	// refines or depends-on a requirement in triggerTargets (1bca116b, 0a652fea)
+	// refines or depends-on a requirement in triggerTargets (hvwthhpvwyhwrqkh:9f6c420cb0ddccf842627335c5fd7ba12ba5794effe739a89d2db6d9d12bb11f, gtpnjzytstjvhhtz:5b7ada49dcb1baad42b6e7fdad4f3e627186c18043d5ec2396dc201a5c022c57)
 	type diffAffected struct {
 		ID    string      `json:"id"`
 		Links []core.Link `json:"links"`
@@ -426,7 +426,7 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 }
 
 // diffNonContentFields compares all non-content fields between r1 and r2.
-// Ref: 3f9022d2, 4e5eda69
+// Ref: kzsgjjxjqjgktzwx:5047d3e78dd25fccf4f2ec4372432d7720869b9306f1bde13706319430cc026c, mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
 func diffNonContentFields(r1, r2 *core.Requirement) []string {
 	var fields []string
 	if r1.Status != r2.Status {

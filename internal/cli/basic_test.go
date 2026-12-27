@@ -129,7 +129,7 @@ func TestNewModifyShowListAndFilter(t *testing.T) {
 	}
 	validateJSONSchema(t, "modify", []byte(out))
 
-	// Modifying with stale anchor fails (aa988fc1)
+	// Modifying with stale anchor fails (ttsrrzwhxsqwnvyy:1c519e8b0aae2734d1b8354e24f600537595e32a8d888c3e38c488f80da154a1)
 	code, out, _ = runCLI(t, dir, "", "modify", id+":"+v1[:6], "--status", "retired", "-m", "stale", "--json")
 	if code != 2 {
 		t.Fatalf("expected failure with stale anchor, got %d", code)

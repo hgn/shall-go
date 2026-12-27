@@ -141,7 +141,7 @@ func TestInitAndCheck(t *testing.T) {
 		t.Errorf("expected pre-commit hook to accept commit with SHALL_COMMIT set: %v", err)
 	}
 
-	// Init inside a git repo that already has commits and no shall.toml fails (e838b86f)
+	// Init inside a git repo that already has commits and no shall.toml fails (yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44)
 	codeRepo := t.TempDir()
 	_, _ = gitx.Run(codeRepo, nil, "init")
 	setupGitConfig(t, codeRepo)

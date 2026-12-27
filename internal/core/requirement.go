@@ -356,7 +356,7 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 		req.Attachments = atts
 	}
 
-	// Check attachment name uniqueness across binding and illustrations (1051292e)
+	// Check attachment name uniqueness across binding and illustrations (hgnhjsjyhksrvxpw:236f23f859f9ec4c80b39754aaac2b5ecc683e38515707a9ba9d4b72b3757a59)
 	attNames := make(map[string]bool)
 	for _, a := range req.Content.Attachments {
 		attNames[a.Name] = true
@@ -393,7 +393,7 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 
 // ParseRequirementLenient parses requirement.toml tolerating unknown keys, unsorted lists,
 // and unnormalized strings so read commands (show, list) can still display a requirement
-// while reporting integrity errors (0eee12d3).
+// while reporting integrity errors (gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497).
 func ParseRequirementLenient(data []byte, fallbackID string) (*Requirement, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {

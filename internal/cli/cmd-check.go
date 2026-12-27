@@ -15,7 +15,7 @@ type checkOutput struct {
 }
 
 // cmdCheck implements `shall check [--history] [--json]`.
-// Ref: f167b82a, 3e985e5a, 7590206c, d9edeeb6
+// Ref: zhpqvrjthhswttry:745281bdb697c0022b3ee83be4f9daef642b1b400c0137a7c8369625a1cbce25, kysrnyntxnzprpzk:36c5d12ec8d785d25a5abbc3fe70c76c2959a59f588fab2e686f569eb1a2e153, qnsgjgpwprjpkgss:f0df3f9b9153fc6092d0b551aeb40c9527459d1643c6815d289d3ca09973a672, xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c
 func (a *App) cmdCheck(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "history", IsBool: true},

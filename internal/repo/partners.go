@@ -22,7 +22,7 @@ type PartnerFetchResult struct {
 
 // FetchPartner clones or updates a bare mirror of the partner repository inside
 // <gitCommonDir>/shall/partners/<sha256(resolvedURL)>.
-// Ref: 4da2f931, 322d4067, 7a7a9e98, c5248c21, fe7dd087, fa1d3461
+// Ref: mxtjzskhmhwmqvrp:059d91e95f4b22ed36b65fa67430fedffc2ca73a3b6a69fccf02be2cf1154865, kjjxmgpqyjrkhjms:df847c7a02a14f2309762eb0f701edb04668a6b6b19b79e19b1b1ea88574b53b, qtqtsysrqrjmxxwk:cddfd3636341df203947d3efffaf7cab2875e453c370e6434d45fccaa682c7fe, wnjmrwjhjvgtzmjk:81fb2377a9aa6e7a531ffaac00fd3dfd38a89c66b40d06d150f3467050da9233, zyqxxgrqnwjjjkqs:2c3d069b6433728f31578da7829d089fe2e03422c70258eeffb36d91f9c6a0c9, zthxkmphnvsjqpwz:cc13ab7fca50931a5c668583a24ea15152d1711e84e92b240ff732149b669a7a
 func FetchPartner(gitCommonDir, baseDir, name, rawURL, recordedCommit string) PartnerFetchResult {
 	res := PartnerFetchResult{Name: name, URL: rawURL}
 	resolved := ResolvePartnerURL(baseDir, rawURL)
@@ -53,7 +53,7 @@ func FetchPartner(gitCommonDir, baseDir, name, rawURL, recordedCommit string) Pa
 			if recordedCommit != "" && HasFileInCommit(cacheDir, recordedCommit, "shall.toml") {
 				if !gitx.IsAncestor(cacheDir, recordedCommit, newTip) {
 					res.Rewritten = true
-					// Keep earlier tip if rewritten (322d4067)
+					// Keep earlier tip if rewritten (kjjxmgpqyjrkhjms:df847c7a02a14f2309762eb0f701edb04668a6b6b19b79e19b1b1ea88574b53b)
 					if oldTip != "" {
 						res.Newest = oldTip
 					}
@@ -104,7 +104,7 @@ func FetchAllPartners(r *Repository) []Finding {
 	for _, rem := range r.Config.Remotes {
 		queue = append(queue, item{decl: rem, baseDir: r.Root})
 	}
-	// Also include partners referenced by snapshots (fa1d3461)
+	// Also include partners referenced by snapshots (zthxkmphnvsjqpwz:cc13ab7fca50931a5c668583a24ea15152d1711e84e92b240ff732149b669a7a)
 	for _, s := range r.Snapshots {
 		if s.Config != nil {
 			for _, rem := range s.Config.Remotes {

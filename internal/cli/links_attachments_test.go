@@ -44,7 +44,7 @@ func TestLinksCyclesAndAffected(t *testing.T) {
 	idA, verA := createReq("Goal A", "hlr")
 	idB, _ := createReq("Rule B", "llr")
 
-	// Target anchor must be refused (2175f6bb)
+	// Target anchor must be refused (jhqnzpvvmtzvtjgh:0ac2dfe51623c136625e52d13d751daa2af7379acfd85f63a37ad7770dac380a)
 	code, out, _ := runCLI(t, dir, "", "link", idB, "refines", idA+":"+verA[:6], "-m", "bad", "--json")
 	if code != 2 {
 		t.Fatalf("expected failure when target is anchor, got %d", code)
@@ -58,14 +58,14 @@ func TestLinksCyclesAndAffected(t *testing.T) {
 	}
 	validateJSONSchema(t, "link", []byte(out))
 
-	// Cycle A depends-on B must fail and leave repo valid (983a7dd2, 15a75a9f)
+	// Cycle A depends-on B must fail and leave repo valid (srktqxxjtqprqzmg:eb63b3edd959f8a6a4e150236299fce3366ed6992bdcea6fce4a55b69545cdf1, hntqntszspykgnpv:f50e185f3b2b13d3522bb1b4ac0dda76e7a29da1b4d83a513160fb105f0fa2a3)
 	code, out, _ = runCLI(t, dir, "", "link", idA, "depends-on", idB, "-m", "cycle", "--json")
 	if code != 2 || !strings.Contains(out, `"link-cycle"`) {
 		t.Fatalf("expected link-cycle failure, got %d %s", code, out)
 	}
 	validateJSONSchema(t, "error", []byte(out))
 
-	// CEL query on links/backlinks (acaa54ed)
+	// CEL query on links/backlinks (twttnmyxyjyjymxy:f80900892207760dfaa96b07dfef9f14e2184d860979303a662d8d90a01d247a)
 	code, out, _ = runCLI(t, dir, "", "list", "--filter", `"llr" in req.labels && req.links.exists(l, l.type == "refines")`, "--json")
 	if code != 0 || !strings.Contains(out, idB) {
 		t.Fatalf("CEL links query failed: %d %s", code, out)
@@ -75,14 +75,14 @@ func TestLinksCyclesAndAffected(t *testing.T) {
 		t.Fatalf("CEL backlinks query failed: %d %s", code, out)
 	}
 
-	// Modifying A reports B as affected (08e639c6)
+	// Modifying A reports B as affected (grypkswppzyzwhzg:c9fab3c5b8bab2e63d4e6d3402107a3bfe98680df159514b4c2867e468483e3f)
 	code, out, _ = runCLI(t, dir, "", "modify", idA, "--text", "Goal A revised", "-m", "revise A", "--json")
 	if code != 0 || !strings.Contains(out, `"affected"`) || !strings.Contains(out, idB) {
 		t.Fatalf("expected affected notice for B, got %d %s", code, out)
 	}
 	validateJSONSchema(t, "modify", []byte(out))
 
-	// Retiring A reports affected + inactive-target (51042f3c, a3237431, b194225a)
+	// Retiring A reports affected + inactive-target (nhgmjzkwzzvgtxhs:ec1ebac6aa9d0beb02db6d4fa461e85ada3776dfbb6006ebbc3bffbe377bbd39, tkjkqmkhqphvhwms:3b8bba50447b205195235192d37cea247890c7b3ec2d32d93c353728a873892d, vhsmjjntrxnjkkvs:7573118e4007d525a273e1e9033c1366e81e54101dea8c9032d72059c5308387)
 	code, out, _ = runCLI(t, dir, "", "modify", idA, "--status", "retired", "-m", "retire A", "--json")
 	if code != 0 || !strings.Contains(out, `"inactive-target"`) {
 		t.Fatalf("expected inactive-target notice, got %d %s", code, out)
@@ -96,7 +96,7 @@ func TestLinksCyclesAndAffected(t *testing.T) {
 	}
 	validateJSONSchema(t, "unlink", []byte(out))
 
-	// Unlinking again fails (19b3f9ff)
+	// Unlinking again fails (hsvkzszzktyjyqqm:19285eac8f7100bed83effba6cbbe226d552b379bfb630f6123e31f844a82dec)
 	code, out, _ = runCLI(t, dir, "", "unlink", idB, "refines", idA, "-m", "again", "--json")
 	if code != 2 {
 		t.Fatalf("expected exit 2 unlinking non-existent link, got %d", code)
@@ -153,7 +153,7 @@ func TestAttachDetachAndShowAttachment(t *testing.T) {
 		t.Errorf("illustration should not change version: %s", out)
 	}
 
-	// Attaching same name as --content must fail (953a688f)
+	// Attaching same name as --content must fail (snktprrzprysqxsr:ec2c2dfdd78ec482ac5d8328c35577a6789902496533bf92f6ce00dd07b30e50)
 	code, out, _ = runCLI(t, dir, "", "attach", id, samplePath, "--content", "--description", "Binding", "-m", "conflict", "--json")
 	if code != 2 {
 		t.Fatalf("expected failure attaching same name in other place, got %d", code)
@@ -188,7 +188,7 @@ func TestAttachDetachAndShowAttachment(t *testing.T) {
 		t.Errorf("binding attachment must change version: %s", out)
 	}
 
-	// Detach illustration -> empties illustrations and records attachment = [] in log.toml (baeeaf8a)
+	// Detach illustration -> empties illustrations and records attachment = [] in log.toml (vtyytzrtwhxhsgym:8f8f03b5a13b6d355119ea59cdc914e339e7aa8fe85cac1633770ab1f32ed912)
 	code, out, _ = runCLI(t, dir, "", "detach", id, "main-view-v2", "-m", "remove illustration", "--json")
 	if code != 0 {
 		t.Fatalf("detach illustration failed: %d %s", code, out)

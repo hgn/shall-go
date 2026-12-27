@@ -79,14 +79,14 @@ func (a *App) cmdGroup(args []string) (int, error) {
 		if !cfg.HasGroup(path) {
 			return 2, fmt.Errorf("group %q is not declared", p.Args[1])
 		}
-		// Cannot remove if subgroups exist (f28f58f3, 9a8a674a)
+		// Cannot remove if subgroups exist (zjrznrzkvmvsrrmr:51f58f3648a4048913ec0b21950e7b046c97b85ead2c4b4dcd2d00fdfa15a4ec, strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a)
 		for _, g := range cfg.Groups {
 			if len(g) > len(path) && core.GroupHasPrefix(g, path) {
 				msg := fmt.Sprintf("cannot remove group %q: subgroup %q is still declared", p.Args[1], core.FormatGroupPath(g))
 				return 2, ErrWithFindings(msg, []repo.Finding{{Code: "format", Message: msg, IDs: []string{}}})
 			}
 		}
-		// Cannot remove if current state of any requirement uses it (3eaf99ca, 9a8a674a)
+		// Cannot remove if current state of any requirement uses it (kytzsswtzgzkjzgm:77712bff606f0387e6237fa257b6c80adc2ce04e9bdf7f51863c3357c1cfefa3, strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a)
 		var usedIDs []string
 		for id, lr := range tx.Repo.Reqs {
 			if lr.Req != nil && core.EqualStringSlice(lr.Req.Group, path) {
@@ -224,7 +224,7 @@ func (a *App) cmdLabel(args []string) (int, error) {
 		if !cfg.HasLabel(label) {
 			return 2, fmt.Errorf("label %q is not declared", label)
 		}
-		// Cannot remove if current state of any requirement uses it (3eaf99ca, 9a8a674a)
+		// Cannot remove if current state of any requirement uses it (kytzsswtzgzkjzgm:77712bff606f0387e6237fa257b6c80adc2ce04e9bdf7f51863c3357c1cfefa3, strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a)
 		var usedIDs []string
 		for id, lr := range tx.Repo.Reqs {
 			if lr.Req == nil {
@@ -312,7 +312,7 @@ func sortedLabels(cfg *core.Config) []string {
 }
 
 // cmdField implements `shall field [add <name> --type <t> --default <v> [--content] | remove <name>] [-m <message>]`.
-// Ref: 918e47e3, 0747bf9c, 5383f6b0, f9460147, 7585fb6c, 8d9381e4
+// Ref: shrymqyknnzvrtsz:6649eef63c2832c925284f4bd8e45f6bc66dcb82b711b6909570c7e224e2c266, gqmqvzswwstxytrh:a59b5bcbc0eeba461fa4f1ba2ee2003517b6f8c5138e7369a59523ba3e2aad7e, nkrkzpvgwhnwgryg:c1b354bdb49ae30bbcd6c033874d0b985babbfb9f79aab656301d74b070cb597, zsmpghmqxttyhkqt:26b0e81d3e16f5fff648db7d9b786fee05a9b35ba024e869c8b44b48557a7d3e, qnrnzvpwzxwwgkpp:f3303911c0f0b7ab3aa4e6cc7ba307358cce14ca90e15cb301b8704743bb8e7b, rxskrhymsntnttzj:e30b160ea60f373b3697a90331fd4ca07b17ef84f09080f6ba6ae1db9a1b0bca
 func (a *App) cmdField(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "type"},
@@ -379,12 +379,12 @@ func (a *App) cmdField(args []string) (int, error) {
 				return 2, fmt.Errorf("custom field %q already declared with different type, content, or default", name)
 			}
 			if existing.Retired {
-				// Re-activate retired custom field (5383f6b0)
+				// Re-activate retired custom field (nkrkzpvgwhnwgryg:c1b354bdb49ae30bbcd6c033874d0b985babbfb9f79aab656301d74b070cb597)
 				existing.Retired = false
 				cfg.Fields[name] = existing
 				changed = true
 			}
-			// Otherwise no-op (f9460147)
+			// Otherwise no-op (zsmpghmqxttyhkqt:26b0e81d3e16f5fff648db7d9b786fee05a9b35ba024e869c8b44b48557a7d3e)
 		} else {
 			cfg.Fields[name] = core.FieldDecl{
 				Type:    ftype,

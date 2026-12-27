@@ -331,7 +331,7 @@ func SyncNeeded(dir string) *SyncNeededInfo {
 		return nil
 	}
 
-	// 777a5caa: count as unsent only commits that are in no fetched branch of origin
+	// qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4: count as unsent only commits that are in no fetched branch of origin
 	unsent := 0
 	if out, err := Run(dir, nil, "rev-list", "--count", "HEAD", "--not", "--remotes=origin"); err == nil {
 		unsent, _ = strconv.Atoi(strings.TrimSpace(out))
@@ -367,7 +367,7 @@ func IsHexCommitPrefix(s string) bool {
 }
 
 // ResolveCommitID resolves a commit given on the command line strictly by its (possibly shortened) hex ID.
-// Refuses HEAD~3, tags, branch names, etc. (6c424574).
+// Refuses HEAD~3, tags, branch names, etc. (pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb).
 func ResolveCommitID(dir, ref string) (string, error) {
 	if !IsHexCommitPrefix(ref) {
 		return "", fmt.Errorf("invalid commit ID %q: must be a hexadecimal commit ID (not a branch, tag, or expression)", ref)
@@ -385,7 +385,7 @@ func ResolveCommitID(dir, ref string) (string, error) {
 
 // ResolveBranchCommit resolves a branch name against local branches (refs/heads/<name>)
 // and origin's last-fetched branches (refs/remotes/origin/<name>).
-// Fails and lists both if they exist with different commits (6ab403c0).
+// Fails and lists both if they exist with different commits (ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584).
 // ResolveBranchCommit resolves a branch name per ptvmgkwgjvqyjnqp:
 //   - With "origin/" prefix: always means the origin branch (refs/remotes/origin/<name>).
 //   - Without "origin/" prefix: means the local branch (refs/heads/<name>) if it exists,
@@ -450,7 +450,7 @@ var knownEarlierHooks = []string{
 }
 
 // RenewHooksIfOutdated renews pre-commit and pre-merge-commit hooks ONLY if they are
-// byte-for-byte identical to a hook installed by an earlier version of shall (0d484b02).
+// byte-for-byte identical to a hook installed by an earlier version of shall (gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7).
 func RenewHooksIfOutdated(dir, gitCommonDir string) {
 	if IsSubmodule(dir) {
 		return

@@ -12,7 +12,7 @@ import (
 )
 
 // Static prime text (< 5000 characters).
-// Ref: de2c6c04, 19e6fd64, 08345575, 3af0977c, 4cb2fd04, 6e6bc459, 6f70ede0, f4528943, 4621ce65
+// Ref: xyjwpwgmshkvmgrt:9848d94df91f26a08dc46cc12a43af09dd039e76edc67096a011a5eec1d819dd, hsypzxpmqjzgqjkv:82f52ad3c2d1d2b2eabe3009d78c3d32e45b1f7000967d402d98803b316ca5e2, grkmnnqnjwrnmmpy:5e68c61da066fca5d6eb06529fc0e55a08b00d4d4441c0bde44cf75728d3ea37, ktzgsqqwmgqgjrqr:ac21cc5505e91dde7d4d645f4860ed21381571f60ea7ae1ac6ee838913f1d064, mwvjzxgmmtygxsnk:24babd6b5804deb21f922c460ca1daefe9eb9a3c82cbd31f50005daf0da550b1, pypvwmnsnxjnmjsz:ef25f8700ae95ffda5a11628830c092fe0bde29e7800c87ae8e911e0fd908483, pzqgyxygvmzvtrvx:b9e1f6eaec977f989ed44b1aea511169310c1abeea2e756fda0522180e46dbdf, zmnjrsmkmqhvsjnj:a2b66176a514baf83d474ac016f05602e713e6ed9d6c79e8322b6d5a131965fc, mpjhwypntjkwxpxw:13e34a0c7d79bd9bdac8827c6fac674b8ed30dec07bc9b467850271282aa6f30
 const primeStaticText = `# shall: requirements of this project
 
 Requirements define what must hold and why. Use shall to read and change them.
@@ -90,7 +90,7 @@ Run shall prime again if this text is no longer in your context.
 `
 
 // cmdPrime implements `shall prime`.
-// Ref: 3b33cb3c, baaffd76, ba467005, 5ec0efc1, 19e6fd64
+// Ref: kvkkwvkwzsnqhvkp:74f16f269eec40db0a1913c83d41a8d8544fc8696e779a858791d9615ea667f8, vttzzxqpkgvypyqh:4bd3b627e7e733c3ddc25539652c358d4b4b4f5258b4e04226497fe22d476393, vtmpqggnnzszpwnm:5b1e077e518c16c36887fcd896d8aa261a97e6948c619e5272fdb87fbd7ce469, nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda, hsypzxpmqjzgqjkv:82f52ad3c2d1d2b2eabe3009d78c3d32e45b1f7000967d402d98803b316ca5e2
 func (a *App) cmdPrime(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "json", IsBool: true},
@@ -109,14 +109,14 @@ func (a *App) cmdPrime(args []string) (int, error) {
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
-		// baaffd76: outside of a Shall repository, print static part, say so, and succeed
+		// vttzzxqpkgvypyqh:4bd3b627e7e733c3ddc25539652c358d4b4b4f5258b4e04226497fe22d476393: outside of a Shall repository, print static part, say so, and succeed
 		fmt.Fprintln(a.Stdout, "\nNot inside a Shall repository.")
 		return 0, nil
 	}
 
 	fmt.Fprintln(a.Stdout, "\nTHIS REPOSITORY")
 
-	// Check validity (ba467005)
+	// Check validity (vtmpqggnnzszpwnm:5b1e077e518c16c36887fcd896d8aa261a97e6948c619e5272fdb87fbd7ce469)
 	chk := r.Check()
 	if chk.HasBlockingErrors() {
 		fmt.Fprintf(a.Stdout, "  WARNING: this repository is invalid (%d error(s)). Run shall check or shall recover.\n", len(chk.Errors))
@@ -160,7 +160,7 @@ func (a *App) cmdPrime(args []string) (int, error) {
 		}
 	}
 
-	// Counts by status + snapshots + active terms (5ec0efc1)
+	// Counts by status + snapshots + active terms (nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda)
 	counts := map[string]int{
 		core.StatusDraft:    0,
 		core.StatusActive:   0,

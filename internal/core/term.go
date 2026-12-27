@@ -17,13 +17,13 @@ const (
 	TermStatusRemoved = "removed"
 )
 
-// DefaultTermSpec holds a default glossary term and its description (8eb187f7, 3998516f).
+// DefaultTermSpec holds a default glossary term and its description (ryvhrqzqtsnmyxwt:b6d50c7c011c87e0c822d887944b2927c0bd3e18b56ee854e82ce3ca92213e69, kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18).
 type DefaultTermSpec struct {
 	Term        string
 	Description string
 }
 
-// DefaultTerms returns the 5 default terms added by `shall init` (3998516f).
+// DefaultTerms returns the 5 default terms added by `shall init` (kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18).
 func DefaultTerms() []DefaultTermSpec {
 	return []DefaultTermSpec{
 		{
@@ -62,7 +62,7 @@ type TermLogEntry struct {
 	Abbreviation string
 }
 
-// Equal returns true if two term log entries have identical values for every key (0174dd4b).
+// Equal returns true if two term log entries have identical values for every key (ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0).
 func (e TermLogEntry) Equal(o TermLogEntry) bool {
 	return e.Date.UTC().Equal(o.Date.UTC()) &&
 		e.Author == o.Author &&
@@ -94,7 +94,7 @@ func (t *Term) Clone() *Term {
 	return &cp
 }
 
-// SameState returns true if two terms have the same spelling, status, description, and abbreviation (ae0710d7).
+// SameState returns true if two terms have the same spelling, status, description, and abbreviation (tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72).
 func (t *Term) SameState(o *Term) bool {
 	if t == nil || o == nil {
 		return t == o
@@ -113,7 +113,7 @@ func (t *Term) Modified() time.Time {
 	return t.Entries[len(t.Entries)-1].Date
 }
 
-// LastEntryMatchesState checks that the last log entry agrees with the term's state (66ecccfb).
+// LastEntryMatchesState checks that the last log entry agrees with the term's state (ppywwwzvjvspnngs:e3c41f8e0a81e6b09038d27e8e9636365cd95ed84eaf7bc29b57980f42c06785).
 func (t *Term) LastEntryMatchesState() error {
 	if len(t.Entries) == 0 {
 		return errors.New("term log has no entries")
@@ -134,7 +134,7 @@ func (t *Term) LastEntryMatchesState() error {
 	return nil
 }
 
-// TermLower maps every Unicode code point in s to its simple lowercase mapping (2e79cbd3).
+// TermLower maps every Unicode code point in s to its simple lowercase mapping (jyqswvxkwzssqsmm:81848ebf0a557722538915015f0d2200cd8378521752ef6fca6537ad499a9319).
 func TermLower(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -144,17 +144,17 @@ func TermLower(s string) string {
 	return b.String()
 }
 
-// TermHash returns the 64-hex SHA-256 of the UTF-8 bytes of TermLower(term) (2e79cbd3).
+// TermHash returns the 64-hex SHA-256 of the UTF-8 bytes of TermLower(term) (jyqswvxkwzssqsmm:81848ebf0a557722538915015f0d2200cd8378521752ef6fca6537ad499a9319).
 func TermHash(term string) string {
 	return SHA256Bytes([]byte(TermLower(term)))
 }
 
-// IsValidTermStatus reports whether s is "active" or "removed" (a66ddc99).
+// IsValidTermStatus reports whether s is "active" or "removed" (tppxxwsshrwntnxh:1830e1561e0a23a0c599cd56300cc2021160fff1d00902bf09fab73a55fed4b4).
 func IsValidTermStatus(s string) bool {
 	return s == TermStatusActive || s == TermStatusRemoved
 }
 
-// ValidateTermName validates a term (1..128 runes) or abbreviation (1..32 runes) (bec73235, 2fcb5870).
+// ValidateTermName validates a term (1..128 runes) or abbreviation (1..32 runes) (vywqkjknwrpqztvm:271a493920f656671f7e9324ad2a8b339c1116886fde85409cb9a7e20a24153f, jzwvnrqgtxwqkzzr:e6a861b0d870985d02ba5fe4e34e93108bb07b8dd7fc11d676a4e23d18974d7d).
 func ValidateTermName(s string, maxRunes int, kind string) error {
 	if !IsNormalizedString(s) {
 		return fmt.Errorf("%s is not normalized", kind)
@@ -186,7 +186,7 @@ func ValidateTermName(s string, maxRunes int, kind string) error {
 	return nil
 }
 
-// ValidateTermDescription validates a term description (1..512 runes, single line without LF or tab) (bec73235, 2fcb5870).
+// ValidateTermDescription validates a term description (1..512 runes, single line without LF or tab) (vywqkjknwrpqztvm:271a493920f656671f7e9324ad2a8b339c1116886fde85409cb9a7e20a24153f, jzwvnrqgtxwqkzzr:e6a861b0d870985d02ba5fe4e34e93108bb07b8dd7fc11d676a4e23d18974d7d).
 func ValidateTermDescription(s string) error {
 	if !IsNormalizedString(s) {
 		return errors.New("description is not normalized")
@@ -202,7 +202,7 @@ func ValidateTermDescription(s string) error {
 }
 
 // ExtractTermName leniently extracts the "term" string from a TOML file if readable
-// and valid, for reporting Finding.Terms on damaged term files (d1d5541c).
+// and valid, for reporting Finding.Terms on damaged term files (xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5).
 func ExtractTermName(data []byte) string {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
@@ -215,7 +215,7 @@ func ExtractTermName(data []byte) string {
 	return s
 }
 
-// ParseTerm strictly parses a terms/<hash>.toml file (9aa026d6, 3ba42c5c, bec73235, 2fcb5870, a66ddc99).
+// ParseTerm strictly parses a terms/<hash>.toml file (sttgjpxpxrstmyzh:0c39310300369db792bf368d7100f8ee291879eb7d24ebb4b1b735f971fa778b, kvtmjwnwtvjwknxq:29251e44536cc14937b39cd4cdaebf7269b8ce0899ce1ad889f5edc9bd211903, vywqkjknwrpqztvm:271a493920f656671f7e9324ad2a8b339c1116886fde85409cb9a7e20a24153f, jzwvnrqgtxwqkzzr:e6a861b0d870985d02ba5fe4e34e93108bb07b8dd7fc11d676a4e23d18974d7d, tppxxwsshrwntnxh:1830e1561e0a23a0c599cd56300cc2021160fff1d00902bf09fab73a55fed4b4).
 func ParseTerm(data []byte) (*Term, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {

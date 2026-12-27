@@ -16,7 +16,7 @@ import (
 // `shall term add <term> --description <text> [--abbreviation <text>] -m <msg>`,
 // `shall term modify <term> [--description <text>] [--abbreviation <text>] -m <msg>`,
 // and `shall term remove <term> -m <msg>`.
-// Ref: 518f9a45, 53b7a9ae, 4aa6402f, ce967d48, 7f6cd303, 431bcbee, 8783fccd, 8521e003, 5e7fb57c, 765dfd8c, 685e3d6a, 59f1d745, a0bb5304, f796d930
+// Ref: nhrzstmngzwqnvyq:9281a40748c0f38c41603817a3bb682eea5ab08d09f8f746654233b93749ef59, nkvqtstywwkngyjx:bf9b3b3208cca005b5982eb5b9a1d29eb471826d93fdf07306be77d04a2365a1, mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353, wyspqxmrqqkkntqx:d2ada4d1a86b4845d618d03ad2d8cc5b13b3b910bd7fe419d391340bd24df864, qzpwxkgkgmwhkqjt:90b318e6283c6892bc71729f68647257a3dbc0432db2c9b41c9a326ab9789376, mkhvwvyymyzqpntw:b2547c431c3cf4d7b9609df185249b25f617e6a66cd4571ccf3fd7fc82f0acf2, rqrkzwwxxjyqgmpr:ee0eaf204db2613d397602f87cab7aca4e336a57e5dcb49d306eef64bdb61d86, rnjhyggkrkhkswnj:5421bd108ccd4033ac2d4ff900e4dba7506aa07018de2f23a19741bfef0fe318, nyqzvnqwrhpntptv:ee5cbcacdc3d1f9cdfc014ec3d6553e18771790f7d8ddaae8bb6801dfa44d387, qpnxzxrwyhtwhzrh:c04dcce30bb261220142eed56b74d9baff08dff0dc1397b1f8713b6af3d69011, prnykxptsypzvnhp:55d9027b9b4b0f01ac8f4fa919b9bd0f11057f930764cc052f462bcca9963cb2, nszhxqmnqhgghnhj:dd7bd2f62de63eb56d91cc88612a95471e7b5539adee77dad305653015c97f92, tgvvnkgmmzwhwvph:6fe03d37fb9d9863cabff27c316dc22a5537aeb849dfa32a3cda2f08c582347b, zqspxskgtqyzzvwm:5a208856b2a2259e691955edb6b3989763ba36d24c55883051d2a975b423cf1c
 func (a *App) cmdTerm(args []string) (int, error) {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
@@ -54,7 +54,7 @@ func (a *App) cmdTermList(args []string) (int, error) {
 		return 2, err
 	}
 
-	// Own terms sorted by lowercase form (518f9a45, 4aa6402f)
+	// Own terms sorted by lowercase form (nhrzstmngzwqnvyq:9281a40748c0f38c41603817a3bb682eea5ab08d09f8f746654233b93749ef59, mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353)
 	var ownTerms []*repo.LoadedTerm
 	for _, lt := range r.Terms {
 		if lt.Term != nil {
@@ -151,7 +151,7 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 	}
 
 	var matches []*repo.LoadedTerm
-	// Own term first (4aa6402f, 7f6cd303)
+	// Own term first (mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353, qzpwxkgkgmwhkqjt:90b318e6283c6892bc71729f68647257a3dbc0432db2c9b41c9a326ab9789376)
 	if m := findTermInMap(r.Terms, query); m != nil {
 		matches = append(matches, m)
 	}
@@ -282,7 +282,7 @@ func (a *App) cmdTermAdd(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	// Check if term or abbreviation collides with any active term (431bcbee, 685e3d6a, 9a8a674a, d1d5541c)
+	// Check if term or abbreviation collides with any active term (mkhvwvyymyzqpntw:b2547c431c3cf4d7b9609df185249b25f617e6a66cd4571ccf3fd7fc82f0acf2, prnykxptsypzvnhp:55d9027b9b4b0f01ac8f4fa919b9bd0f11057f930764cc052f462bcca9963cb2, strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a, xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5)
 	if conflict := findActiveTermConflict(tx.Repo.Terms, "", termStr, abbrStr); conflict != nil {
 		terms := []string{conflict.Term.Term}
 		if termStr != conflict.Term.Term {
@@ -302,7 +302,7 @@ func (a *App) cmdTermAdd(args []string) (int, error) {
 	hash := core.TermHash(termStr)
 	var t *core.Term
 	if existing, ok := tx.Repo.Terms[hash]; ok && existing.Term != nil {
-		// 8783fccd: reactivate removed term with new spelling, description, abbreviation; log continues
+		// rqrkzwwxxjyqgmpr:ee0eaf204db2613d397602f87cab7aca4e336a57e5dcb49d306eef64bdb61d86: reactivate removed term with new spelling, description, abbreviation; log continues
 		t = existing.Term.Clone()
 		t.Term = termStr
 		t.Status = core.TermStatusActive
@@ -433,7 +433,7 @@ func (a *App) cmdTermModify(args []string) (int, error) {
 		changed = true
 	}
 
-	// d3ef72d9: a command that changes nothing adds no log entry
+	// xkyzqjxskzgzjzkt:322e63ee1c4256cd06566ae070403f1749ef6ae5150d5d4cd442a4815fb345fc: a command that changes nothing adds no log entry
 	if !changed {
 		return a.outputTermChange(p.Bools["json"], tx.Repo.Root, nil, t)
 	}
@@ -543,7 +543,7 @@ func (a *App) outputTermChange(jsonMode bool, root string, commit *string, t *co
 	return 0, nil
 }
 
-// findTermInMap looks up a term by case-insensitive term name or active abbreviation (7f6cd303).
+// findTermInMap looks up a term by case-insensitive term name or active abbreviation (qzpwxkgkgmwhkqjt:90b318e6283c6892bc71729f68647257a3dbc0432db2c9b41c9a326ab9789376).
 // If both an active and a removed term match, the active one wins.
 func findTermInMap(terms map[string]*repo.LoadedTerm, query string) *repo.LoadedTerm {
 	qLow := core.TermLower(query)

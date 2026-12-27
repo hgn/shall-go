@@ -130,7 +130,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	}
 	reset()
 
-	// 8. unknown spec-version refused (08950645)
+	// 8. unknown spec-version refused (grsngpmnmktsqstg:b7c85abb3dfb676f588f8a444fc70f1c966599851dddc5b157ccaa9af0bcd011)
 	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("spec-version = \"9.9\"\n"), 0644)
 	code, out, _ = runCLI(t, dir, "", "list", "--json")
 	if code != 2 {
@@ -138,7 +138,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	}
 	reset()
 
-	// 9. sync-needed present on check and write commands, absent on list (d9edeeb6, cdd5a1b7)
+	// 9. sync-needed present on check and write commands, absent on list (xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c, wxxnthvqkkqxhmrg:a1d8566c421544cd4e1f16a9216604fba5cac60bbfd7ec2b74c18d6ab71a99e6)
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
 	_, _ = gitx.Run(dir, nil, "remote", "add", "origin", originDir)

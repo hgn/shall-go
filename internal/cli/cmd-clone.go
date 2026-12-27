@@ -13,7 +13,7 @@ import (
 )
 
 // cmdClone implements `shall clone <url> [<directory>] [--json]`.
-// Ref: a1aaabfc, 1669bb6b, 26aa1643, abd71b76, b69b853f, 436ad9bc
+// Ref: thtttvzwnwkrqqkp:554d7f765ef0402a515b28213011546c5cfc05c5b281d8c59a5b28294d8db103, hppsvvpvqwtrpjvr:ca84e024042d3d1397ce3f6950578de6fa1d845648a230979441332e9e75a19d, jptthpmkgztpvgjq:158e8c2dfa6dca06f445f9a4b0a4ebd7d49e6994c02e61ee645204d076cae69d, tvxqhvqpjxnvqsgp:ad83c1d5763ba6dc2a50f0e21d25e0e4e63528ae649167bef27dbde2fe7143bf, vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f, mkptxsvwqhpsnkgs:9e0cacecf289b54743d0495b77db2d22c0a7f88331a932c24f2f403b8e30e76c
 func (a *App) cmdClone(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "json", IsBool: true},
@@ -30,7 +30,7 @@ func (a *App) cmdClone(args []string) (int, error) {
 	if len(p.Args) == 2 {
 		targetDir = p.Args[1]
 	} else {
-		// 1669bb6b: last part of path in address, without .git at the end
+		// hppsvvpvqwtrpjvr:ca84e024042d3d1397ce3f6950578de6fa1d845648a230979441332e9e75a19d: last part of path in address, without .git at the end
 		u := strings.TrimRight(rawURL, "/")
 		base := path.Base(u)
 		if idx := strings.LastIndexByte(base, ':'); idx >= 0 {
@@ -46,7 +46,7 @@ func (a *App) cmdClone(args []string) (int, error) {
 		targetDir = filepath.Join(a.WorkDir, targetDir)
 	}
 
-	// 26aa1643: fail if directory exists and is not empty
+	// jptthpmkgztpvgjq:158e8c2dfa6dca06f445f9a4b0a4ebd7d49e6994c02e61ee645204d076cae69d: fail if directory exists and is not empty
 	if info, err := os.Stat(targetDir); err == nil {
 		if !info.IsDir() {
 			return 2, fmt.Errorf("%s exists and is not a directory", targetDir)
@@ -70,7 +70,7 @@ func (a *App) cmdClone(args []string) (int, error) {
 		return 2, err
 	}
 
-	// Install hooks unless in a Git submodule (b69b853f)
+	// Install hooks unless in a Git submodule (vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f)
 	if !gitx.IsSubmodule(top) {
 		_ = gitx.InstallHooks(common)
 	}
@@ -82,7 +82,7 @@ func (a *App) cmdClone(args []string) (int, error) {
 	}
 	fetchNotices := repo.FetchAllPartners(r)
 
-	// Reload with fetched partners and run full check + history (abd71b76)
+	// Reload with fetched partners and run full check + history (tvxqhvqpjxnvqsgp:ad83c1d5763ba6dc2a50f0e21d25e0e4e63528ae649167bef27dbde2fe7143bf)
 	r, err = repo.Open(top)
 	if err != nil {
 		return 2, err

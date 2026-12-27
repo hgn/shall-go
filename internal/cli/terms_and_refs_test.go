@@ -13,7 +13,7 @@ import (
 
 // Checks:
 // - pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb
-// - ptvmgkwgjvqyjnqp:0173433e9f69b35c11a6a6281a8ed4dae5887cff17d7e66071787917987244c4
+// - ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584
 // - mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1
 // - mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
 // - yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163
@@ -67,10 +67,15 @@ func TestCommitAndBranchRefRules(t *testing.T) {
 		t.Errorf("unexpected diff --since-branch JSON: %s", out)
 	}
 
-	// 3. 6ab403c0: local branch and origin branch with same name pointing to DIFFERENT commits -> fails and lists them
-	code, out, _ = runCLI(t, dir, "", "diff", "--since-branch", br.Current, "--json")
-	if code != 2 || !strings.Contains(out, "refs/heads/"+br.Current) || !strings.Contains(out, "refs/remotes/origin/"+br.Current) {
-		t.Errorf("expected ambiguous branch error listing both refs, got %d: %s", code, out)
+	// 3. ptvmgkwgjvqyjnqp: plain branch name means local branch even when origin/<name> is at a different commit;
+	//    origin/<name> always means the branch at the origin.
+	code, out, errOut = runCLI(t, dir, "", "diff", "--since-branch", br.Current, "--json")
+	if code != 0 || !strings.Contains(out, `"from":{"commit":"`+c2+`"}`) {
+		t.Errorf("plain branch name %s must resolve to local commit %s, got %d: %s %s", br.Current, c2, code, out, errOut)
+	}
+	code, out, errOut = runCLI(t, dir, "", "diff", "--since-branch", "origin/"+br.Current, "--json")
+	if code != 0 || !strings.Contains(out, `"from":{"commit":"`+c1+`"}`) {
+		t.Errorf("origin/%s must resolve to origin commit %s, got %d: %s %s", br.Current, c1, code, out, errOut)
 	}
 
 	// 4. e7716eaa: diff with two anchors where second is ID without version (means current version)
@@ -417,7 +422,7 @@ func TestTermMergeAndConflicts(t *testing.T) {
 // - hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b
 // - gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7
 // - yjvwjkypxzzrnzpq:b283f042ad8c231684c6632946762cd4b36d584ec40d569370329ff7c6265915
-// - ptvmgkwgjvqyjnqp:0173433e9f69b35c11a6a6281a8ed4dae5887cff17d7e66071787917987244c4
+// - ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584
 func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 	// 1. Default terms created by shall init (8eb187f7, 3998516f, 1e1cd25e)
 	dir := initTestRepo(t)

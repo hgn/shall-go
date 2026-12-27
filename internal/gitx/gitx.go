@@ -321,50 +321,33 @@ func ResolveCommitID(dir, ref string) (string, error) {
 // ResolveBranchCommit resolves a branch name against local branches (refs/heads/<name>)
 // and origin's last-fetched branches (refs/remotes/origin/<name>).
 // Fails and lists both if they exist with different commits (6ab403c0).
+// ResolveBranchCommit resolves a branch name per ptvmgkwgjvqyjnqp:
+//   - With "origin/" prefix: always means the origin branch (refs/remotes/origin/<name>).
+//   - Without "origin/" prefix: means the local branch (refs/heads/<name>) if it exists,
+//     otherwise the origin branch (refs/remotes/origin/<name>).
 func ResolveBranchCommit(dir, name string) (string, error) {
 	if name == "" {
 		return "", errors.New("branch name must not be empty")
 	}
-	type match struct {
-		ref    string
-		commit string
-	}
-	var matches []match
-	checkRef := func(ref string) {
+	resolveRef := func(ref string) (string, bool) {
 		if out, err := Run(dir, nil, "--no-replace-objects", "rev-parse", "--verify", ref); err == nil {
-			matches = append(matches, match{ref: ref, commit: strings.TrimSpace(out)})
+			return strings.TrimSpace(out), true
 		}
+		return "", false
 	}
-	// 6ab403c0: with "origin/" prefix, only the branch of origin is meant
 	if strings.HasPrefix(name, "origin/") {
-		checkRef("refs/remotes/" + name)
-	} else {
-		checkRef("refs/heads/" + name)
-		checkRef("refs/remotes/origin/" + name)
-	}
-	if len(matches) == 0 {
+		if c, ok := resolveRef("refs/remotes/" + name); ok {
+			return c, nil
+		}
 		return "", fmt.Errorf("unknown branch %q", name)
 	}
-	if len(matches) == 1 {
-		return matches[0].commit, nil
+	if c, ok := resolveRef("refs/heads/" + name); ok {
+		return c, nil
 	}
-	// Multiple matches: OK only if they point to the same commit
-	first := matches[0].commit
-	allSame := true
-	for _, m := range matches[1:] {
-		if m.commit != first {
-			allSame = false
-			break
-		}
+	if c, ok := resolveRef("refs/remotes/origin/" + name); ok {
+		return c, nil
 	}
-	if allSame {
-		return first, nil
-	}
-	var desc []string
-	for _, m := range matches {
-		desc = append(desc, fmt.Sprintf("%s (%s)", m.ref, m.commit))
-	}
-	return "", fmt.Errorf("ambiguous branch %q matches different commits: %s", name, strings.Join(desc, ", "))
+	return "", fmt.Errorf("unknown branch %q", name)
 }
 
 // IsAncestor returns true if ancestor is an ancestor of descendant (or equal).

@@ -524,3 +524,41 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 		}
 	})
 }
+
+// Checks:
+// - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
+func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
+	dir := initTestRepo(t)
+	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Target req", "-m", "add A", "--json")
+	var rA struct{ Changed []struct{ ID string } }
+	_ = json.Unmarshal([]byte(outA), &rA)
+	idA := rA.Changed[0].ID
+
+	_, outB, _ := runCLI(t, dir, "", "new", "--text", "Source req", "-m", "add B", "--json")
+	var rB struct{ Changed []struct{ ID string } }
+	_ = json.Unmarshal([]byte(outB), &rB)
+	idB := rB.Changed[0].ID
+
+	runCLI(t, dir, "", "link", idB, "refines", idA, "-m", "link B->A")
+
+	// Rename requirements/<idA> to a directory name that is not a valid ID
+	if err := os.Rename(filepath.Join(dir, "requirements", idA), filepath.Join(dir, "requirements", "not-an-id")); err != nil {
+		t.Fatalf("rename dir: %v", err)
+	}
+
+	code, chkOut, _ := runCLI(t, dir, "", "check", "--json")
+	if code != 1 {
+		t.Fatalf("expected exit 1, got %d: %s", code, chkOut)
+	}
+	validateJSONSchema(t, "check", []byte(chkOut))
+	var res struct {
+		Errors []struct {
+			Code string   `json:"code"`
+			IDs  []string `json:"ids"`
+		} `json:"errors"`
+	}
+	_ = json.Unmarshal([]byte(chkOut), &res)
+	if len(res.Errors) != 1 || res.Errors[0].Code != "format" {
+		t.Errorf("expected exactly 1 format error (no index or link-target), got: %s", chkOut)
+	}
+}

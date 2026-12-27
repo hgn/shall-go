@@ -82,6 +82,7 @@ func (r *Repository) Check() *CheckResult {
 
 	// 3. Check requirements/ directory and every requirement inside it
 	reqDirs := map[string]bool{}
+	misnamedReqIDs := map[string]bool{}
 	reqHeads := map[string]string{}
 	reqLogs := map[string][]core.LogEntry{}
 	badLogReqs := map[string]bool{}
@@ -91,7 +92,20 @@ func (r *Repository) Check() *CheckResult {
 	if entries, err := r.Store.ListDir("requirements"); err == nil {
 		for _, e := range entries {
 			if !e.IsDir || !core.IsValidReqID(e.Name) {
-				addErr("format", fmt.Sprintf("unexpected entry requirements/%s", e.Name))
+				var realID string
+				if e.IsDir {
+					if b, rerr := r.Store.ReadFile("requirements/" + e.Name + "/requirement.toml"); rerr == nil {
+						if parsed, perr := core.ParseRequirement(b); perr == nil && core.IsValidReqID(parsed.ID) {
+							realID = parsed.ID
+						}
+					}
+				}
+				if realID != "" {
+					misnamedReqIDs[realID] = true
+					addErr("format", fmt.Sprintf("unexpected entry requirements/%s", e.Name), realID)
+				} else {
+					addErr("format", fmt.Sprintf("unexpected entry requirements/%s", e.Name))
+				}
 				continue
 			}
 			id := e.Name
@@ -104,6 +118,9 @@ func (r *Repository) Check() *CheckResult {
 
 	// 4. Check shall.index (72712ef3, 5b21734a)
 	missingReqsReported := map[string]bool{}
+	for id := range misnamedReqIDs {
+		missingReqsReported[id] = true
+	}
 	idxBytes, err := r.Store.ReadFile("shall.index")
 	if err != nil {
 		addErr("index", "shall.index is missing")
@@ -116,6 +133,10 @@ func (r *Repository) Check() *CheckResult {
 			for _, ie := range idxEntries {
 				seenIdx[ie.ID] = true
 				if !reqDirs[ie.ID] {
+					if misnamedReqIDs[ie.ID] {
+						// mngysqsh: directory name error already reported as format
+						continue
+					}
 					addErr("index", fmt.Sprintf("shall.index names non-existent requirement %s", ie.ID), ie.ID)
 					missingReqsReported[ie.ID] = true
 					continue
@@ -184,6 +205,10 @@ func (r *Repository) Check() *CheckResult {
 			// Target existence
 			targetLR, found := r.FindRequirement(l.Target)
 			if !found {
+				if misnamedReqIDs[l.Target] {
+					// mngysqsh: directory name error already reported as format
+					continue
+				}
 				addErr("link-target", fmt.Sprintf("link %s from %s points to non-existent target", l, id), id)
 				continue
 			}

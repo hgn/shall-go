@@ -367,3 +367,46 @@ func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 		}
 	}
 }
+
+// Checks:
+// - 1a84c141-31fe-47a9-86e8-6cbe709f3c55:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
+func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
+	dir := initTestRepo(t)
+	code, out, errOut := runCLI(t, dir, "", "new", "--text", "Valid", "-m", "add", "--json")
+	if code != 0 {
+		t.Fatalf("new failed: %d %s %s", code, out, errOut)
+	}
+	var r struct {
+		Changed []struct {
+			ID string `json:"id"`
+		} `json:"changed"`
+	}
+	_ = json.Unmarshal([]byte(out), &r)
+	id := r.Changed[0].ID
+
+	// Corrupt requirement.toml with invalid TOML
+	p := filepath.Join(dir, "requirements", id, "requirement.toml")
+	_ = os.WriteFile(p, []byte("invalid [ toml ===\n"), 0644)
+
+	code, out, _ = runCLI(t, dir, "", "show", id, "--json")
+	if code != 2 {
+		t.Fatalf("expected exit 2 for invalid TOML show, got %d: %s", code, out)
+	}
+	var errResp struct {
+		Error struct {
+			Message string `json:"message"`
+			Errors  []struct {
+				Code string `json:"code"`
+			} `json:"errors"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(out), &errResp); err != nil {
+		t.Fatalf("unmarshal error JSON: %v (raw=%s)", err, out)
+	}
+	if len(errResp.Error.Errors) == 0 {
+		t.Fatalf("expected error.errors to be non-empty on invalid TOML show, got: %s", out)
+	}
+	if errResp.Error.Errors[0].Code != "format" {
+		t.Errorf("expected format error code, got: %+v", errResp.Error.Errors)
+	}
+}

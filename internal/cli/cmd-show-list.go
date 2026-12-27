@@ -68,7 +68,16 @@ func (a *App) cmdShow(args []string) (int, error) {
 	}
 	lr, _ := viewRepo.FindRequirement(fullID)
 	if lr.Req == nil {
-		return 2, fmt.Errorf("requirement %s cannot be parsed", fullID)
+		chk := viewRepo.Check()
+		findings := append(extraErrors, chk.ErrorsForRequirement(fullID)...)
+		if len(findings) == 0 {
+			findings = append(findings, repo.Finding{
+				Code:    "format",
+				Message: fmt.Sprintf("requirement %s cannot be parsed", fullID),
+				IDs:     []string{fullID},
+			})
+		}
+		return 2, ErrWithFindings(fmt.Sprintf("requirement %s cannot be parsed", fullID), findings)
 	}
 
 	displayVer := lr.Version

@@ -43,6 +43,10 @@ func (a *App) cmdRecover(args []string) (int, error) {
 	}
 	defer lock.Release()
 
+	if !p.Bools["dry-run"] {
+		gitx.RenewHooksIfOutdated(top, common)
+	}
+
 	head, err := gitx.HeadCommit(top)
 	if err != nil {
 		return 2, err

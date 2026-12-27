@@ -376,8 +376,11 @@ func IsSubmodule(dir string) bool {
 	return err == nil && strings.TrimSpace(out) != ""
 }
 
-// knownEarlierHooks lists exact full hook files installed by earlier versions of shall (0d484b02).
+// knownEarlierHooks lists exact full hook files installed by earlier versions of shall (gxmrmvgj).
 var knownEarlierHooks = []string{
+	// v1 (commit f2ba24f5): SHALL_INTERNAL_GIT, before terms
+	"#!/bin/sh\n# BEGIN SHALL HOOK\nif [ \"${SHALL_INTERNAL_GIT:-}\" != \"1\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n",
+	// v2 (commit c477431c): SHALL_COMMIT, before terms
 	"#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n",
 }
 

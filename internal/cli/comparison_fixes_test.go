@@ -653,3 +653,47 @@ func TestOutdatedPartnerAnchorsKykpzqnw(t *testing.T) {
 		t.Fatalf("expected partner anchor current against snapshot before, got %d: %s %s", code, out, errOut)
 	}
 }
+
+// Checks:
+// - gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7
+func TestHookRenewalAllEarlierVersions(t *testing.T) {
+	v1Hook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ \"${SHALL_INTERNAL_GIT:-}\" != \"1\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
+	v2Hook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
+	customHook := v1Hook + "echo custom\n"
+
+	// 1. v1 hook (SHALL_INTERNAL_GIT) renewed by write command (shall new)
+	t.Run("v1-hook-renewed-by-new", func(t *testing.T) {
+		dir := initTestRepo(t)
+		p := filepath.Join(dir, ".git", "hooks", "pre-commit")
+		_ = os.WriteFile(p, []byte(v1Hook), 0755)
+		runCLI(t, dir, "", "new", "--text", "Trigger renewal", "-m", "add")
+		got, _ := os.ReadFile(p)
+		if !strings.Contains(string(got), "SHALL_COMMIT") || !strings.Contains(string(got), "terms") {
+			t.Errorf("expected v1 hook to be renewed to current version, got:\n%s", string(got))
+		}
+	})
+
+	// 2. v2 hook (SHALL_COMMIT without terms) renewed by recover
+	t.Run("v2-hook-renewed-by-recover", func(t *testing.T) {
+		dir := initTestRepo(t)
+		p := filepath.Join(dir, ".git", "hooks", "pre-merge-commit")
+		_ = os.WriteFile(p, []byte(v2Hook), 0755)
+		runCLI(t, dir, "", "recover")
+		got, _ := os.ReadFile(p)
+		if !strings.Contains(string(got), "terms") {
+			t.Errorf("expected v2 hook to be renewed by recover, got:\n%s", string(got))
+		}
+	})
+
+	// 3. Extended/custom hook stays byte-for-byte unchanged
+	t.Run("extended-hook-unchanged", func(t *testing.T) {
+		dir := initTestRepo(t)
+		p := filepath.Join(dir, ".git", "hooks", "pre-commit")
+		_ = os.WriteFile(p, []byte(customHook), 0755)
+		runCLI(t, dir, "", "new", "--text", "Keep custom hook", "-m", "add")
+		got, _ := os.ReadFile(p)
+		if string(got) != customHook {
+			t.Errorf("extended hook must stay byte-for-byte unchanged, got:\n%s", string(got))
+		}
+	})
+}

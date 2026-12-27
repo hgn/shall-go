@@ -79,10 +79,11 @@ func (a *App) cmdGroup(args []string) (int, error) {
 		if !cfg.HasGroup(path) {
 			return 2, fmt.Errorf("group %q is not declared", p.Args[1])
 		}
-		// Cannot remove if subgroups exist (f28f58f3)
+		// Cannot remove if subgroups exist (f28f58f3, 9a8a674a)
 		for _, g := range cfg.Groups {
 			if len(g) > len(path) && core.GroupHasPrefix(g, path) {
-				return 2, fmt.Errorf("cannot remove group %q: subgroup %q is still declared", p.Args[1], core.FormatGroupPath(g))
+				msg := fmt.Sprintf("cannot remove group %q: subgroup %q is still declared", p.Args[1], core.FormatGroupPath(g))
+				return 2, ErrWithFindings(msg, []repo.Finding{{Code: "format", Message: msg, IDs: []string{}}})
 			}
 		}
 		// Cannot remove if current state of any requirement uses it (3eaf99ca, 9a8a674a)

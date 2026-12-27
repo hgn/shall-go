@@ -135,7 +135,8 @@ func buildNewRequirement(cfg *core.Config, p *ParsedArgs, author, agent string, 
 			return nil, core.LogEntry{}, err
 		}
 		if !cfg.HasGroup(gp) {
-			return nil, core.LogEntry{}, fmt.Errorf("group %q is not declared", p.Flags["group"])
+			msg := fmt.Sprintf("group %q is not declared", p.Flags["group"])
+			return nil, core.LogEntry{}, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
 		}
 		group = gp
 	}
@@ -160,7 +161,8 @@ func buildNewRequirement(cfg *core.Config, p *ParsedArgs, author, agent string, 
 	for k := range p.CustomFlags {
 		decl, ok := cfg.Fields[k]
 		if !ok {
-			return nil, core.LogEntry{}, fmt.Errorf("custom field %q is not declared", k)
+			msg := fmt.Sprintf("custom field %q is not declared", k)
+			return nil, core.LogEntry{}, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
 		}
 		if decl.Retired {
 			return nil, core.LogEntry{}, fmt.Errorf("custom field %q is retired and cannot be set", k)
@@ -483,7 +485,8 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 				return nil, false, err
 			}
 			if !cfg.HasGroup(gp) {
-				return nil, false, fmt.Errorf("group %q is not declared", rawG)
+				msg := fmt.Sprintf("group %q is not declared", rawG)
+				return nil, false, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{req.ID}}})
 			}
 		}
 		if !core.EqualStringSlice(gp, req.Group) {
@@ -525,7 +528,8 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 	for name, rawVal := range p.CustomFlags {
 		decl, ok := cfg.Fields[name]
 		if !ok {
-			return nil, false, fmt.Errorf("custom field %q is not declared", name)
+			msg := fmt.Sprintf("custom field %q is not declared", name)
+			return nil, false, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{req.ID}}})
 		}
 		if decl.Retired {
 			return nil, false, fmt.Errorf("custom field %q is retired and cannot be set", name)
@@ -580,7 +584,8 @@ func parseAndValidateLabels(cfg *core.Config, raw string) ([]string, error) {
 			return nil, fmt.Errorf("invalid label %q", l)
 		}
 		if !cfg.HasLabel(l) {
-			return nil, fmt.Errorf("label %q is not declared", l)
+			msg := fmt.Sprintf("label %q is not declared", l)
+			return nil, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
 		}
 		if seen[l] {
 			return nil, fmt.Errorf("label %q given more than once", l)

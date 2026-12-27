@@ -104,3 +104,41 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 	})
 	_ = json.Unmarshal
 }
+
+// Checks:
+// - 9a8a674a-3924-41b0-95f6-f0161df27a12:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
+func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
+	dir := initTestRepo(t)
+	runCLI(t, dir, "", "group", "add", "a:b")
+	_, out, _ := runCLI(t, dir, "", "new", "--text", "Req", "-m", "add", "--json")
+	var r struct {
+		Changed []struct{ ID string }
+	}
+	_ = json.Unmarshal([]byte(out), &r)
+	id := r.Changed[0].ID
+
+	cases := []struct {
+		name string
+		args []string
+		code string
+	}{
+		{"new-undeclared-group", []string{"new", "--text", "X", "--group", "nope", "-m", "m", "--json"}, "undeclared"},
+		{"new-undeclared-label", []string{"new", "--text", "X", "--labels", "nope", "-m", "m", "--json"}, "undeclared"},
+		{"new-undeclared-field", []string{"new", "--text", "X", "--x-nope", "1", "-m", "m", "--json"}, "undeclared"},
+		{"modify-undeclared-group", []string{"modify", id, "--group", "nope", "-m", "m", "--json"}, "undeclared"},
+		{"modify-undeclared-label", []string{"modify", id, "--labels", "nope", "-m", "m", "--json"}, "undeclared"},
+		{"group-remove-with-subgroup", []string{"group", "remove", "a", "--json"}, "format"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out, _ := runCLI(t, dir, "", tc.args...)
+			if code != 2 {
+				t.Fatalf("expected exit 2, got %d: %s", code, out)
+			}
+			validateJSONSchema(t, "error", []byte(out))
+			if !strings.Contains(out, `"errors"`) || !strings.Contains(out, `"code":"`+tc.code+`"`) {
+				t.Errorf("expected error.errors with code %q, got: %s", tc.code, out)
+			}
+		})
+	}
+}

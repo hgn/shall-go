@@ -68,6 +68,10 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 
 	// With <name>: write command (54a3da1e)
 	name := p.Args[0]
+	// xptskngzxmppmhyy: branch name must not start with origin/
+	if strings.HasPrefix(name, "origin/") {
+		return 2, errors.New("branch name must not start with origin/")
+	}
 	tx, findings, err := repo.BeginWrite(a.WorkDir)
 	if err != nil {
 		return 2, ErrWithFindings(err.Error(), findings)
@@ -310,7 +314,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 			}
 			msg := p.Flags["m"]
 			if msg == "" {
-				msg = "merge " + p.Args[0]
+				msg = "plumbing merge " + p.Args[0]
 			} else {
 				msg, err = core.NormalizeString(msg)
 				if err != nil || msg == "" {

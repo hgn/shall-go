@@ -67,6 +67,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 			}
 			if !gitx.IsSubmodule(top) {
 				_ = gitx.InstallHooks(common)
+				gitx.RenewHooksIfOutdated(top, common)
 			}
 			return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(top))
 		}

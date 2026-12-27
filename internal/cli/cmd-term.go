@@ -85,12 +85,23 @@ func (a *App) cmdTermList(args []string) (int, error) {
 		result = append(result, lt)
 	}
 
-	// e2bc23e6: report errors of damaged/invalid terms and still succeed
+	// yjvwjkypxzzrnzpq: report errors of damaged/invalid own and partner terms and still succeed
 	chk := r.Check()
 	var termErrs []repo.Finding
 	for _, e := range chk.Errors {
 		if len(e.Terms) > 0 || strings.Contains(e.Message, "terms/") {
 			termErrs = append(termErrs, e)
+		}
+	}
+	for _, pr := range r.Partners {
+		if pr.Repo == nil {
+			continue
+		}
+		pchk := pr.Repo.Check()
+		for _, e := range pchk.Errors {
+			if len(e.Terms) > 0 || strings.Contains(e.Message, "terms/") {
+				termErrs = append(termErrs, e)
+			}
 		}
 	}
 
@@ -156,11 +167,11 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 		return 2, fmt.Errorf("term %q not found", query)
 	}
 
-	// e2bc23e6: report errors concerning matched terms and still succeed
+	// yjvwjkypxzzrnzpq: report errors concerning matched own and partner terms and still succeed
 	chk := r.Check()
 	matchedLower := map[string]bool{core.TermLower(query): true}
 	for _, lt := range matches {
-		if lt.Partner == "" && lt.Term != nil {
+		if lt.Term != nil {
 			matchedLower[core.TermLower(lt.Term.Term)] = true
 		}
 	}
@@ -170,6 +181,20 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 			if matchedLower[core.TermLower(tn)] {
 				termErrs = append(termErrs, e)
 				break
+			}
+		}
+	}
+	for _, pr := range r.Partners {
+		if pr.Repo == nil {
+			continue
+		}
+		pchk := pr.Repo.Check()
+		for _, e := range pchk.Errors {
+			for _, tn := range e.Terms {
+				if matchedLower[core.TermLower(tn)] {
+					termErrs = append(termErrs, e)
+					break
+				}
 			}
 		}
 	}

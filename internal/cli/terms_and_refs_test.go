@@ -13,7 +13,7 @@ import (
 
 // Checks:
 // - pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb
-// - ptvmgkwgjvqyjnqp:3007bd4267695387b04379479bd7ad4f42ae8ef72953e8c6e7fe4251444ac7fc
+// - ptvmgkwgjvqyjnqp:0173433e9f69b35c11a6a6281a8ed4dae5887cff17d7e66071787917987244c4
 // - mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1
 // - mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
 // - yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163
@@ -416,8 +416,8 @@ func TestTermMergeAndConflicts(t *testing.T) {
 // - kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18
 // - hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b
 // - gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7
-// - yjvwjkypxzzrnzpq:c30e7aaccdbcb893416ede61ee98c17375f334701c2f7158528af9e5d5989b05
-// - ptvmgkwgjvqyjnqp:3007bd4267695387b04379479bd7ad4f42ae8ef72953e8c6e7fe4251444ac7fc
+// - yjvwjkypxzzrnzpq:b283f042ad8c231684c6632946762cd4b36d584ec40d569370329ff7c6265915
+// - ptvmgkwgjvqyjnqp:0173433e9f69b35c11a6a6281a8ed4dae5887cff17d7e66071787917987244c4
 func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 	// 1. Default terms created by shall init (8eb187f7, 3998516f, 1e1cd25e)
 	dir := initTestRepo(t)

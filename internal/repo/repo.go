@@ -209,26 +209,7 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 	}
 
 	// Read snapshots/
-	if entries, err := store.ListDir("snapshots"); err == nil {
-		for _, e := range entries {
-			if !e.IsDir {
-				continue
-			}
-			snap := loadSingleSnapshot(store, e.Name)
-			if snap != nil {
-				r.Snapshots = append(r.Snapshots, snap)
-			}
-		}
-		// Sort newest first (729225c5), tie-break by ID
-		sort.Slice(r.Snapshots, func(i, j int) bool {
-			di := r.Snapshots[i].Meta.Date
-			dj := r.Snapshots[j].Meta.Date
-			if !di.Equal(dj) {
-				return di.After(dj)
-			}
-			return r.Snapshots[i].Meta.ID < r.Snapshots[j].Meta.ID
-		})
-	}
+	r.Snapshots = loadSnapshotsFromStore(store)
 
 	// Load partners (if config parsed and not skipped)
 	if !skipPartners && r.Config != nil && len(r.Config.Remotes) > 0 && gitCommonDir != "" {
@@ -486,12 +467,46 @@ func ResolveVersion(lr *LoadedReq, prefix string) (string, error) {
 	return matches[0], nil
 }
 
+func loadSnapshotsFromStore(store FileStore) []*LoadedSnapshot {
+	var snaps []*LoadedSnapshot
+	if entries, err := store.ListDir("snapshots"); err == nil {
+		for _, e := range entries {
+			if !e.IsDir {
+				continue
+			}
+			snap := loadSingleSnapshot(store, e.Name)
+			if snap != nil {
+				snaps = append(snaps, snap)
+			}
+		}
+		// Sort newest first (729225c5), tie-break by ID
+		sort.Slice(snaps, func(i, j int) bool {
+			di := snaps[i].Meta.Date
+			dj := snaps[j].Meta.Date
+			if !di.Equal(dj) {
+				return di.After(dj)
+			}
+			return snaps[i].Meta.ID < snaps[j].Meta.ID
+		})
+	}
+	return snaps
+}
+
 // ResolveSnapshot resolves a snapshot by exact name (highest precedence), directory name, or ID/prefix (>=4).
-// Ref: xqxxgjxqthgprgxy
+// All commands look for snapshots in the commit that is checked out (xqxxgjxqthgprgxy).
 func (r *Repository) ResolveSnapshot(ref string) (*LoadedSnapshot, error) {
+	snaps := r.Snapshots
+	if _, isFS := r.Store.(*FSStore); isFS && r.Root != "" && gitx.HasCommits(r.Root) {
+		if head, err := gitx.HeadCommit(r.Root); err == nil {
+			if gs, gerr := NewGitTreeStore(r.Root, head); gerr == nil {
+				snaps = loadSnapshotsFromStore(gs)
+			}
+		}
+	}
+
 	// 1. Complete name takes precedence
 	var byName []*LoadedSnapshot
-	for _, s := range r.Snapshots {
+	for _, s := range snaps {
 		if s.Meta.Name == ref {
 			byName = append(byName, s)
 		}
@@ -508,7 +523,7 @@ func (r *Repository) ResolveSnapshot(ref string) (*LoadedSnapshot, error) {
 	}
 
 	// 2. Directory name
-	for _, s := range r.Snapshots {
+	for _, s := range snaps {
 		if s.DirName == ref {
 			return s, nil
 		}
@@ -517,7 +532,7 @@ func (r *Repository) ResolveSnapshot(ref string) (*LoadedSnapshot, error) {
 	// 3. Full or shortened ID (>= 4 chars)
 	if len(ref) >= 4 {
 		var byID []*LoadedSnapshot
-		for _, s := range r.Snapshots {
+		for _, s := range snaps {
 			if strings.HasPrefix(s.Meta.ID, ref) {
 				byID = append(byID, s)
 			}

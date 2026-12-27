@@ -78,7 +78,7 @@ func initTestRepo(t *testing.T) string {
 // Checks:
 // - wgrmvywvpnkqzwgt:98ebb0653b1a38a67f2c80ba59e33365003633543f8b802ef6fdbc776ac9c82f
 // - nsnpxkwrjhrxpsyx:f4c158dbb6d0b57a3eceb2b80fe040e670ba7fc242378e66b712be03cd85b684
-// - rjvkpwzpzzrrvvvy:d9bb5031d61610c402b7fce55edf27381ff4491d3f190a117b14f1c3a7f0dfdb
+// - rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be968756cb5b85
 // - yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44
 // - kvwzgqsrgvrkywnj:262e7e548348f04e1f68aabeed5a404f5d68dcf1fb123e11493fbb3418fbe713
 // - vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f

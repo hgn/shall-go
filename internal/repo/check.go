@@ -84,6 +84,7 @@ func (r *Repository) Check() *CheckResult {
 	reqDirs := map[string]bool{}
 	reqHeads := map[string]string{}
 	reqLogs := map[string][]core.LogEntry{}
+	badLogReqs := map[string]bool{}
 	reqObjs := map[string]*core.Requirement{}
 	reqVersions := map[string]string{}
 
@@ -95,13 +96,14 @@ func (r *Repository) Check() *CheckResult {
 			}
 			id := e.Name
 			reqDirs[id] = true
-			r.checkRequirementDir(id, cfg, addErr, reqHeads, reqLogs, reqObjs, reqVersions)
+			r.checkRequirementDir(id, cfg, addErr, reqHeads, reqLogs, badLogReqs, reqObjs, reqVersions)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		addErr("format", fmt.Sprintf("cannot read requirements/: %v", err))
 	}
 
 	// 4. Check shall.index (72712ef3, 5b21734a)
+	missingReqsReported := map[string]bool{}
 	idxBytes, err := r.Store.ReadFile("shall.index")
 	if err != nil {
 		addErr("index", "shall.index is missing")
@@ -115,6 +117,7 @@ func (r *Repository) Check() *CheckResult {
 				seenIdx[ie.ID] = true
 				if !reqDirs[ie.ID] {
 					addErr("index", fmt.Sprintf("shall.index names non-existent requirement %s", ie.ID), ie.ID)
+					missingReqsReported[ie.ID] = true
 					continue
 				}
 				if head, ok := reqHeads[ie.ID]; ok && head != ie.Head {
@@ -209,7 +212,7 @@ func (r *Repository) Check() *CheckResult {
 				addErr("format", fmt.Sprintf("unexpected file snapshots/%s", e.Name))
 				continue
 			}
-			snapName := r.checkSnapshotDir(e.Name, addErr, reqLogs)
+			snapName := r.checkSnapshotDir(e.Name, addErr, reqLogs, badLogReqs, missingReqsReported)
 			if snapName != "" {
 				nameCounts[snapName] = append(nameCounts[snapName], e.Name)
 			}
@@ -237,6 +240,7 @@ func (r *Repository) checkRequirementDir(
 	addErr func(code, msg string, ids ...string),
 	reqHeads map[string]string,
 	reqLogs map[string][]core.LogEntry,
+	badLogReqs map[string]bool,
 	reqObjs map[string]*core.Requirement,
 	reqVersions map[string]string,
 ) {
@@ -328,12 +332,15 @@ func (r *Repository) checkRequirementDir(
 	// Parse and check log.toml
 	var logEntries []core.LogEntry
 	logValidStruct := false
+	logHeadVer := ""
 	logBytes, err := r.Store.ReadFile(base + "/log.toml")
 	if err != nil {
+		badLogReqs[id] = true
 		addErr("format", fmt.Sprintf("missing %s/log.toml", base), id)
 	} else {
 		parsedLog, lerr := core.ParseLog(logBytes)
 		if lerr != nil {
+			badLogReqs[id] = true
 			addErr("format", fmt.Sprintf("%s/log.toml: %v", base, lerr), id)
 		} else {
 			logEntries = parsedLog
@@ -347,17 +354,41 @@ func (r *Repository) checkRequirementDir(
 			}
 			// Check log-structure (bda66317)
 			if serr := core.ValidateLogStructure(logEntries); serr != nil {
+				badLogReqs[id] = true
 				addErr("log-structure", fmt.Sprintf("%s/log.toml: %v", base, serr), id)
 			} else {
 				logValidStruct = true
-				reqHeads[id] = logEntries[len(logEntries)-1].ID
+				headEntry := logEntries[len(logEntries)-1]
+				reqHeads[id] = headEntry.ID
+				logHeadVer = headEntry.Version
 				// Check log-replay (01aae002)
 				states, rerr := core.ReplayAllEntries(logEntries)
 				if rerr != nil {
 					addErr("log-replay", fmt.Sprintf("%s/log.toml replay failed: %v", base, rerr), id)
 				} else if req != nil && reqVer != "" {
-					headState := states[logEntries[len(logEntries)-1].ID]
-					if merr := core.StatesMatchRequirement(headState, req, reqVer); merr != nil {
+					headState := states[headEntry.ID]
+					// Deduplicate links before replay comparison so a duplicate link
+					// is reported once as link-duplicate, not also as log-replay (450e9791).
+					cmpReq := req
+					if len(req.Links) > 1 {
+						seen := make(map[core.Link]bool, len(req.Links))
+						var dedup []core.Link
+						hasDup := false
+						for _, l := range req.Links {
+							if seen[l] {
+								hasDup = true
+								continue
+							}
+							seen[l] = true
+							dedup = append(dedup, l)
+						}
+						if hasDup {
+							cp := *req
+							cp.Links = dedup
+							cmpReq = &cp
+						}
+					}
+					if merr := core.StatesMatchRequirement(headState, cmpReq, reqVer); merr != nil {
 						addErr("log-replay", fmt.Sprintf("%s: %v", id, merr), id)
 					}
 				}
@@ -425,13 +456,15 @@ func (r *Repository) checkRequirementDir(
 	}
 	if logValidStruct && reqVer != "" {
 		for v := range namedVersions {
-			if v != reqVer && !existingVerFiles[v] {
+			// Skip reqVer and also skip logHeadVer (which lives in requirement.toml,
+			// not versions/; if requirement.toml was edited, log-replay already reported it, 450e9791).
+			if v != reqVer && v != logHeadVer && !existingVerFiles[v] {
 				addErr("version-missing", fmt.Sprintf("missing version file %s/versions/%s.toml", base, v), id)
 			}
 		}
 	}
 
-	// Check attachments/ (48c5eaf4, f156e416, 6db42df1, 97148a22)
+	// Check attachments/ (48c5eaf4, f156e416, 6db42df1, 97148a22, 450e9791)
 	existingAttFiles := map[string]bool{}
 	if aEntries, err := r.Store.ListDir(base + "/attachments"); err == nil {
 		for _, ae := range aEntries {
@@ -447,8 +480,9 @@ func (r *Repository) checkRequirementDir(
 			}
 			if core.SHA256Bytes(ab) != ae.Name {
 				addErr("attachment-hash", fmt.Sprintf("attachment %s/attachments/%s does not match its SHA-256", base, ae.Name), id)
+				continue
 			}
-			if !referencedAtts[ae.Name] {
+			if req != nil && logValidStruct && !referencedAtts[ae.Name] {
 				addErr("format", fmt.Sprintf("unreferenced attachment file %s/attachments/%s", base, ae.Name), id)
 			}
 		}
@@ -471,6 +505,8 @@ func (r *Repository) checkSnapshotDir(
 	dirName string,
 	addErr func(code, msg string, ids ...string),
 	reqLogs map[string][]core.LogEntry,
+	badLogReqs map[string]bool,
+	missingReqsReported map[string]bool,
 ) string {
 	base := "snapshots/" + dirName
 	entries, err := r.Store.ListDir(base)
@@ -520,9 +556,16 @@ func (r *Repository) checkSnapshotDir(
 			addErr("format", fmt.Sprintf("%s/refs.txt: %v", base, rerr))
 		} else {
 			for _, ref := range refs {
+				if badLogReqs[ref.ID] {
+					// 450e9791: log.toml failed to parse/validate, do not report secondary snapshot-ref
+					continue
+				}
 				logs, ok := reqLogs[ref.ID]
 				if !ok {
-					addErr("snapshot-ref", fmt.Sprintf("snapshot %s names missing requirement %s", dirName, ref.ID), ref.ID)
+					if !missingReqsReported[ref.ID] {
+						missingReqsReported[ref.ID] = true
+						addErr("snapshot-ref", fmt.Sprintf("snapshot %s names missing requirement %s", dirName, ref.ID), ref.ID)
+					}
 					continue
 				}
 				found := false

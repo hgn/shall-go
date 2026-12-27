@@ -297,3 +297,74 @@ func TestDefaultCommitMessagePreservesEmptyArg4797c699(t *testing.T) {
 		t.Errorf("default commit message dropped empty --default arg: got %q", msg)
 	}
 }
+
+// Checks:
+// - yjvwjkypxzzrnzpq:c30e7aaccdbcb893416ede61ee98c17375f334701c2f7158528af9e5d5989b05
+// - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
+// - strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
+func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
+	// 5. yjvwjkyp: shall list reports error when a requirement has invalid TOML and still succeeds
+	t.Run("list-invalid-toml-reports-error", func(t *testing.T) {
+		dir := initTestRepo(t)
+		_, out, _ := runCLI(t, dir, "", "new", "--text", "Will break", "-m", "add", "--json")
+		var r struct {
+			Changed []struct{ ID string }
+		}
+		_ = json.Unmarshal([]byte(out), &r)
+		id := r.Changed[0].ID
+
+		_ = os.WriteFile(filepath.Join(dir, "requirements", id, "requirement.toml"), []byte("invalid [ toml ===\n"), 0644)
+
+		code, listOut, errOut := runCLI(t, dir, "", "list", "--json")
+		if code != 0 {
+			t.Fatalf("list should still succeed on invalid TOML, got %d: %s %s", code, listOut, errOut)
+		}
+		validateJSONSchema(t, "list", []byte(listOut))
+		if !strings.Contains(listOut, `"errors"`) || !strings.Contains(listOut, `"code":"format"`) || !strings.Contains(listOut, id) {
+			t.Errorf("list must report format error for unparseable requirement %s, got: %s", id, listOut)
+		}
+	})
+
+	// 6. mngysqsh: term file with wrong name gives only format in check --history (no history error)
+	t.Run("term-wrong-filename-gives-format-only-in-check-history", func(t *testing.T) {
+		dir := initTestRepo(t)
+		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "-m", "add")
+		h := core.TermHash("Alpha")
+		oldPath := filepath.Join(dir, "terms", h+".toml")
+		wrongPath := filepath.Join(dir, "terms", strings.Repeat("b", 64)+".toml")
+		_ = os.Rename(oldPath, wrongPath)
+		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
+		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "wrong term filename")
+
+		code, out, _ := runCLI(t, dir, "", "check", "--history", "--json")
+		if code != 1 {
+			t.Fatalf("expected exit 1, got %d: %s", code, out)
+		}
+		if strings.Contains(out, `"code":"history"`) {
+			t.Errorf("wrong term filename must not also report history error: %s", out)
+		}
+		if !strings.Contains(out, `"code":"format"`) {
+			t.Errorf("expected format error: %s", out)
+		}
+	})
+
+	// 7. strtpqmt: modify with empty --formal-language on req with formal fails WITH "errors"
+	t.Run("modify-empty-formal-language-includes-errors", func(t *testing.T) {
+		dir := initTestRepo(t)
+		_, out, _ := runCLI(t, dir, "", "new", "--text", "Formal req", "--formal", "x > 0", "--formal-language", "tla", "-m", "add", "--json")
+		var r struct {
+			Changed []struct{ ID string }
+		}
+		_ = json.Unmarshal([]byte(out), &r)
+		id := r.Changed[0].ID
+
+		code, modOut, _ := runCLI(t, dir, "", "modify", id, "--formal-language", "", "-m", "clear lang", "--json")
+		if code != 2 {
+			t.Fatalf("expected exit 2, got %d: %s", code, modOut)
+		}
+		validateJSONSchema(t, "error", []byte(modOut))
+		if !strings.Contains(modOut, `"errors"`) {
+			t.Errorf("expected error.errors when clearing formal-language while formal is set, got: %s", modOut)
+		}
+	})
+}

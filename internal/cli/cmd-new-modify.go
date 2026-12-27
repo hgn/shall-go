@@ -479,7 +479,8 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 			newFL = fl
 		}
 		if (newF == "") != (newFL == "") {
-			return nil, false, errors.New("formal and formal-language must only occur together")
+			msg := "formal and formal-language must only occur together"
+			return nil, false, ErrWithFindings(msg, []repo.Finding{{Code: "format", Message: msg, IDs: []string{req.ID}}})
 		}
 		if newF != req.Content.Formal || newFL != req.Content.FormalLanguage {
 			req.Content.Formal = newF

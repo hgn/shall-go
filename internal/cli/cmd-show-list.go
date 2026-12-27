@@ -441,7 +441,7 @@ func (a *App) cmdList(args []string) (int, error) {
 		matched = append(matched, lr)
 	}
 
-	// Collect errors for output requirements (0eee12d3)
+	// Collect errors for output requirements and any unparseable requirements (gyyyhjxk, yjvwjkyp)
 	var outErrors []repo.Finding
 	outErrors = append(outErrors, extraErrors...)
 	if !p.HasFlag("snapshot") {
@@ -449,6 +449,11 @@ func (a *App) cmdList(args []string) (int, error) {
 		matchedSet := map[string]bool{}
 		for _, lr := range matched {
 			matchedSet[lr.ID] = true
+		}
+		for id, lr := range viewRepo.Reqs {
+			if lr.Req == nil {
+				matchedSet[id] = true
+			}
 		}
 		for _, e := range chk.Errors {
 			for _, id := range e.IDs {

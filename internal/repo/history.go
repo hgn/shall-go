@@ -447,9 +447,9 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 						continue
 					}
 					h := strings.TrimSuffix(te.Name, ".toml")
-					if !core.IsValidHash(h) {
+					validHashName := core.IsValidHash(h)
+					if !validHashName {
 						hasErr = true
-						continue
 					}
 					cacheKey := h + ":" + te.OID
 					ct, cached := termCache[cacheKey]
@@ -462,7 +462,7 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 							ct.selfErr = true
 						} else {
 							ct.term = parsed
-							if core.TermHash(parsed.Term) != h || parsed.LastEntryMatchesState() != nil {
+							if !validHashName || core.TermHash(parsed.Term) != h || parsed.LastEntryMatchesState() != nil {
 								ct.selfErr = true
 							}
 						}
@@ -472,9 +472,12 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 						hasErr = true
 					}
 					if ct.term != nil {
-						inv.termBlobs[h] = te.OID
-						inv.termNames[h] = ct.term.Term
-						inv.termEntries[h] = ct.term.Entries
+						// Key by real term hash (not filename hash) so a wrongly named term file
+						// reports only format and not a duplicate history error (mngysqsh).
+						realHash := core.TermHash(ct.term.Term)
+						inv.termBlobs[realHash] = te.OID
+						inv.termNames[realHash] = ct.term.Term
+						inv.termEntries[realHash] = ct.term.Entries
 						if ct.term.Status == core.TermStatusActive {
 							lowT := core.TermLower(ct.term.Term)
 							activeClaims[lowT]++

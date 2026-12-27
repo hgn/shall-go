@@ -59,7 +59,7 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 	atts := buildAttachmentsJSON(lr, req.Attachments)
 	var linksVal any = buildLinksJSON(req.Links)
 	var backlinks []Backlink
-	if !opts.OmitBacklinks {
+	if r != nil {
 		backlinks = r.ComputeBacklinks(lr.ID)
 	}
 	if backlinks == nil {
@@ -100,12 +100,14 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 		m["rationale"] = req.Rationale
 		if !opts.OmitBacklinks {
 			m["backlinks"] = backlinksVal
+		} else if len(backlinks) > 0 {
+			omitted = append(omitted, "backlinks")
 		}
 	} else {
 		if req.Rationale != "" {
 			omitted = append(omitted, "rationale")
 		}
-		if !opts.OmitBacklinks && len(backlinks) > 0 {
+		if len(backlinks) > 0 {
 			omitted = append(omitted, "backlinks")
 		}
 	}

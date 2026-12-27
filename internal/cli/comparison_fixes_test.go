@@ -368,3 +368,73 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 		}
 	})
 }
+
+// Checks:
+// - kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1
+func TestConflictSideOmittedBacklinks(t *testing.T) {
+	dir := initTestRepo(t)
+	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Target requirement", "-m", "add target", "--json")
+	var rA struct {
+		Changed []struct{ ID string }
+	}
+	_ = json.Unmarshal([]byte(outA), &rA)
+	idA := rA.Changed[0].ID
+
+	_, outB, _ := runCLI(t, dir, "", "new", "--text", "Source requirement", "-m", "add source", "--json")
+	var rB struct {
+		Changed []struct{ ID string }
+	}
+	_ = json.Unmarshal([]byte(outB), &rB)
+	idB := rB.Changed[0].ID
+
+	// Link B -> A so A has a backlink from B
+	code, out, errOut := runCLI(t, dir, "", "link", idB, "refines", idA, "-m", "link B to A", "--json")
+	if code != 0 {
+		t.Fatalf("link failed: %d %s %s", code, out, errOut)
+	}
+
+	// Create branch 'other' and modify A on both branches to cause a conflict
+	origBranch, _ := gitx.CurrentBranch(dir)
+	runCLI(t, dir, "", "plumbing", "branch", "other")
+	runCLI(t, dir, "", "modify", idA, "--text", "Theirs version of A", "-m", "theirs edit")
+	runCLI(t, dir, "", "plumbing", "branch", origBranch)
+	runCLI(t, dir, "", "modify", idA, "--text", "Mine version of A", "-m", "mine edit")
+
+	code, mergeOut, errOut := runCLI(t, dir, "", "plumbing", "merge", "other", "--json")
+	if code != 1 {
+		t.Fatalf("expected conflict (exit 1), got %d: %s %s", code, mergeOut, errOut)
+	}
+	validateJSONSchema(t, "plumbing-merge", []byte(mergeOut))
+
+	var mRes struct {
+		Conflicts []struct {
+			ID   string `json:"id"`
+			Mine struct {
+				Omitted []string `json:"omitted"`
+			} `json:"mine"`
+			Theirs struct {
+				Omitted []string `json:"omitted"`
+			} `json:"theirs"`
+		} `json:"conflicts"`
+	}
+	if err := json.Unmarshal([]byte(mergeOut), &mRes); err != nil {
+		t.Fatalf("unmarshal merge output: %v", err)
+	}
+	if len(mRes.Conflicts) != 1 {
+		t.Fatalf("expected 1 conflict, got %d", len(mRes.Conflicts))
+	}
+	hasStr := func(xs []string, s string) bool {
+		for _, x := range xs {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasStr(mRes.Conflicts[0].Mine.Omitted, "backlinks") {
+		t.Errorf("mine.omitted must include backlinks when requirement has backlinks, got %v", mRes.Conflicts[0].Mine.Omitted)
+	}
+	if !hasStr(mRes.Conflicts[0].Theirs.Omitted, "backlinks") {
+		t.Errorf("theirs.omitted must include backlinks when requirement has backlinks, got %v", mRes.Conflicts[0].Theirs.Omitted)
+	}
+}

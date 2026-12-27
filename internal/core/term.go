@@ -17,6 +17,38 @@ const (
 	TermStatusRemoved = "removed"
 )
 
+// DefaultTermSpec holds a default glossary term and its description (8eb187f7, 3998516f).
+type DefaultTermSpec struct {
+	Term        string
+	Description string
+}
+
+// DefaultTerms returns the 5 default terms added by `shall init` (3998516f).
+func DefaultTerms() []DefaultTermSpec {
+	return []DefaultTermSpec{
+		{
+			Term:        "MUST",
+			Description: `The statement that contains this word applies without exception. The word only has this meaning in capital letters ("MUST"), and only for its own statement. A requirement can contain several statements with different keywords.`,
+		},
+		{
+			Term:        "MUST NOT",
+			Description: `What the statement with these words describes is forbidden without exception. The words only have this meaning in capital letters ("MUST NOT"), and only for its own statement. A requirement can contain several statements with different keywords.`,
+		},
+		{
+			Term:        "SHOULD",
+			Description: `The statement that contains this word is expected to be met. In a particular case there can be good reasons to deviate, after the consequences have been understood and weighed. The word only has this meaning in capital letters ("SHOULD"), and only for its own statement. A requirement can contain several statements with different keywords.`,
+		},
+		{
+			Term:        "SHOULD NOT",
+			Description: `What the statement with these words describes is to be avoided. In a particular case there can be good reasons to do it, after the consequences have been understood and weighed. The words only have this meaning in capital letters ("SHOULD NOT"), and only for its own statement. A requirement can contain several statements with different keywords.`,
+		},
+		{
+			Term:        "MAY",
+			Description: `What the statement with this word describes is optional. Both doing it and leaving it out are fine, and others have to be able to cope with both. The word only has this meaning in capital letters ("MAY"), and only for its own statement. A requirement can contain several statements with different keywords.`,
+		},
+	}
+}
+
 // TermLogEntry represents one [[entry]] in terms/<hash>.toml.
 // Ref: 3ba42c5c-ab2c-435d-b797-d1d57a31a8d0
 type TermLogEntry struct {

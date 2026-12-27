@@ -248,7 +248,7 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 }
 
 // Checks:
-// - d9edeeb6-607b-46af-a40e-c1b3986fdaa5:f18952e3a10d2a5a912a98817fc3789861f773bb8c1bfaa2a4dcdf502f1b3f3c
+// - d9edeeb6-607b-46af-a40e-c1b3986fdaa5:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c
 func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", bare)

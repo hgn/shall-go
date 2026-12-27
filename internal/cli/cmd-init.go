@@ -155,6 +155,47 @@ func (a *App) cmdInit(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	author, err := gitx.Author(top)
+	if err != nil {
+		return 2, err
+	}
+	author, err = core.NormalizeString(author)
+	if err != nil {
+		return 2, fmt.Errorf("invalid git author: %w", err)
+	}
+	agent := ""
+	if rawAgent := os.Getenv("SHALL_AGENT"); rawAgent != "" {
+		if n, nerr := core.NormalizeString(rawAgent); nerr == nil {
+			agent = n
+		}
+	}
+
+	// Write default terms into terms/ (8eb187f7, 3998516f, 1e1cd25e)
+	termsDir := filepath.Join(top, "terms")
+	if err := os.MkdirAll(termsDir, 0755); err != nil {
+		return 2, err
+	}
+	for _, dt := range core.DefaultTerms() {
+		t := &core.Term{
+			Term:        dt.Term,
+			Status:      core.TermStatusActive,
+			Description: dt.Description,
+			Entries: []core.TermLogEntry{{
+				Date:        authorDate,
+				Author:      author,
+				Agent:       agent,
+				Message:     "Default term.",
+				Term:        dt.Term,
+				Status:      core.TermStatusActive,
+				Description: dt.Description,
+			}},
+		}
+		h := core.TermHash(t.Term)
+		if err := os.WriteFile(filepath.Join(termsDir, h+".toml"), core.FormatTermTOML(t), 0644); err != nil {
+			return 2, err
+		}
+	}
+
 	commit, err := gitx.StageAndCommit(top, msg, authorDate)
 	if err != nil {
 		return 2, err

@@ -335,10 +335,12 @@ func ResolveBranchCommit(dir, name string) (string, error) {
 			matches = append(matches, match{ref: ref, commit: strings.TrimSpace(out)})
 		}
 	}
-	checkRef("refs/heads/" + name)
-	checkRef("refs/remotes/origin/" + name)
-	if len(matches) == 0 && strings.HasPrefix(name, "origin/") {
+	// 6ab403c0: with "origin/" prefix, only the branch of origin is meant
+	if strings.HasPrefix(name, "origin/") {
 		checkRef("refs/remotes/" + name)
+	} else {
+		checkRef("refs/heads/" + name)
+		checkRef("refs/remotes/origin/" + name)
 	}
 	if len(matches) == 0 {
 		return "", fmt.Errorf("unknown branch %q", name)
@@ -389,6 +391,34 @@ fi
 func IsSubmodule(dir string) bool {
 	out, err := Run(dir, nil, "rev-parse", "--show-superproject-working-tree")
 	return err == nil && strings.TrimSpace(out) != ""
+}
+
+// knownEarlierHooks lists exact full hook files installed by earlier versions of shall (0d484b02).
+var knownEarlierHooks = []string{
+	"#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n",
+}
+
+// RenewHooksIfOutdated renews pre-commit and pre-merge-commit hooks ONLY if they are
+// byte-for-byte identical to a hook installed by an earlier version of shall (0d484b02).
+func RenewHooksIfOutdated(dir, gitCommonDir string) {
+	if IsSubmodule(dir) {
+		return
+	}
+	current := "#!/bin/sh\n" + hookScriptSnippet
+	hooksDir := filepath.Join(gitCommonDir, "hooks")
+	for _, name := range []string{"pre-commit", "pre-merge-commit"} {
+		p := filepath.Join(hooksDir, name)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		for _, old := range knownEarlierHooks {
+			if string(b) == old {
+				_ = os.WriteFile(p, []byte(current), 0755)
+				break
+			}
+		}
+	}
 }
 
 // InstallHooks installs pre-commit and pre-merge-commit hooks while preserving existing hooks.

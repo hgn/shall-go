@@ -180,8 +180,8 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		oLT := oursRepo.Terms[h]
 		tLT := theirsRepo.Terms[h]
 
-		oChanged := !loadedTermsEqual(bLT, oLT)
-		tChanged := !loadedTermsEqual(bLT, tLT)
+		oChanged := termHasEntriesOtherLacks(oLT, tLT)
+		tChanged := termHasEntriesOtherLacks(tLT, oLT)
 		if oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil {
 			if !oLT.Term.SameState(tLT.Term) {
 				plan.TermConflicts = append(plan.TermConflicts, TermConflict{
@@ -895,14 +895,13 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 		}
 		sort.Strings(sortedTH)
 		for _, h := range sortedTH {
-			bLT := plan.BaseRepo.Terms[h]
 			oLT := plan.OursRepo.Terms[h]
 			tLT := plan.TheirsRepo.Terms[h]
 
 			var merged *core.Term
 			if dec, isConflict := termDecisions[h]; isConflict {
 				merged = dec.Term.Clone()
-				merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries)
+				merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries, nil)
 				merged.Entries = append(merged.Entries, core.TermLogEntry{
 					Date:         now.UTC().Truncate(time.Second),
 					Author:       author,
@@ -914,12 +913,12 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 					Abbreviation: merged.Abbreviation,
 				})
 			} else {
-				oChanged := !loadedTermsEqual(bLT, oLT)
-				tChanged := !loadedTermsEqual(bLT, tLT)
+				oChanged := termHasEntriesOtherLacks(oLT, tLT)
+				tChanged := termHasEntriesOtherLacks(tLT, oLT)
 				switch {
 				case oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil:
 					merged = oLT.Term.Clone()
-					merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries)
+					merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries, merged)
 				case tChanged && tLT != nil && tLT.Term != nil:
 					merged = tLT.Term.Clone()
 				case oLT != nil && oLT.Term != nil:
@@ -939,34 +938,66 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 	return nil
 }
 
-func loadedTermsEqual(a, b *LoadedTerm) bool {
+// termHasEntriesOtherLacks returns true if a has any log entry not present in b (aa173218).
+func termHasEntriesOtherLacks(a, b *LoadedTerm) bool {
 	if a == nil || a.Term == nil {
-		return b == nil || b.Term == nil
+		return false
 	}
 	if b == nil || b.Term == nil {
-		return false
+		return len(a.Term.Entries) > 0
 	}
-	if !a.Term.SameState(b.Term) || len(a.Term.Entries) != len(b.Term.Entries) {
-		return false
-	}
-	for i := range a.Term.Entries {
-		if !a.Term.Entries[i].Equal(b.Term.Entries[i]) {
-			return false
+	for _, ae := range a.Term.Entries {
+		found := false
+		for _, be := range b.Term.Entries {
+			if ae.Equal(be) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
-// mergeTermLogs merges two term logs: common prefix first, then remaining mine, then remaining theirs (6fc103c9).
-func mergeTermLogs(mine, theirs []core.TermLogEntry) []core.TermLogEntry {
+// mergeTermLogs merges two term logs per 6fc103c9:
+// common prefix first, then remaining mine, then entries of theirs not yet present (no duplicates).
+// If targetState != nil and the last entry does not agree with targetState, moves mine's last entry to the end.
+func mergeTermLogs(mine, theirs []core.TermLogEntry, targetState *core.Term) []core.TermLogEntry {
 	k := 0
 	for k < len(mine) && k < len(theirs) && mine[k].Equal(theirs[k]) {
 		k++
 	}
-	out := make([]core.TermLogEntry, 0, k+(len(mine)-k)+(len(theirs)-k))
+	out := make([]core.TermLogEntry, 0, len(mine)+len(theirs)-k)
 	out = append(out, mine[:k]...)
 	out = append(out, mine[k:]...)
-	out = append(out, theirs[k:]...)
+	for _, te := range theirs[k:] {
+		dup := false
+		for _, existing := range out {
+			if existing.Equal(te) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, te)
+		}
+	}
+	if targetState != nil && len(out) > 0 && len(mine) > 0 {
+		last := out[len(out)-1]
+		if last.Term != targetState.Term || last.Status != targetState.Status || last.Description != targetState.Description || last.Abbreviation != targetState.Abbreviation {
+			mineLast := mine[len(mine)-1]
+			// Remove mineLast from its earlier position and append at end
+			for i := len(out) - 1; i >= 0; i-- {
+				if out[i].Equal(mineLast) {
+					out = append(out[:i], out[i+1:]...)
+					break
+				}
+			}
+			out = append(out, mineLast)
+		}
+	}
 	return out
 }
 

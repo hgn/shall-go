@@ -13,7 +13,7 @@ import (
 
 // Checks:
 // - 6c424574-2fa8-413f-99dd-69c2ebdfe540:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb
-// - 6ab403c0-2b7e-4257-b6d0-82e08889323a:32a35a8a9d3052d01c2cf42a3ef5a732dbdbd1c1ef4e8acb82b8f4cbcdef70d9
+// - 6ab403c0-2b7e-4257-b6d0-82e08889323a:3007bd4267695387b04379479bd7ad4f42ae8ef72953e8c6e7fe4251444ac7fc
 // - 4e9b992a-965a-42f9-b150-2684b3149733:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1
 // - 4e5eda69-8d24-4aa4-b224-3d42811777f0:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
 // - e7716eaa-f48b-4740-9ffb-33038b1503fd:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163
@@ -244,7 +244,7 @@ func TestGlossaryTermsCRUDPartnersAndPrime(t *testing.T) {
 
 	// Prime mentions terms and outputs active term counts (5291724a, 7a9d97b3, 5ec0efc1)
 	code, primeOut, _ := runCLI(t, dir, "", "prime")
-	if code != 0 || !strings.Contains(primeOut, "shall term --json") || !strings.Contains(primeOut, "1 active terms (1 partner terms)") {
+	if code != 0 || !strings.Contains(primeOut, "shall term --json") || !strings.Contains(primeOut, "6 active terms (6 partner terms)") {
 		t.Errorf("unexpected prime output:\n%s", primeOut)
 	}
 }
@@ -313,8 +313,8 @@ func TestTermChecksHistoryAndRecovery(t *testing.T) {
 }
 
 // Checks:
-// - aa173218-0360-480c-9cdf-af7e5fa4ffb6:733e1a73a3e55df7ea8c8f79f5d2f2374b9659f14b8593aa2d4cc48087c8f59d
-// - 6fc103c9-db48-4e55-b82d-9320b6b71a06:ab992b31fab6d1569a39a29104fc36b22632e36a1498947997a289f1da348f33
+// - aa173218-0360-480c-9cdf-af7e5fa4ffb6:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21
+// - 6fc103c9-db48-4e55-b82d-9320b6b71a06:5d2ce2f6d8a1461df7a0ba7a88c525e15b21067fe74d7fc38445992480d3577c
 // - ae0710d7-54f1-4922-abc8-860dad16f59e:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72
 // - 713a7e47-436b-4344-8ac5-d9ac7d4b40ee:c206f92bab3222568076ca7cb0c6d5639a99d78b0a60b6f125ef0e87ee2ceb51
 // - 621e1835-c44b-409b-905d-9e82f51d03e5:4a9174f59176677589c77399a813c8eef3aa565fe99f407a355dcfb924d54d2d
@@ -408,5 +408,90 @@ func TestTermMergeAndConflicts(t *testing.T) {
 	code, out, _ = runCLI(t, dir, "", "plumbing", "merge", "abbr-side", "--json")
 	if code != 2 || !strings.Contains(out, `"code":"term-duplicate"`) {
 		t.Errorf("expected term-duplicate error on conflicting abbreviation merge, got %d: %s", code, out)
+	}
+}
+
+// Checks:
+// - 8eb187f7-a954-4edc-babb-5b4e18bc47e1:b6d50c7c011c87e0c822d887944b2927c0bd3e18b56ee854e82ce3ca92213e69
+// - 3998516f-8ceb-4b0c-9d56-f7473c7f3a18:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18
+// - 1e1cd25e-6a93-4dfa-9996-9a7aaf834718:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b
+// - 0d484b02-7b80-4796-9e58-b919947b3d30:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7
+// - e2bc23e6-dff8-45f6-b764-80ccca76c3e6:c30e7aaccdbcb893416ede61ee98c17375f334701c2f7158528af9e5d5989b05
+// - 6ab403c0-2b7e-4257-b6d0-82e08889323a:3007bd4267695387b04379479bd7ad4f42ae8ef72953e8c6e7fe4251444ac7fc
+func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
+	// 1. Default terms created by shall init (8eb187f7, 3998516f, 1e1cd25e)
+	dir := initTestRepo(t)
+	code, out, errOut := runCLI(t, dir, "", "term", "--json")
+	if code != 0 {
+		t.Fatalf("term list failed: %d %s %s", code, out, errOut)
+	}
+	validateJSONSchema(t, "term", []byte(out))
+	var resp struct {
+		Terms []struct {
+			Term         string `json:"term"`
+			Abbreviation string `json:"abbreviation"`
+			Description  string `json:"description"`
+		} `json:"terms"`
+	}
+	_ = json.Unmarshal([]byte(out), &resp)
+	if len(resp.Terms) != 5 {
+		t.Fatalf("expected 5 default terms after init, got %d: %s", len(resp.Terms), out)
+	}
+	// Verify log message is "Default term." and no abbreviation
+	for _, want := range []string{"MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY"} {
+		c2, showOut, _ := runCLI(t, dir, "", "term", "show", want, "--log", "--json")
+		if c2 != 0 || !strings.Contains(showOut, `"message":"Default term."`) || strings.Contains(showOut, `"abbreviation"`) {
+			t.Errorf("unexpected default term %q: %d %s", want, c2, showOut)
+		}
+	}
+	// Default terms can be removed, and running init again on existing repo does NOT re-add them (1e1cd25e)
+	runCLI(t, dir, "", "term", "remove", "MAY", "-m", "drop MAY")
+	runCLI(t, dir, "", "init")
+	_, showMay, _ := runCLI(t, dir, "", "term", "show", "MAY", "--json")
+	if !strings.Contains(showMay, `"status":"removed"`) {
+		t.Errorf("init on existing repo should not re-add removed default term MAY: %s", showMay)
+	}
+
+	// 2. Hook renewal on write command: old hook renewed, custom hook untouched (0d484b02)
+	oldHook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
+	preCommitPath := filepath.Join(dir, ".git", "hooks", "pre-commit")
+	preMergePath := filepath.Join(dir, ".git", "hooks", "pre-merge-commit")
+	_ = os.WriteFile(preCommitPath, []byte(oldHook), 0755)
+	customHook := oldHook + "# user custom line\n"
+	_ = os.WriteFile(preMergePath, []byte(customHook), 0755)
+
+	runCLI(t, dir, "", "group", "add", "g1")
+	gotPreCommit, _ := os.ReadFile(preCommitPath)
+	if !strings.Contains(string(gotPreCommit), "terms") {
+		t.Errorf("outdated pre-commit hook was not renewed: %s", string(gotPreCommit))
+	}
+	gotPreMerge, _ := os.ReadFile(preMergePath)
+	if string(gotPreMerge) != customHook {
+		t.Errorf("user-modified pre-merge-commit hook was overwritten!")
+	}
+
+	// 3. origin/<branch> selects only the origin branch even when local differs (6ab403c0)
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	runCLI(t, dir, "", "sync", bare)
+	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
+	var br struct{ Current string }
+	_ = json.Unmarshal([]byte(brOut), &br)
+	runCLI(t, dir, "", "new", "--text", "Local only", "-m", "local")
+	if code, out, errOut := runCLI(t, dir, "", "diff", "--since-branch", "origin/"+br.Current, "--json"); code != 0 {
+		t.Fatalf("diff --since-branch origin/%s failed: %d %s %s", br.Current, code, out, errOut)
+	}
+
+	// 4. shall term reports errors of damaged term files and still succeeds (e2bc23e6)
+	h := core.TermHash("MUST")
+	p := filepath.Join(dir, "terms", h+".toml")
+	_ = os.WriteFile(p, []byte("invalid [ toml ===\n"), 0644)
+	code, out, errOut = runCLI(t, dir, "", "term", "--json")
+	if code != 0 {
+		t.Fatalf("shall term should still succeed on damaged term file, got %d: %s %s", code, out, errOut)
+	}
+	validateJSONSchema(t, "term", []byte(out))
+	if !strings.Contains(out, `"errors"`) || !strings.Contains(out, `"code":"format"`) {
+		t.Errorf("expected errors in shall term output on damaged file: %s", out)
 	}
 }

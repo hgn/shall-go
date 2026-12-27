@@ -85,6 +85,15 @@ func (a *App) cmdTermList(args []string) (int, error) {
 		result = append(result, lt)
 	}
 
+	// e2bc23e6: report errors of damaged/invalid terms and still succeed
+	chk := r.Check()
+	var termErrs []repo.Finding
+	for _, e := range chk.Errors {
+		if len(e.Terms) > 0 || strings.Contains(e.Message, "terms/") {
+			termErrs = append(termErrs, e)
+		}
+	}
+
 	if jsonMode {
 		items := make([]map[string]any, 0, len(result))
 		for _, lt := range result {
@@ -94,10 +103,16 @@ func (a *App) cmdTermList(args []string) (int, error) {
 			"terms":   items,
 			"removed": removedCount,
 		}
+		if len(termErrs) > 0 {
+			out["errors"] = termErrs
+		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
 
 	printTermsTable(a.Stdout, result, showAll)
+	if len(termErrs) > 0 {
+		PrintFindingsText(a.Stdout, termErrs, nil)
+	}
 	return 0, nil
 }
 
@@ -141,14 +156,36 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 		return 2, fmt.Errorf("term %q not found", query)
 	}
 
+	// e2bc23e6: report errors concerning matched terms and still succeed
+	chk := r.Check()
+	matchedLower := map[string]bool{core.TermLower(query): true}
+	for _, lt := range matches {
+		if lt.Partner == "" && lt.Term != nil {
+			matchedLower[core.TermLower(lt.Term.Term)] = true
+		}
+	}
+	var termErrs []repo.Finding
+	for _, e := range chk.Errors {
+		for _, tn := range e.Terms {
+			if matchedLower[core.TermLower(tn)] {
+				termErrs = append(termErrs, e)
+				break
+			}
+		}
+	}
+
 	if jsonMode {
 		items := make([]map[string]any, 0, len(matches))
 		for _, lt := range matches {
 			items = append(items, termToJSON(lt.Term, lt.Partner, includeLog))
 		}
-		return 0, WriteJSON(a.Stdout, map[string]any{
+		out := map[string]any{
 			"terms": items,
-		})
+		}
+		if len(termErrs) > 0 {
+			out["errors"] = termErrs
+		}
+		return 0, WriteJSON(a.Stdout, out)
 	}
 
 	for i, lt := range matches {
@@ -156,6 +193,9 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 			fmt.Fprintln(a.Stdout)
 		}
 		printTermDetail(a.Stdout, lt, includeLog)
+	}
+	if len(termErrs) > 0 {
+		PrintFindingsText(a.Stdout, termErrs, nil)
 	}
 	return 0, nil
 }

@@ -33,6 +33,8 @@ func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
 	if _, err := os.Stat(filepath.Join(top, "shall.toml")); err != nil {
 		return nil, nil, errors.New("not a Shall repository (shall.toml not found)")
 	}
+	// 0d484b02: renew outdated hooks that were installed by an earlier version of shall
+	gitx.RenewHooksIfOutdated(top, common)
 	lock, err := AcquireLock(common)
 	if err != nil {
 		return nil, nil, fmt.Errorf("acquire lock: %w", err)

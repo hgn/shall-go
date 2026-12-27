@@ -98,6 +98,8 @@ func (a *App) Run(args []string) int {
 		code, err = a.cmdDiff(rest)
 	case "outdated":
 		code, err = a.cmdOutdated(rest)
+	case "graph":
+		code, err = a.cmdGraph(rest)
 	case "prime":
 		code, err = a.cmdPrime(rest)
 	case "recover":
@@ -187,6 +189,7 @@ Commands:
   snapshot [new --name <name> [--description <text>]] [-m <message>]
   diff (--since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>] | <anchor> <anchor>)
   outdated <anchor>... [--snapshot <snap> | --commit <commit> | --branch <branch>]
+  graph [--all] [--group <g>] [--labels <l,...>] [--filter <cel>] [--snapshot <snap>]
   check [--history]
   recover [--history] [--discard] [--dry-run] [-m <message>]
   sync [<url>] [--mine <ids>] [--theirs <ids>] [--mine-term <term>] [--theirs-term <term>] [<field option>...] [-m <message>]

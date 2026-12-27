@@ -279,3 +279,21 @@ func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
 		t.Errorf("expected sync-needed in plumbing merge conflict JSON, got: %s", out)
 	}
 }
+
+// Checks:
+// - 4797c699-56b5-4b6b-beec-85c80ecca9b0:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
+func TestDefaultCommitMessagePreservesEmptyArg4797c699(t *testing.T) {
+	dir := initTestRepo(t)
+	code, out, errOut := runCLI(t, dir, "", "field", "add", "x-note", "--type", "string", "--default", "", "--json")
+	if code != 0 {
+		t.Fatalf("field add failed: %d %s %s", code, out, errOut)
+	}
+	msg, err := gitx.Run(dir, nil, "log", "-1", "--format=%s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg = strings.TrimSpace(msg)
+	if !strings.Contains(msg, `--default ""`) {
+		t.Errorf("default commit message dropped empty --default arg: got %q", msg)
+	}
+}

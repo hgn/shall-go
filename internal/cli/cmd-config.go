@@ -421,7 +421,11 @@ func (a *App) cmdField(args []string) (int, error) {
 		msg := p.Flags["m"]
 		if msg == "" {
 			if action == "add" {
-				parts := []string{"field", "add", name, "--type", p.Flags["type"], "--default", p.Flags["default"]}
+				defArg := p.Flags["default"]
+				if defArg == "" {
+					defArg = `""`
+				}
+				parts := []string{"field", "add", name, "--type", p.Flags["type"], "--default", defArg}
 				if p.Bools["content"] {
 					parts = append(parts, "--content")
 				}

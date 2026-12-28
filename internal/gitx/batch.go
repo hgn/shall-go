@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"bufio"
+	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -34,7 +35,7 @@ func NewBatchReader(gitDir string, sampleHash string) (*BatchReader, error) {
 	if len(sampleHash) == 64 {
 		hashLen = 32
 	}
-	cmd := exec.Command("git", "--no-replace-objects", "cat-file", "--batch")
+	cmd := exec.CommandContext(context.Background(), "git", "--no-replace-objects", "cat-file", "--batch")
 	cmd.Dir = gitDir
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

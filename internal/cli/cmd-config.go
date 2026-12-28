@@ -12,15 +12,6 @@ import (
 	"github.com/hgn/shall-go/internal/repo"
 )
 
-type groupOutput struct {
-	Groups     [][]string           `json:"groups"`
-	Commit     *string              `json:"commit,omitempty"`
-	HasCommit  bool                 `json:"-"`
-	Notices    []repo.Finding       `json:"notices,omitempty"`
-	Errors     []repo.Finding       `json:"errors,omitempty"`
-	SyncNeeded *gitx.SyncNeededInfo `json:"sync-needed,omitempty"`
-}
-
 func (a *App) cmdGroup(args []string) (int, error) {
 	p, err := ParseFlags(args, []FlagSpec{
 		{Name: "m"},

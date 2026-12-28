@@ -60,8 +60,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 	}
 
 	createdGit := false
-	top := ""
-	common := ""
+	var top, common string
 	cleanupInit := func(origErr error) (int, error) {
 		var rbErrs []string
 		if createdDir {

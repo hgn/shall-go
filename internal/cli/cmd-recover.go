@@ -127,7 +127,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 	if p.Bools["history"] && targetCommit != head {
 		// Check if any nearest sound ancestor of HEAD (e.g. from a side branch of a merge)
 		// has entries/snapshots not present in targetCommit.
-		if err := verifyRecoverySoundness(top, common, head, targetCommit, histRep); err != nil {
+		if err := verifyRecoverySoundness(top, common, targetCommit, histRep); err != nil {
 			return 2, err
 		}
 	}
@@ -184,7 +184,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 
 	rollbackRecover := func(origErr error) (int, error) {
 		if rbErr := gitx.RollbackShallFiles(top); rbErr != nil {
-			return 2, fmt.Errorf("%w (could not restore previous state; run shall recover: %v)", origErr, rbErr)
+			return 2, fmt.Errorf("%w (could not restore previous state; run shall recover: %w)", origErr, rbErr)
 		}
 		return 2, origErr
 	}
@@ -230,7 +230,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 	return a.outputRecover(p.Bools["json"], top, commitPtr, targetCommit, takenBack, discarded)
 }
 
-func verifyRecoverySoundness(gitDir, gitCommonDir, head, targetCommit string, rep *repo.HistoryReport) error {
+func verifyRecoverySoundness(gitDir, gitCommonDir, targetCommit string, rep *repo.HistoryReport) error {
 	// Collect all sound commits in history that have no sound descendant (i.e. nearest sound commits to HEAD)
 	targetRepo, err := repo.OpenAtCommit(gitDir, targetCommit, gitCommonDir)
 	if err != nil {

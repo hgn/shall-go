@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -62,9 +63,8 @@ func (a *App) cmdSync(args []string) (int, error) {
 	}
 
 	// Determine origin URL (mjwgpvrxjwnjgsjg:d3f5f38d1e7b5c5e7f0e675f2a8f1fe7c742551272d5e36119e64e9b0a960a32, gktszmytmyzwvrvq:08809a42d45d7fa104f1903627af95c8f3df3618783ca271ea1b23f539fce7fe, gxyrwkhyxgpghgpz:ef18fc4bbf87690d33dc87260a5c256081a044aeab6b58476bd0b68140adce07)
-	existingOrigin, origErr := gitx.Run(top, nil, "remote", "get-url", "origin")
+	_, origErr := gitx.Run(top, nil, "remote", "get-url", "origin")
 	hasOrigin := origErr == nil
-	existingOrigin = strings.TrimSpace(existingOrigin)
 
 	givenURL := ""
 	if len(p.Args) == 1 {
@@ -222,8 +222,7 @@ func (a *App) mergeSyncIncoming(tx *repo.WriteTx, p *ParsedArgs, oursCommit, the
 	}
 
 	if hasDecisionFlags && plan.HasConflicts() && originMovedNamedConflict(tx.Repo, prevRemoteRepo, plan, p) {
-		code, oerr := a.outputSyncConflicts(jsonMode, plan, *allNotices, nil)
-		return nil, code, true, oerr
+		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, *allNotices, nil)
 	}
 
 	if plan.HasConflicts() {
@@ -266,13 +265,12 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 	code, decisions, termDecisions, msg, tempFiles, derr := a.resolveConflicts(tx, plan, p, true)
 	if derr != nil {
 		if len(tempFiles) > 0 {
-			return nil, 2, false, fmt.Errorf("%v (edited file kept at: %s)", derr, strings.Join(tempFiles, ", "))
+			return nil, 2, false, fmt.Errorf("%w (edited file kept at: %s)", derr, strings.Join(tempFiles, ", "))
 		}
 		return nil, 2, false, derr
 	}
 	if code == 1 || (code == 0 && decisions == nil && termDecisions == nil) {
-		oc, oerr := a.outputSyncConflicts(jsonMode, plan, *allNotices, tempFiles)
-		return nil, oc, true, oerr
+		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, *allNotices, tempFiles)
 	}
 
 	curHead, _ := gitx.HeadCommit(top)
@@ -290,7 +288,7 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
 	if merr != nil {
 		if len(tempFiles) > 0 {
-			return nil, 2, false, fmt.Errorf("%v (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
+			return nil, 2, false, fmt.Errorf("%w (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
 		}
 		return nil, 2, false, merr
 	}
@@ -361,7 +359,7 @@ func (a *App) outputSyncSuccess(top string, jsonMode bool, commitPtr *string, re
 	return 0, nil
 }
 
-func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding, tempFiles []string) (int, error) {
+func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding, tempFiles []string) error {
 	conflictsJSON := buildConflictsJSON(plan)
 	termConflictsJSON := buildTermConflictsJSON(plan)
 	if jsonMode {
@@ -375,7 +373,7 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 		if len(notices) > 0 {
 			out["notices"] = notices
 		}
-		return 1, WriteJSON(a.Stdout, out)
+		return WriteJSON(a.Stdout, out)
 	}
 	total := len(plan.Conflicts) + len(plan.TermConflicts)
 	fmt.Fprintf(a.Stdout, "%d conflict(s) found:\n", total)
@@ -401,7 +399,7 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 		fmt.Fprintf(a.Stdout, "Temporary editor file(s) kept: %s\n", strings.Join(tempFiles, ", "))
 	}
 	PrintFindingsText(a.Stdout, nil, notices)
-	return 1, nil
+	return nil
 }
 
 func buildTermConflictsJSON(plan *repo.MergePlan) []map[string]any {
@@ -888,7 +886,7 @@ func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPat
 	}
 
 	editor := gitx.Editor(repoRoot)
-	cmd := exec.Command("sh", "-c", editor+` "$1"`, "--", tfPath)
+	cmd := exec.CommandContext(context.Background(), "sh", "-c", editor+` "$1"`, "--", tfPath)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -1039,7 +1037,7 @@ func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, ex
 	}
 
 	editor := gitx.Editor(repoRoot)
-	cmd := exec.Command("sh", "-c", editor+` "$1"`, "--", tfPath)
+	cmd := exec.CommandContext(context.Background(), "sh", "-c", editor+` "$1"`, "--", tfPath)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

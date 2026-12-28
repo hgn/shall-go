@@ -153,7 +153,7 @@ func (tx *WriteTx) Rollback() error {
 // Ref: tnmxqnykgzmyjwwv:9cb7fa4f08517ad5d8e456df193c2410442df8069813b69507a93d0669536b24
 func (tx *WriteTx) RollbackWithErr(err error) error {
 	if rbErr := tx.Rollback(); rbErr != nil {
-		return fmt.Errorf("%w (could not restore previous state; run shall recover: %v)", err, rbErr)
+		return fmt.Errorf("%w (could not restore previous state; run shall recover: %w)", err, rbErr)
 	}
 	return err
 }

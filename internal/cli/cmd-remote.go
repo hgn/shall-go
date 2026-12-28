@@ -91,7 +91,7 @@ func (a *App) cmdRemoteAdd(name, rawURL, rawMsg string, jsonMode bool) (int, err
 
 	fr := repo.FetchPartner(tx.Repo.GitCommonDir, tx.Repo.Root, name, normURL, "")
 	if fr.Unreachable || fr.Newest == "" {
-		return 2, fmt.Errorf("cannot fetch partner %q (%s): %v", name, normURL, fr.Err)
+		return 2, fmt.Errorf("cannot fetch partner %q (%s): %w", name, normURL, fr.Err)
 	}
 
 	tx.Repo.Config.Remotes = append(tx.Repo.Config.Remotes, core.RemoteDecl{
@@ -199,10 +199,10 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 	resolved := repo.ResolvePartnerURL(tx.Repo.Root, rem.URL)
 	cacheDir := repo.PartnerCacheDir(tx.Repo.GitCommonDir, resolved)
 
-	newCommit := ""
+	var newCommit string
 	if targetRef == "" {
 		if fr.Unreachable {
-			return 2, fmt.Errorf("cannot fetch partner %q: %v", name, fr.Err)
+			return 2, fmt.Errorf("cannot fetch partner %q: %w", name, fr.Err)
 		}
 		tip, err := repo.PartnerDefaultTip(cacheDir)
 		if err != nil {

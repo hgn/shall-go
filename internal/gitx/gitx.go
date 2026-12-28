@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,11 +15,16 @@ import (
 )
 
 // Run executes git with the given args in dir and returns stdout.
+func Run(dir string, env []string, args ...string) (string, error) {
+	return RunContext(context.Background(), dir, env, args...)
+}
+
+// RunContext executes git with the given context and args in dir and returns stdout.
 // Child git processes are placed in their own process group (Setpgid: true) so
 // terminal Ctrl-C (SIGINT to the process group) cannot kill git mid-index-write
 // and leave .git/index.lock or half-staged files behind (gknnrshnyqtjqqkp).
-func Run(dir string, env []string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+func RunContext(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if dir != "" {
 		cmd.Dir = dir
@@ -44,7 +50,12 @@ func Run(dir string, env []string, args ...string) (string, error) {
 
 // RunBytes executes git and returns raw stdout bytes.
 func RunBytes(dir string, env []string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", args...)
+	return RunBytesContext(context.Background(), dir, env, args...)
+}
+
+// RunBytesContext executes git with the given context and returns raw stdout bytes.
+func RunBytesContext(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if dir != "" {
 		cmd.Dir = dir
@@ -359,7 +370,7 @@ func IsHexCommitPrefix(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
@@ -420,9 +431,6 @@ func IsAncestor(dir, ancestor, descendant string) bool {
 	_, err := Run(dir, nil, "--no-replace-objects", "merge-base", "--is-ancestor", ancestor, descendant)
 	return err == nil
 }
-
-const hookMarkerStart = "# BEGIN SHALL HOOK"
-const hookMarkerEnd = "# END SHALL HOOK"
 
 const hookScriptSnippet = `# BEGIN SHALL HOOK
 if [ -z "${SHALL_COMMIT:-}" ]; then

@@ -32,10 +32,31 @@ func NewApp() *App {
 	}
 }
 
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (ew *errWriter) Write(p []byte) (int, error) {
+	n, err := ew.w.Write(p)
+	if err != nil && ew.err == nil {
+		ew.err = err
+	}
+	return n, err
+}
+
 // Run dispatches CLI arguments and returns the exit code (0, 1, or 2).
 func (a *App) Run(args []string) int {
+	origStdout := a.Stdout
+	ew := &errWriter{w: origStdout}
+	a.Stdout = ew
+	defer func() { a.Stdout = origStdout }()
+
 	if len(args) == 0 {
 		a.printHelp()
+		if ew.err != nil {
+			return a.fail(false, fmt.Errorf("write output: %w", ew.err))
+		}
 		return 0
 	}
 
@@ -45,13 +66,19 @@ func (a *App) Run(args []string) int {
 			return a.fail(false, fmt.Errorf("unexpected argument %q", args[1]))
 		}
 		a.printHelp()
+		if ew.err != nil {
+			return a.fail(false, fmt.Errorf("write output: %w", ew.err))
+		}
 		return 0
 	}
 	if args[0] == "--version" {
 		if len(args) > 1 {
 			return a.fail(false, fmt.Errorf("unexpected argument %q", args[1]))
 		}
-		fmt.Fprintf(a.Stdout, "shall %s (spec-version %s)\n", ProgramVersion, core.SpecVersion)
+		_, _ = fmt.Fprintf(a.Stdout, "shall %s (spec-version %s)\n", ProgramVersion, core.SpecVersion)
+		if ew.err != nil {
+			return a.fail(false, fmt.Errorf("write output: %w", ew.err))
+		}
 		return 0
 	}
 
@@ -120,6 +147,9 @@ func (a *App) Run(args []string) int {
 
 	if err != nil {
 		return a.fail(wantJSON, err)
+	}
+	if ew.err != nil {
+		return a.fail(false, fmt.Errorf("write output: %w", ew.err))
 	}
 	return code
 }

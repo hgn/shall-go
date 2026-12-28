@@ -282,3 +282,30 @@ func TestProgramVersionFromBuildInfo(t *testing.T) {
 		t.Fatalf("--version fallback = (%d, %q), want (0, %q)", code, out, "shall (devel) (spec-version 0.1)\n")
 	}
 }
+
+// Checks:
+// - hppsvvpvqwtrpjvr:ca84e024042d3d1397ce3f6950578de6fa1d845648a230979441332e9e75a19d
+func TestResolveCloneTargetDir(t *testing.T) {
+	t.Parallel()
+	work := t.TempDir()
+	cases := []struct {
+		rawURL string
+		want   string
+	}{
+		{"https://example.org/org/myrepo.git", filepath.Join(work, "myrepo")},
+		{"git@example.org:myrepo.git", filepath.Join(work, "myrepo")},
+		{"/tmp/bare/myrepo.git/", filepath.Join(work, "myrepo")},
+		{`C:\Users\runner\Temp\myrepo.git`, filepath.Join(work, "myrepo")},
+		{`C:\Users\runner\Temp\myrepo.git\`, filepath.Join(work, "myrepo")},
+	}
+	for _, tc := range cases {
+		got, err := resolveCloneTargetDir(work, tc.rawURL, []string{tc.rawURL})
+		if err != nil {
+			t.Errorf("resolveCloneTargetDir(%q) error: %v", tc.rawURL, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("resolveCloneTargetDir(%q) = %q, want %q", tc.rawURL, got, tc.want)
+		}
+	}
+}

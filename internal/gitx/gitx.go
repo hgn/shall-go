@@ -37,7 +37,10 @@ func RunProtectedContext(ctx context.Context, dir string, env []string, args ...
 }
 
 func runGitContext(ctx context.Context, dir string, env []string, protected bool, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	fullArgs := make([]string, 0, len(args)+2)
+	fullArgs = append(fullArgs, "-c", "core.autocrlf=false")
+	fullArgs = append(fullArgs, args...)
+	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	if protected {
 		setProtectedProcAttr(cmd)
 	}

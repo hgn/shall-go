@@ -16,7 +16,7 @@ func readTestExample(t *testing.T, name string) []byte {
 	if err != nil {
 		t.Fatalf("read example %s: %v", name, err)
 	}
-	return b
+	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 }
 
 // Checks:

@@ -80,15 +80,15 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 		}
 
 		// Alternate SIGINT to whole process group (-pid, simulating Ctrl-C) and SIGTERM to process.
-		// Process may already have exited before the signal arrives; ignore ESRCH.
+		// Process may already have exited before the signal arrives; ignore ESRCH (and EPERM on macOS).
 		sigName := "SIGINT"
 		if i%2 == 0 {
-			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil && !errors.Is(err, syscall.ESRCH) {
+			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
 				t.Fatalf("run %d: kill SIGINT: %v", i, err)
 			}
 		} else {
 			sigName = "SIGTERM"
-			if err := syscall.Kill(cmd.Process.Pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+			if err := syscall.Kill(cmd.Process.Pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
 				t.Fatalf("run %d: kill SIGTERM: %v", i, err)
 			}
 		}

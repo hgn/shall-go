@@ -62,7 +62,8 @@ func resolveCloneTargetDir(workDir, rawURL string, args []string) (string, error
 		targetDir = args[1]
 	} else {
 		// hppsvvpvqwtrpjvr:ca84e024042d3d1397ce3f6950578de6fa1d845648a230979441332e9e75a19d: last part of path in address, without .git at the end
-		u := strings.TrimRight(rawURL, "/")
+		u := strings.ReplaceAll(rawURL, "\\", "/")
+		u = strings.TrimRight(u, "/")
 		base := path.Base(u)
 		if idx := strings.LastIndexByte(base, ':'); idx >= 0 {
 			base = base[idx+1:]

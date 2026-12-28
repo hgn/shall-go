@@ -12,8 +12,8 @@ import (
 // Checks:
 // - pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60
 // - whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913
-// - kwgjvkjnmnrkmpmp:e1de6cb5e4bb0177a9b4719842c83a9660a7aa7b5f9e73f0e06a29a7be57010f
-// - qxzgkpmtntgkwqgk:72617d20b56563725b0b69025f6d13c3bb559f7a8116bb5ff360f8f7937df96b
+// - kwgjvkjnmnrkmpmp:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177
+// - pjhyhrknwmmvgsvg:4a9174f59176677589c77399a813c8eef3aa565fe99f407a355dcfb924d54d2d
 func TestInteractiveTermConflictDialog(t *testing.T) {
 	setupConflict := func(t *testing.T) (w2 string) {
 		t.Helper()

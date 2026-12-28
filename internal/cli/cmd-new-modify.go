@@ -123,87 +123,146 @@ func buildNewRequirement(r *repo.Repository, p *ParsedArgs, author, agent string
 	if err != nil || msg == "" {
 		return nil, core.LogEntry{}, errors.New("-m message must not be empty")
 	}
-
 	text, err := core.NormalizeString(p.Flags["text"])
 	if err != nil || text == "" {
 		return nil, core.LogEntry{}, errors.New("--text must not be empty")
 	}
-
-	var formal, formalLang string
-	if p.HasFlag("formal") || p.HasFlag("formal-language") {
-		formal, err = core.NormalizeString(p.Flags["formal"])
-		if err != nil {
-			return nil, core.LogEntry{}, fmt.Errorf("invalid --formal: %w", err)
-		}
-		formalLang, err = core.NormalizeString(p.Flags["formal-language"])
-		if err != nil {
-			return nil, core.LogEntry{}, fmt.Errorf("invalid --formal-language: %w", err)
-		}
-		if (formal == "") != (formalLang == "") {
-			return nil, core.LogEntry{}, errors.New("--formal and --formal-language must be given together")
-		}
+	formal, formalLang, err := parseNewFormalFlags(p)
+	if err != nil {
+		return nil, core.LogEntry{}, err
+	}
+	status, group, labels, rationale, err := parseNewMetadataFlags(cfg, p)
+	if err != nil {
+		return nil, core.LogEntry{}, err
+	}
+	contentCustom, outerCustom, err := populateNewCustomFields(cfg, p)
+	if err != nil {
+		return nil, core.LogEntry{}, err
 	}
 
-	status := core.StatusDraft
+	id, err := newUniqueReqID(r)
+	if err != nil {
+		return nil, core.LogEntry{}, err
+	}
+	req := &core.Requirement{
+		ID:        id,
+		Status:    status,
+		Group:     group,
+		Labels:    labels,
+		Rationale: rationale,
+		Custom:    outerCustom,
+		Content: core.Content{
+			Text:           text,
+			Formal:         formal,
+			FormalLanguage: formalLang,
+			Custom:         contentCustom,
+		},
+	}
+	ver, err := req.Content.Version()
+	if err != nil {
+		return nil, core.LogEntry{}, err
+	}
+
+	setMap := map[string]any{
+		"status":    req.Status,
+		"group":     nonNilStrings(req.Group),
+		"labels":    nonNilStrings(req.Labels),
+		"rationale": req.Rationale,
+	}
+	for k, v := range outerCustom {
+		setMap[k] = v
+	}
+	entry := core.LogEntry{
+		Prev:    []string{},
+		Version: ver,
+		Date:    now,
+		Author:  author,
+		Agent:   agent,
+		Message: msg,
+		Set:     setMap,
+	}
+	eid, err := entry.ComputeID()
+	if err != nil {
+		return nil, core.LogEntry{}, err
+	}
+	entry.ID = eid
+	return req, entry, nil
+}
+
+func parseNewFormalFlags(p *ParsedArgs) (string, string, error) {
+	if !p.HasFlag("formal") && !p.HasFlag("formal-language") {
+		return "", "", nil
+	}
+	formal, err := core.NormalizeString(p.Flags["formal"])
+	if err != nil {
+		return "", "", fmt.Errorf("invalid --formal: %w", err)
+	}
+	formalLang, err := core.NormalizeString(p.Flags["formal-language"])
+	if err != nil {
+		return "", "", fmt.Errorf("invalid --formal-language: %w", err)
+	}
+	if (formal == "") != (formalLang == "") {
+		return "", "", errors.New("--formal and --formal-language must be given together")
+	}
+	return formal, formalLang, nil
+}
+
+func parseNewMetadataFlags(cfg *core.Config, p *ParsedArgs) (status string, group, labels []string, rationale string, err error) {
+	status = core.StatusDraft
 	if p.HasFlag("status") {
 		status = strings.TrimSpace(p.Flags["status"])
 		if !core.IsValidStatus(status) {
-			return nil, core.LogEntry{}, fmt.Errorf("invalid status %q", status)
+			return "", nil, nil, "", fmt.Errorf("invalid status %q", status)
 		}
 	}
-
-	var group []string
 	if p.HasFlag("group") && p.Flags["group"] != "" {
-		gp, err := core.ParseGroupPath(p.Flags["group"])
-		if err != nil {
-			return nil, core.LogEntry{}, err
+		gp, gerr := core.ParseGroupPath(p.Flags["group"])
+		if gerr != nil {
+			return "", nil, nil, "", gerr
 		}
 		if !cfg.HasGroup(gp) {
 			msg := fmt.Sprintf("group %q is not declared", p.Flags["group"])
-			return nil, core.LogEntry{}, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
+			return "", nil, nil, "", ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
 		}
 		group = gp
 	}
-
-	var labels []string
 	if p.HasFlag("labels") && p.Flags["labels"] != "" {
 		labels, err = parseAndValidateLabels(cfg, p.Flags["labels"])
 		if err != nil {
-			return nil, core.LogEntry{}, err
+			return "", nil, nil, "", err
 		}
 	}
-
-	rationale := ""
 	if p.HasFlag("rationale") {
 		rationale, err = core.NormalizeString(p.Flags["rationale"])
 		if err != nil {
-			return nil, core.LogEntry{}, fmt.Errorf("invalid --rationale: %w", err)
+			return "", nil, nil, "", fmt.Errorf("invalid --rationale: %w", err)
 		}
 	}
+	return status, group, labels, rationale, nil
+}
 
-	// Validate custom field options and populate all non-retired declared custom fields (grqrjkhmjxmxswxg:5855c6720d73941a95c734adda67de016bfc9d794daf63bc4a6169fcda8bbb94, tsyjymtmjnrtnmqy:aa2ed8f89f50017f6e32d14c790e58f1dc643f898048804a46266316f535146c)
+func populateNewCustomFields(cfg *core.Config, p *ParsedArgs) (contentCustom, outerCustom map[string]any, err error) {
 	for k := range p.CustomFlags {
 		decl, ok := cfg.Fields[k]
 		if !ok {
 			msg := fmt.Sprintf("custom field %q is not declared", k)
-			return nil, core.LogEntry{}, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
+			return nil, nil, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{}}})
 		}
 		if decl.Retired {
-			return nil, core.LogEntry{}, fmt.Errorf("custom field %q is retired and cannot be set", k)
+			return nil, nil, fmt.Errorf("custom field %q is retired and cannot be set", k)
 		}
 	}
-
-	contentCustom := map[string]any{}
-	outerCustom := map[string]any{}
+	contentCustom = map[string]any{}
+	outerCustom = map[string]any{}
 	for name, decl := range cfg.Fields {
 		if decl.Retired {
 			continue
 		}
 		val := decl.Default
 		if raw, ok := p.CustomFlags[name]; ok {
-			parsed, err := parseCustomFieldValue(decl.Type, raw)
-			if err != nil {
-				return nil, core.LogEntry{}, fmt.Errorf("--%s: %w", name, err)
+			parsed, perr := parseCustomFieldValue(decl.Type, raw)
+			if perr != nil {
+				return nil, nil, fmt.Errorf("--%s: %w", name, perr)
 			}
 			val = parsed
 		}
@@ -219,58 +278,7 @@ func buildNewRequirement(r *repo.Repository, p *ParsedArgs, author, agent string
 	if len(outerCustom) == 0 {
 		outerCustom = nil
 	}
-
-	id, err := newUniqueReqID(r)
-	if err != nil {
-		return nil, core.LogEntry{}, err
-	}
-
-	req := &core.Requirement{
-		ID:        id,
-		Status:    status,
-		Group:     group,
-		Labels:    labels,
-		Rationale: rationale,
-		Custom:    outerCustom,
-		Content: core.Content{
-			Text:           text,
-			Formal:         formal,
-			FormalLanguage: formalLang,
-			Custom:         contentCustom,
-		},
-	}
-
-	ver, err := req.Content.Version()
-	if err != nil {
-		return nil, core.LogEntry{}, err
-	}
-
-	setMap := map[string]any{
-		"status":    req.Status,
-		"group":     nonNilStrings(req.Group),
-		"labels":    nonNilStrings(req.Labels),
-		"rationale": req.Rationale,
-	}
-	for k, v := range outerCustom {
-		setMap[k] = v
-	}
-
-	entry := core.LogEntry{
-		Prev:    []string{},
-		Version: ver,
-		Date:    now,
-		Author:  author,
-		Agent:   agent,
-		Message: msg,
-		Set:     setMap,
-	}
-	eid, err := entry.ComputeID()
-	if err != nil {
-		return nil, core.LogEntry{}, err
-	}
-	entry.ID = eid
-
-	return req, entry, nil
+	return contentCustom, outerCustom, nil
 }
 
 // cmdModify implements `shall modify <id|anchor> <field option>... -m <message>`.
@@ -290,8 +298,6 @@ func (a *App) cmdModify(args []string) (int, error) {
 	if err != nil || msg == "" {
 		return 2, errors.New("-m message must not be empty")
 	}
-
-	// Must specify at least one field option
 	hasAnyField := p.HasFlag("text") || p.HasFlag("formal") || p.HasFlag("formal-language") ||
 		p.HasFlag("status") || p.HasFlag("group") || p.HasFlag("labels") || p.HasFlag("rationale") ||
 		len(p.CustomFlags) > 0
@@ -319,27 +325,19 @@ func (a *App) cmdModify(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-
 	newVer, err := updated.Content.Version()
 	if err != nil {
 		return 2, err
 	}
 	contentChanged := newVer != oldVer
 	if !changed && !contentChanged {
-		// No-op (qtgkmxkhhmgtxtrg:88d2a051dda1a70ce0e362ba9fcac373883a8f3c2d0015953afc60def13be4a1, tjkktkgxqmxjksqk:33ffeec7f85923cff9524b95559372b7245cd71a57dff47a2f9cbd74f7dd63b7)
-		sn := gitx.SyncNeeded(tx.Repo.Root)
-		if p.Bools["json"] {
-			return 0, WriteJSON(a.Stdout, mutateOutput{
-				Commit:     nil,
-				Changed:    []changedItem{},
-				SyncNeeded: sn,
-			})
-		}
-		outln(a.Stdout, "No changes.")
-		PrintSyncNeededText(a.Stdout, sn)
-		return 0, nil
+		return a.outputNoOpMutate(p.Bools["json"], tx.Repo.Root)
 	}
 
+	return a.commitModifyResult(tx, lr, updated, oldVer, oldStatus, oldContent, newVer, contentChanged, setMap, msg, p.Bools["json"])
+}
+
+func (a *App) commitModifyResult(tx *repo.WriteTx, lr *repo.LoadedReq, updated *core.Requirement, oldVer, oldStatus string, oldContent core.Content, newVer string, contentChanged bool, setMap map[string]any, msg string, jsonMode bool) (int, error) {
 	entry := core.LogEntry{
 		Prev:    []string{lr.HeadID},
 		Version: newVer,
@@ -374,7 +372,6 @@ func (a *App) cmdModify(args []string) (int, error) {
 		return 2, err
 	}
 
-	// Compute notices: affected + link notices
 	var notices []repo.Finding
 	becameEnded := (oldStatus != core.StatusRejected && oldStatus != core.StatusRetired) &&
 		(updated.Status == core.StatusRejected || updated.Status == core.StatusRetired)
@@ -391,13 +388,11 @@ func (a *App) cmdModify(args []string) (int, error) {
 	notices = append(notices, repo.FilterLinkNotices(after, map[string]bool{updated.ID: true})...)
 
 	sn := gitx.SyncNeeded(tx.Repo.Root)
-	if p.Bools["json"] {
+	if jsonMode {
 		fromVer := oldVer
 		return 0, WriteJSON(a.Stdout, mutateOutput{
-			Commit: &commit,
-			Changed: []changedItem{
-				{ID: updated.ID, From: &fromVer, To: newVer, Status: updated.Status},
-			},
+			Commit:     &commit,
+			Changed:    []changedItem{{ID: updated.ID, From: &fromVer, To: newVer, Status: updated.Status}},
 			Notices:    notices,
 			SyncNeeded: sn,
 		})
@@ -444,53 +439,81 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 	setMap := map[string]any{}
 	changed := false
 
+	c1, err := applyContentFieldMods(req, p)
+	if err != nil {
+		return nil, false, err
+	}
+	changed = changed || c1
+
+	c2, err := applyMetadataFieldMods(cfg, req, p, setMap)
+	if err != nil {
+		return nil, false, err
+	}
+	changed = changed || c2
+
+	c3, err := applyCustomFieldMods(cfg, req, p, setMap)
+	if err != nil {
+		return nil, false, err
+	}
+	changed = changed || c3
+
+	if len(setMap) == 0 {
+		setMap = nil
+	}
+	return setMap, changed, nil
+}
+
+func applyContentFieldMods(req *core.Requirement, p *ParsedArgs) (bool, error) {
+	changed := false
 	if p.HasFlag("text") {
 		t, err := core.NormalizeString(p.Flags["text"])
 		if err != nil || t == "" {
-			return nil, false, errors.New("--text must not be empty")
+			return false, errors.New("--text must not be empty")
 		}
 		if t != req.Content.Text {
 			req.Content.Text = t
 			changed = true
 		}
 	}
-
-	if p.HasFlag("formal") || p.HasFlag("formal-language") {
-		newF := req.Content.Formal
-		newFL := req.Content.FormalLanguage
-		if p.HasFlag("formal") {
-			f, err := core.NormalizeString(p.Flags["formal"])
-			if err != nil {
-				return nil, false, fmt.Errorf("invalid --formal: %w", err)
-			}
-			newF = f
-			if newF == "" {
-				// wqsqwwyqgprmjnjn:2ce66d986a1aa7bb14f9d0c6e04f310a8fe002a2b2b6f1cacea7960c17f7e695: empty --formal also clears formal-language
-				newFL = ""
-			}
+	if !p.HasFlag("formal") && !p.HasFlag("formal-language") {
+		return changed, nil
+	}
+	newF, newFL := req.Content.Formal, req.Content.FormalLanguage
+	if p.HasFlag("formal") {
+		f, err := core.NormalizeString(p.Flags["formal"])
+		if err != nil {
+			return false, fmt.Errorf("invalid --formal: %w", err)
 		}
-		if p.HasFlag("formal-language") {
-			fl, err := core.NormalizeString(p.Flags["formal-language"])
-			if err != nil {
-				return nil, false, fmt.Errorf("invalid --formal-language: %w", err)
-			}
-			newFL = fl
-		}
-		if (newF == "") != (newFL == "") {
-			msg := "formal and formal-language must only occur together"
-			return nil, false, ErrWithFindings(msg, []repo.Finding{{Code: "format", Message: msg, IDs: []string{req.ID}}})
-		}
-		if newF != req.Content.Formal || newFL != req.Content.FormalLanguage {
-			req.Content.Formal = newF
-			req.Content.FormalLanguage = newFL
-			changed = true
+		newF = f
+		if newF == "" {
+			newFL = ""
 		}
 	}
+	if p.HasFlag("formal-language") {
+		fl, err := core.NormalizeString(p.Flags["formal-language"])
+		if err != nil {
+			return false, fmt.Errorf("invalid --formal-language: %w", err)
+		}
+		newFL = fl
+	}
+	if (newF == "") != (newFL == "") {
+		msg := "formal and formal-language must only occur together"
+		return false, ErrWithFindings(msg, []repo.Finding{{Code: "format", Message: msg, IDs: []string{req.ID}}})
+	}
+	if newF != req.Content.Formal || newFL != req.Content.FormalLanguage {
+		req.Content.Formal = newF
+		req.Content.FormalLanguage = newFL
+		changed = true
+	}
+	return changed, nil
+}
 
+func applyMetadataFieldMods(cfg *core.Config, req *core.Requirement, p *ParsedArgs, setMap map[string]any) (bool, error) {
+	changed := false
 	if p.HasFlag("status") {
 		st := strings.TrimSpace(p.Flags["status"])
 		if !core.IsValidStatus(st) {
-			return nil, false, fmt.Errorf("invalid status %q", st)
+			return false, fmt.Errorf("invalid status %q", st)
 		}
 		if st != req.Status {
 			req.Status = st
@@ -498,19 +521,17 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 			changed = true
 		}
 	}
-
 	if p.HasFlag("group") {
-		rawG := p.Flags["group"]
 		var gp []string
-		if rawG != "" {
+		if rawG := p.Flags["group"]; rawG != "" {
 			var err error
 			gp, err = core.ParseGroupPath(rawG)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 			if !cfg.HasGroup(gp) {
 				msg := fmt.Sprintf("group %q is not declared", rawG)
-				return nil, false, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{req.ID}}})
+				return false, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{req.ID}}})
 			}
 		}
 		if !core.EqualStringSlice(gp, req.Group) {
@@ -519,15 +540,13 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 			changed = true
 		}
 	}
-
 	if p.HasFlag("labels") {
-		rawL := p.Flags["labels"]
 		var labels []string
-		if rawL != "" {
+		if rawL := p.Flags["labels"]; rawL != "" {
 			var err error
 			labels, err = parseAndValidateLabels(cfg, rawL)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 		}
 		if !core.EqualStringSlice(labels, req.Labels) {
@@ -536,11 +555,10 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 			changed = true
 		}
 	}
-
 	if p.HasFlag("rationale") {
 		rat, err := core.NormalizeString(p.Flags["rationale"])
 		if err != nil {
-			return nil, false, fmt.Errorf("invalid --rationale: %w", err)
+			return false, fmt.Errorf("invalid --rationale: %w", err)
 		}
 		if rat != req.Rationale {
 			req.Rationale = rat
@@ -548,55 +566,48 @@ func applyFieldModifications(cfg *core.Config, req *core.Requirement, p *ParsedA
 			changed = true
 		}
 	}
+	return changed, nil
+}
 
+func applyCustomFieldMods(cfg *core.Config, req *core.Requirement, p *ParsedArgs, setMap map[string]any) (bool, error) {
+	changed := false
 	for name, rawVal := range p.CustomFlags {
 		decl, ok := cfg.Fields[name]
 		if !ok {
 			msg := fmt.Sprintf("custom field %q is not declared", name)
-			return nil, false, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{req.ID}}})
+			return false, ErrWithFindings(msg, []repo.Finding{{Code: "undeclared", Message: msg, IDs: []string{req.ID}}})
 		}
 		if decl.Retired {
-			return nil, false, fmt.Errorf("custom field %q is retired and cannot be set", name)
+			return false, fmt.Errorf("custom field %q is retired and cannot be set", name)
 		}
 		val, err := parseCustomFieldValue(decl.Type, rawVal)
 		if err != nil {
-			return nil, false, fmt.Errorf("--%s: %w", name, err)
+			return false, fmt.Errorf("--%s: %w", name, err)
 		}
-		if decl.Content {
-			cur, present := req.Content.Custom[name]
-			if !present && val == decl.Default {
-				// nrtqpwhvvjqvzjhm:5b47e1ae7c1f191722c182cd3528e8cd02d593a0e792f013e59642aebc058b8a: setting a missing custom field to its default is no change
-				continue
-			}
-			if present && cur == val {
-				continue
-			}
-			if req.Content.Custom == nil {
-				req.Content.Custom = map[string]any{}
-			}
-			req.Content.Custom[name] = val
-			changed = true
-		} else {
-			cur, present := req.Custom[name]
-			if !present && val == decl.Default {
-				continue
-			}
-			if present && cur == val {
-				continue
-			}
-			if req.Custom == nil {
-				req.Custom = map[string]any{}
-			}
-			req.Custom[name] = val
-			setMap[name] = val
+		if applySingleCustomFieldMod(req, name, decl, val, setMap) {
 			changed = true
 		}
 	}
+	return changed, nil
+}
 
-	if len(setMap) == 0 {
-		setMap = nil
+func applySingleCustomFieldMod(req *core.Requirement, name string, decl core.FieldDecl, val any, setMap map[string]any) bool {
+	target := &req.Custom
+	if decl.Content {
+		target = &req.Content.Custom
 	}
-	return setMap, changed, nil
+	cur, present := (*target)[name]
+	if (!present && val == decl.Default) || (present && cur == val) {
+		return false
+	}
+	if *target == nil {
+		*target = map[string]any{}
+	}
+	(*target)[name] = val
+	if !decl.Content {
+		setMap[name] = val
+	}
+	return true
 }
 
 func parseAndValidateLabels(cfg *core.Config, raw string) ([]string, error) {

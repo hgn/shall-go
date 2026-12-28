@@ -311,15 +311,15 @@ func (r *Repository) ReconstructAtSnapshot(snap *LoadedSnapshot) (*Repository, [
 	for _, ref := range snap.Refs {
 		orig, ok := r.Reqs[ref.ID]
 		if !ok {
-			return nil, nil, fmt.Errorf("snapshot %s references missing requirement %s", snap.Meta.Name, ref.ID)
+			return nil, nil, fmt.Errorf("snapshot %s references missing requirement %s", snap.Meta.Name, core.FormatReqID(ref.ID))
 		}
 		st, err := core.ReplayLog(orig.Log, ref.Head)
 		if err != nil {
-			return nil, nil, fmt.Errorf("replaying log for %s at snapshot %s: %w", ref.ID, snap.Meta.Name, err)
+			return nil, nil, fmt.Errorf("replaying log for %s at snapshot %s: %w", core.FormatReqID(ref.ID), snap.Meta.Name, err)
 		}
 		content, ok := orig.Versions[ref.Version]
 		if !ok {
-			return nil, nil, fmt.Errorf("version %s missing for %s at snapshot %s", ref.Version, ref.ID, snap.Meta.Name)
+			return nil, nil, fmt.Errorf("version %s missing for %s at snapshot %s", ref.Version, core.FormatReqID(ref.ID), snap.Meta.Name)
 		}
 		// Log entries up to ref.Head and only versions present in snapLog (jrjjnhmwnwyhqjnp:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640)
 		var snapLog []core.LogEntry

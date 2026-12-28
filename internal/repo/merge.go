@@ -500,7 +500,7 @@ func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string,
 func verifyMergeDecisions(plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision) error {
 	for _, c := range plan.Conflicts {
 		if _, ok := decisions[c.ID]; !ok {
-			return fmt.Errorf("conflict on requirement %s has no decision", c.ID)
+			return fmt.Errorf("conflict on requirement %s has no decision", core.FormatReqID(c.ID))
 		}
 	}
 	for _, tc := range plan.TermConflicts {
@@ -664,7 +664,7 @@ func writeMergedSnapshots(top string, plan *MergePlan) error {
 func copyRequirementFromStore(top string, store FileStore, id string) error {
 	dst := filepath.Join(top, "requirements", id)
 	if err := os.RemoveAll(dst); err != nil {
-		return fmt.Errorf("remove existing requirement dir %s: %w", id, err)
+		return fmt.Errorf("remove existing requirement dir %s: %w", core.FormatReqID(id), err)
 	}
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return err
@@ -703,7 +703,7 @@ func copyRequirementFromStore(top string, store FileStore, id string) error {
 func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictDecision, author, agent string, now time.Time) (string, error) {
 	dst := filepath.Join(top, "requirements", id)
 	if err := os.RemoveAll(dst); err != nil {
-		return "", fmt.Errorf("remove existing requirement dir %s: %w", id, err)
+		return "", fmt.Errorf("remove existing requirement dir %s: %w", core.FormatReqID(id), err)
 	}
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return "", err
@@ -729,7 +729,7 @@ func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictD
 	}
 	if !namedEarlier {
 		if err := os.Remove(filepath.Join(dst, "versions", newVer+".toml")); err != nil && !os.IsNotExist(err) {
-			return "", fmt.Errorf("remove redundant version file %s for %s: %w", newVer, id, err)
+			return "", fmt.Errorf("remove redundant version file %s for %s: %w", newVer, core.FormatReqID(id), err)
 		}
 	}
 
@@ -748,11 +748,11 @@ func copyConflictSideAssets(dst, id string, lr *LoadedReq) error {
 	}
 	verDir := filepath.Join(dst, "versions")
 	if err := os.MkdirAll(verDir, 0755); err != nil {
-		return fmt.Errorf("create versions dir for %s: %w", id, err)
+		return fmt.Errorf("create versions dir for %s: %w", core.FormatReqID(id), err)
 	}
 	for vh, vc := range lr.Versions {
 		if err := os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644); err != nil {
-			return fmt.Errorf("write version %s for %s: %w", vh, id, err)
+			return fmt.Errorf("write version %s for %s: %w", vh, core.FormatReqID(id), err)
 		}
 	}
 	entries, err := lr.Store.ListDir("requirements/" + id + "/attachments")
@@ -761,7 +761,7 @@ func copyConflictSideAssets(dst, id string, lr *LoadedReq) error {
 	}
 	attDir := filepath.Join(dst, "attachments")
 	if err := os.MkdirAll(attDir, 0755); err != nil {
-		return fmt.Errorf("create attachments dir for %s: %w", id, err)
+		return fmt.Errorf("create attachments dir for %s: %w", core.FormatReqID(id), err)
 	}
 	for _, e := range entries {
 		b, err := lr.Store.ReadFile("requirements/" + id + "/attachments/" + e.Name)
@@ -769,7 +769,7 @@ func copyConflictSideAssets(dst, id string, lr *LoadedReq) error {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(attDir, e.Name), b, 0644); err != nil {
-			return fmt.Errorf("write attachment %s for %s: %w", e.Name, id, err)
+			return fmt.Errorf("write attachment %s for %s: %w", e.Name, core.FormatReqID(id), err)
 		}
 	}
 	return nil

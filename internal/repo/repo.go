@@ -489,7 +489,7 @@ func ResolveVersion(lr *LoadedReq, prefix string) (string, error) {
 		if _, ok := lr.Versions[prefix]; ok {
 			return prefix, nil
 		}
-		return "", fmt.Errorf("version %s not found for requirement %s", prefix, lr.ID)
+		return "", fmt.Errorf("version %s not found for requirement %s", prefix, core.FormatReqID(lr.ID))
 	}
 	if len(prefix) < 4 {
 		return "", fmt.Errorf("version prefix %q must be at least 4 characters", prefix)
@@ -502,7 +502,7 @@ func ResolveVersion(lr *LoadedReq, prefix string) (string, error) {
 	}
 	sort.Strings(matches)
 	if len(matches) == 0 {
-		return "", fmt.Errorf("version %q not found for requirement %s", prefix, lr.ID)
+		return "", fmt.Errorf("version %q not found for requirement %s", prefix, core.FormatReqID(lr.ID))
 	}
 	if len(matches) > 1 {
 		return "", fmt.Errorf("ambiguous version %q matches: %s", prefix, strings.Join(matches, ", "))

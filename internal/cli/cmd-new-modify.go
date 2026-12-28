@@ -442,10 +442,10 @@ func resolveWritableTarget(r *repo.Repository, arg string) (*repo.LoadedReq, err
 	}
 	lr, ok := r.Reqs[fullID]
 	if !ok {
-		return nil, fmt.Errorf("requirement %s belongs to a partner and is read-only", fullID)
+		return nil, fmt.Errorf("requirement %s belongs to a partner and is read-only", core.FormatReqID(fullID))
 	}
 	if lr.Req == nil {
-		return nil, fmt.Errorf("requirement %s cannot be parsed", fullID)
+		return nil, fmt.Errorf("requirement %s cannot be parsed", core.FormatReqID(fullID))
 	}
 	if verPart != "" {
 		resolvedVer, err := repo.ResolveVersion(lr, verPart)

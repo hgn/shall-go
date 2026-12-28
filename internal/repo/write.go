@@ -357,7 +357,7 @@ func FilterLinkNotices(after *Repository, changedIDs map[string]bool) []Finding 
 			if tLR.Req.Status == core.StatusRejected || tLR.Req.Status == core.StatusRetired {
 				out = append(out, Finding{
 					Code:    "inactive-target",
-					Message: fmt.Sprintf("requirement %s (%s) %s %s (%s)", id, lr.Req.Status, l.Type, l.Target, tLR.Req.Status),
+					Message: fmt.Sprintf("requirement %s (%s) %s %s (%s)", core.FormatReqID(id), lr.Req.Status, l.Type, core.FormatReqID(l.Target), tLR.Req.Status),
 					IDs:     []string{id},
 				})
 			}

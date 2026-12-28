@@ -137,7 +137,8 @@ func applyLinkChange(req *core.Requirement, link core.Link, isAdd bool) (*core.R
 		return updated, true, nil
 	}
 	if existsIdx < 0 {
-		return nil, false, fmt.Errorf("link %s does not exist on %s", link, req.ID)
+		return nil, false, fmt.Errorf("link %s does not exist on %s",
+			core.FormatLinkText(link.Type, link.Target), core.FormatReqID(req.ID))
 	}
 	updated.Links = append(updated.Links[:existsIdx], updated.Links[existsIdx+1:]...)
 	return updated, true, nil

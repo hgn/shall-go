@@ -730,7 +730,7 @@ func buildUnsoundHeadFinding(headCS *CommitSoundness) *Finding {
 	var parts []string
 	idSet := map[string]bool{}
 	if len(headCS.MissingReqs) > 0 {
-		parts = append(parts, fmt.Sprintf("missing requirements: %s", strings.Join(headCS.MissingReqs, ", ")))
+		parts = append(parts, fmt.Sprintf("missing requirements: %s", strings.Join(formatReqIDs(headCS.MissingReqs), ", ")))
 		for _, id := range headCS.MissingReqs {
 			idSet[id] = true
 		}
@@ -744,7 +744,7 @@ func buildUnsoundHeadFinding(headCS *CommitSoundness) *Finding {
 		sort.Strings(rids)
 		eParts := make([]string, 0, len(rids))
 		for _, id := range rids {
-			eParts = append(eParts, fmt.Sprintf("%s (%s)", id, strings.Join(headCS.MissingEntries[id], ", ")))
+			eParts = append(eParts, fmt.Sprintf("%s (%s)", core.FormatReqID(id), strings.Join(headCS.MissingEntries[id], ", ")))
 		}
 		parts = append(parts, fmt.Sprintf("missing log entries: %s", strings.Join(eParts, "; ")))
 	}

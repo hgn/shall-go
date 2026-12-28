@@ -265,7 +265,8 @@ func parseLogLinks(raw any) ([]string, error) {
 			return nil, err
 		}
 		if prev != "" && s <= prev {
-			return nil, fmt.Errorf("links must be sorted and unique (%q after %q)", s, prev)
+			return nil, fmt.Errorf("links must be sorted and unique (%q after %q)",
+				FormatLinkString(s), FormatLinkString(prev))
 		}
 		prev = s
 		res = append(res, s)
@@ -516,7 +517,7 @@ func applyLogLinksToState(st *ReplayedState, e LogEntry) error {
 			return err
 		}
 		if !linkSet[l] {
-			return fmt.Errorf("entry %s removes non-existent link %s", e.ID, ls)
+			return fmt.Errorf("entry %s removes non-existent link %s", e.ID, FormatLinkString(ls))
 		}
 		delete(linkSet, l)
 	}
@@ -526,7 +527,7 @@ func applyLogLinksToState(st *ReplayedState, e LogEntry) error {
 			return err
 		}
 		if linkSet[l] {
-			return fmt.Errorf("entry %s adds existing link %s", e.ID, ls)
+			return fmt.Errorf("entry %s adds existing link %s", e.ID, FormatLinkString(ls))
 		}
 		linkSet[l] = true
 	}
@@ -610,7 +611,9 @@ func StatesMatchRequirement(st *ReplayedState, req *Requirement, reqVersion stri
 	}
 	for i := range st.Links {
 		if st.Links[i] != reqLinks[i] {
-			return fmt.Errorf("link mismatch: log has %s, requirement.toml has %s", st.Links[i], reqLinks[i])
+			return fmt.Errorf("link mismatch: log has %s, requirement.toml has %s",
+				FormatLinkText(st.Links[i].Type, st.Links[i].Target),
+				FormatLinkText(reqLinks[i].Type, reqLinks[i].Target))
 		}
 	}
 	if len(st.Custom) != len(req.Custom) {

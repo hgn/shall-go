@@ -415,11 +415,11 @@ func (st *applyBatchState) getWorking(arg string) (*applyReqState, error) {
 		return nil, err
 	}
 	if !st.preExisting[fullID] {
-		return nil, fmt.Errorf("requirement %s did not exist before plumbing apply", fullID)
+		return nil, fmt.Errorf("requirement %s did not exist before plumbing apply", core.FormatReqID(fullID))
 	}
 	lr, ok := st.tx.Repo.Reqs[fullID]
 	if !ok {
-		return nil, fmt.Errorf("requirement %s belongs to a partner and is read-only", fullID)
+		return nil, fmt.Errorf("requirement %s belongs to a partner and is read-only", core.FormatReqID(fullID))
 	}
 	rs, exists := st.working[fullID]
 	if !exists {
@@ -437,7 +437,7 @@ func (st *applyBatchState) getWorking(arg string) (*applyReqState, error) {
 	if verPart != "" {
 		curVer, err := rs.cur.Content.Version()
 		if err != nil {
-			return nil, fmt.Errorf("compute current version of %s: %w", fullID, err)
+			return nil, fmt.Errorf("compute current version of %s: %w", core.FormatReqID(fullID), err)
 		}
 		if !strings.HasPrefix(curVer, verPart) {
 			return nil, fmt.Errorf("anchor version %s is not current", verPart)
@@ -547,7 +547,8 @@ func (st *applyBatchState) applyOpLink(lineNo int, op string, opArgs []string) e
 		return nil
 	}
 	if idx < 0 {
-		return fmt.Errorf("operation %d (unlink): link %s does not exist", lineNo+1, lk)
+		return fmt.Errorf("operation %d (unlink): link %s does not exist",
+			lineNo+1, core.FormatLinkText(lk.Type, lk.Target))
 	}
 	rs.cur.Links = append(rs.cur.Links[:idx], rs.cur.Links[idx+1:]...)
 	rs.changed = true

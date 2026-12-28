@@ -98,7 +98,7 @@ func applyGroupAction(r *repo.Repository, cfg *core.Config, action, rawGroup str
 		sort.Strings(usedIDs)
 		findings := make([]repo.Finding, 0, len(usedIDs))
 		for _, id := range usedIDs {
-			findings = append(findings, repo.Finding{Code: "undeclared", Message: fmt.Sprintf("requirement %s uses group %s", id, rawGroup), IDs: []string{id}})
+			findings = append(findings, repo.Finding{Code: "undeclared", Message: fmt.Sprintf("requirement %s uses group %s", core.FormatReqID(id), rawGroup), IDs: []string{id}})
 		}
 		return false, ErrWithFindings(fmt.Sprintf("cannot remove group %q: used by %d requirement(s)", rawGroup, len(usedIDs)), findings)
 	}
@@ -251,7 +251,7 @@ func applyLabelAction(r *repo.Repository, cfg *core.Config, action, label string
 		sort.Strings(usedIDs)
 		findings := make([]repo.Finding, 0, len(usedIDs))
 		for _, id := range usedIDs {
-			findings = append(findings, repo.Finding{Code: "undeclared", Message: fmt.Sprintf("requirement %s uses label %s", id, label), IDs: []string{id}})
+			findings = append(findings, repo.Finding{Code: "undeclared", Message: fmt.Sprintf("requirement %s uses label %s", core.FormatReqID(id), label), IDs: []string{id}})
 		}
 		return false, ErrWithFindings(fmt.Sprintf("cannot remove label %q: used by %d requirement(s)", label, len(usedIDs)), findings)
 	}

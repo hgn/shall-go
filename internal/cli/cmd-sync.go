@@ -702,7 +702,7 @@ func parseConflictIDs(r *repo.Repository, p *ParsedArgs) (map[string]string, err
 				return err
 			}
 			if _, dup := choices[fullID]; dup {
-				return fmt.Errorf("requirement %s named more than once in --mine/--theirs", fullID)
+				return fmt.Errorf("requirement %s named more than once in --mine/--theirs", core.FormatReqID(fullID))
 			}
 			choices[fullID] = side
 		}
@@ -789,7 +789,7 @@ func validateConflictFlagChoices(plan *repo.MergePlan, p *ParsedArgs) (map[strin
 	}
 	for id := range choices {
 		if !conflictByID[id] {
-			return nil, nil, fmt.Errorf("requirement %s is not in conflict", id)
+			return nil, nil, fmt.Errorf("requirement %s is not in conflict", core.FormatReqID(id))
 		}
 	}
 	termChoices, err := parseTermConflictChoices(p)

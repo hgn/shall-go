@@ -176,12 +176,12 @@ func (c *checkState) checkIndex() {
 				// mngysqsh: directory name error already reported as format
 				continue
 			}
-			c.addErr("index", fmt.Sprintf("shall.index names non-existent requirement %s", ie.ID), ie.ID)
+			c.addErr("index", fmt.Sprintf("shall.index names non-existent requirement %s", core.FormatReqID(ie.ID)), ie.ID)
 			c.missingReqsReported[ie.ID] = true
 			continue
 		}
 		if head, ok := c.reqHeads[ie.ID]; ok && head != ie.Head {
-			c.addErr("index", fmt.Sprintf("shall.index head mismatch for %s: index has %s, log has %s", ie.ID, ie.Head, head), ie.ID)
+			c.addErr("index", fmt.Sprintf("shall.index head mismatch for %s: index has %s, log has %s", core.FormatReqID(ie.ID), ie.Head, head), ie.ID)
 		}
 	}
 	var missingFromIdx []string
@@ -192,7 +192,7 @@ func (c *checkState) checkIndex() {
 	}
 	sort.Strings(missingFromIdx)
 	for _, id := range missingFromIdx {
-		c.addErr("index", fmt.Sprintf("requirement %s is missing from shall.index", id), id)
+		c.addErr("index", fmt.Sprintf("requirement %s is missing from shall.index", core.FormatReqID(id)), id)
 	}
 }
 
@@ -235,7 +235,7 @@ func (c *checkState) checkLinksAndCycles() {
 		c.checkRequirementLinks(id, c.reqObjs[id])
 	}
 	for _, cyc := range findLinkCycles(c.reqObjs) {
-		c.addErr("link-cycle", fmt.Sprintf("link cycle involving %s", strings.Join(cyc, ", ")), cyc...)
+		c.addErr("link-cycle", "link cycle involving "+strings.Join(formatReqIDs(cyc), ", "), cyc...)
 	}
 }
 
@@ -243,13 +243,13 @@ func (c *checkState) checkRequirementLinks(id string, req *core.Requirement) {
 	seenLinks := map[core.Link]bool{}
 	for i, l := range req.Links {
 		if seenLinks[l] {
-			c.addErr("link-duplicate", fmt.Sprintf("duplicate link %s from %s", l, id), id)
+			c.addErr("link-duplicate", fmt.Sprintf("duplicate link %s from %s", core.FormatLinkText(l.Type, l.Target), core.FormatReqID(id)), id)
 		}
 		seenLinks[l] = true
 		if i > 0 {
 			prev := req.Links[i-1]
 			if l.Type < prev.Type || (l.Type == prev.Type && l.Target < prev.Target) {
-				c.addErr("format", fmt.Sprintf("links in requirement %s are not sorted", id), id)
+				c.addErr("format", fmt.Sprintf("links in requirement %s are not sorted", core.FormatReqID(id)), id)
 			}
 		}
 		targetLR, found := c.repo.FindRequirement(l.Target)
@@ -257,7 +257,8 @@ func (c *checkState) checkRequirementLinks(id string, req *core.Requirement) {
 			// When a partner is missing, a missing link target may live in that partner;
 			// report only remote-missing instead of a spurious link-target (pqnsqsxsxsknpjsh, mngysqshypmtzvpg).
 			if !c.misnamedReqIDs[l.Target] && !c.hasMissingPartner {
-				c.addErr("link-target", fmt.Sprintf("link %s from %s points to non-existent target", l, id), id)
+				c.addErr("link-target", fmt.Sprintf("link %s from %s points to non-existent target",
+					core.FormatLinkText(l.Type, l.Target), core.FormatReqID(id)), id)
 			}
 			continue
 		}
@@ -265,7 +266,7 @@ func (c *checkState) checkRequirementLinks(id string, req *core.Requirement) {
 			(l.Type == core.LinkRefines || l.Type == core.LinkDependsOn) &&
 			targetLR.Req != nil &&
 			(targetLR.Req.Status == core.StatusRejected || targetLR.Req.Status == core.StatusRetired) {
-			c.addNotice("inactive-target", fmt.Sprintf("requirement %s (%s) %s %s (%s)", id, req.Status, l.Type, l.Target, targetLR.Req.Status), id)
+			c.addNotice("inactive-target", fmt.Sprintf("requirement %s (%s) %s %s (%s)", core.FormatReqID(id), req.Status, l.Type, core.FormatReqID(l.Target), targetLR.Req.Status), id)
 		}
 	}
 }
@@ -448,12 +449,12 @@ func (c *checkState) checkReqFile(id, base string) (*core.Requirement, string) {
 		return nil, ""
 	}
 	if parsed.ID != id {
-		c.addErr("format", fmt.Sprintf("requirement.toml id %s does not match directory %s", parsed.ID, id), id)
+		c.addErr("format", fmt.Sprintf("requirement.toml id %s does not match directory %s", core.FormatReqID(parsed.ID), core.FormatReqID(id)), id)
 	}
 	c.reqObjs[id] = parsed
 	v, verr := parsed.Content.Version()
 	if verr != nil {
-		c.addErr("format", fmt.Sprintf("cannot compute version for %s: %v", id, verr), id)
+		c.addErr("format", fmt.Sprintf("cannot compute version for %s: %v", core.FormatReqID(id), verr), id)
 		return parsed, ""
 	}
 	c.reqVersions[id] = v
@@ -463,11 +464,11 @@ func (c *checkState) checkReqFile(id, base string) (*core.Requirement, string) {
 func (c *checkState) checkReqDeclarations(id string, req *core.Requirement) {
 	// Check undeclared group, labels, custom fields (zzwwzztrtrynxshn:7e3dc273811a574495f2becb78433dcab4e0a7b7b172a6f281edcd7d9ce4853a)
 	if len(req.Group) > 0 && !c.cfg.HasGroup(req.Group) {
-		c.addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared group %s", id, core.FormatGroupPath(req.Group)), id)
+		c.addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared group %s", core.FormatReqID(id), core.FormatGroupPath(req.Group)), id)
 	}
 	for _, l := range req.Labels {
 		if !c.cfg.HasLabel(l) {
-			c.addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared label %s", id, l), id)
+			c.addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared label %s", core.FormatReqID(id), l), id)
 		}
 	}
 	c.checkCustomFieldsAgainstConfig(id, req.Custom, false)
@@ -482,18 +483,18 @@ func (c *checkState) checkCustomFieldsAgainstConfig(id string, fields map[string
 	for k, v := range fields {
 		decl, ok := c.cfg.Fields[k]
 		if !ok {
-			c.addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared custom field %s%s", id, k, loc), id)
+			c.addErr("undeclared", fmt.Sprintf("requirement %s uses undeclared custom field %s%s", core.FormatReqID(id), k, loc), id)
 			continue
 		}
 		if decl.Content != inContent {
 			if decl.Content {
-				c.addErr("format", fmt.Sprintf("custom field %s is declared as content but stored outside content in %s", k, id), id)
+				c.addErr("format", fmt.Sprintf("custom field %s is declared as content but stored outside content in %s", k, core.FormatReqID(id)), id)
 			} else {
-				c.addErr("format", fmt.Sprintf("custom field %s is not declared as content but stored in content in %s", k, id), id)
+				c.addErr("format", fmt.Sprintf("custom field %s is not declared as content but stored in content in %s", k, core.FormatReqID(id)), id)
 			}
 		}
 		if err := core.ValidateFieldValue(decl.Type, v); err != nil {
-			c.addErr("format", fmt.Sprintf("custom field %s in %s%s: %v", k, id, loc, err), id)
+			c.addErr("format", fmt.Sprintf("custom field %s in %s%s: %v", k, core.FormatReqID(id), loc, err), id)
 		}
 	}
 }
@@ -515,7 +516,7 @@ func (c *checkState) checkReqLog(id, base string, req *core.Requirement, reqVer 
 	for _, e := range logEntries {
 		computed, cerr := e.ComputeID()
 		if cerr != nil || computed != e.ID {
-			c.addErr("log-hash", fmt.Sprintf("log entry %s in %s has wrong ID (expected %s)", e.ID, id, computed), id)
+			c.addErr("log-hash", fmt.Sprintf("log entry %s in %s has wrong ID (expected %s)", e.ID, core.FormatReqID(id), computed), id)
 		}
 	}
 	if serr := core.ValidateLogStructure(logEntries); serr != nil {
@@ -531,7 +532,7 @@ func (c *checkState) checkReqLog(id, base string, req *core.Requirement, reqVer 
 	} else if req != nil && reqVer != "" {
 		cmpReq := dedupLinksForReplay(req)
 		if merr := core.StatesMatchRequirement(states[headEntry.ID], cmpReq, reqVer); merr != nil {
-			c.addErr("log-replay", fmt.Sprintf("%s: %v", id, merr), id)
+			c.addErr("log-replay", fmt.Sprintf("%s: %v", core.FormatReqID(id), merr), id)
 		}
 	}
 	return logEntries, true, headEntry.Version
@@ -753,19 +754,19 @@ func (c *checkState) checkSingleSnapshotRef(dirName string, ref core.SnapshotRef
 	if !ok {
 		if !c.missingReqsReported[ref.ID] {
 			c.missingReqsReported[ref.ID] = true
-			c.addErr("snapshot-ref", fmt.Sprintf("snapshot %s names missing requirement %s", dirName, ref.ID), ref.ID)
+			c.addErr("snapshot-ref", fmt.Sprintf("snapshot %s names missing requirement %s", dirName, core.FormatReqID(ref.ID)), ref.ID)
 		}
 		return
 	}
 	for _, le := range logs {
 		if le.ID == ref.Head {
 			if le.Version != ref.Version {
-				c.addErr("snapshot-ref", fmt.Sprintf("snapshot %s version %s for %s does not match log entry %s", dirName, ref.Version, ref.ID, ref.Head), ref.ID)
+				c.addErr("snapshot-ref", fmt.Sprintf("snapshot %s version %s for %s does not match log entry %s", dirName, ref.Version, core.FormatReqID(ref.ID), ref.Head), ref.ID)
 			}
 			return
 		}
 	}
-	c.addErr("snapshot-ref", fmt.Sprintf("snapshot %s names missing log entry %s for %s", dirName, ref.Head, ref.ID), ref.ID)
+	c.addErr("snapshot-ref", fmt.Sprintf("snapshot %s names missing log entry %s for %s", dirName, ref.Head, core.FormatReqID(ref.ID)), ref.ID)
 }
 
 func (c *checkState) checkSnapshotConfig(dirName, base string, meta *core.SnapshotMeta) {
@@ -882,4 +883,14 @@ func hasSelfLoop(req *core.Requirement, id string) bool {
 		}
 	}
 	return false
+}
+
+// formatReqIDs returns the IDs as they appear in messages, with req- in front
+// (gnykrqqtksgxgvxy:7183e00256dba98b67f4a7656e1acdca3e5a941267d74f19c6c120fbdf76d301).
+func formatReqIDs(ids []string) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = core.FormatReqID(id)
+	}
+	return out
 }

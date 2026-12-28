@@ -367,5 +367,5 @@ func removeAttachmentByName(req *core.Requirement, attName string) (map[string]a
 			return map[string]any{"attachment": newIllus}, nil
 		}
 	}
-	return nil, fmt.Errorf("attachment %q not found on requirement %s", attName, req.ID)
+	return nil, fmt.Errorf("attachment %q not found on requirement %s", attName, core.FormatReqID(req.ID))
 }

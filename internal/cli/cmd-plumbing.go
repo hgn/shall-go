@@ -72,7 +72,7 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 	if strings.HasPrefix(name, "origin/") {
 		return 2, errors.New("branch name must not start with origin/")
 	}
-	tx, findings, err := repo.BeginWrite(a.WorkDir)
+	tx, findings, err := repo.BeginBranchSwitch(a.WorkDir)
 	if err != nil {
 		return 2, ErrWithFindings(err.Error(), findings)
 	}
@@ -209,8 +209,8 @@ func (a *App) cmdPlumbingPush(args []string) (int, error) {
 	defer tx.Close()
 
 	branch, err := gitx.CurrentBranch(tx.Repo.Root)
-	if err != nil || branch == "" {
-		return 2, errors.New("plumbing push requires a checked-out branch")
+	if err != nil {
+		return 2, err
 	}
 	if _, err := gitx.Run(tx.Repo.Root, nil, "remote", "get-url", "origin"); err != nil {
 		return 2, errors.New("no origin configured")

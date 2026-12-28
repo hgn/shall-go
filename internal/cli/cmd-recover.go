@@ -68,6 +68,12 @@ func (a *App) cmdRecover(args []string) (int, error) {
 	if (targetCommit == head && len(discarded) == 0) || p.Bools["dry-run"] {
 		return a.outputRecover(p.Bools["json"], top, nil, targetCommit, takenBack, discarded)
 	}
+	// Only restoring an earlier state needs a commit, discarding edits does not.
+	if targetCommit != head {
+		if err := repo.RequireBranch(top); err != nil {
+			return 2, err
+		}
+	}
 
 	releaseSig := gitx.GuardSignals()
 	defer releaseSig()

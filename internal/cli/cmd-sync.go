@@ -136,8 +136,8 @@ func (sc *syncContext) notices() []repo.Finding {
 
 func resolveSyncOrigin(top, workDir string, args []string) (branch string, hasOrigin bool, givenURL, fetchTarget string, err error) {
 	branch, err = gitx.CurrentBranch(top)
-	if err != nil || branch == "" {
-		return "", false, "", "", errors.New("sync requires a checked-out branch (HEAD is detached)")
+	if err != nil {
+		return "", false, "", "", err
 	}
 	_, origErr := gitx.Run(top, nil, "remote", "get-url", "origin")
 	hasOrigin = origErr == nil

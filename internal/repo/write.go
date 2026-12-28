@@ -31,18 +31,51 @@ func (tx *WriteTx) ensureSignalGuard() {
 	}
 }
 
-// BeginWrite acquires the repository lock, checks clean Shall files and pre-check integrity.
+// ErrNoBranch is returned by everything that would create a commit while no branch is checked out.
+var ErrNoBranch = errors.New("no branch is checked out; " +
+	"switch to one with: shall plumbing branch <name>")
+
+// RequireBranch fails with ErrNoBranch if HEAD is detached. A commit made then belongs to no
+// branch, and in a submodule it disappears from the files with the next update
+// (tnpthvqxtgkgnqjy:146ac5afd4855948889fa9ccf7b6086fe7fc4afcde3cc2bfc904963df70c7988).
+func RequireBranch(top string) error {
+	branch, err := gitx.CurrentBranch(top)
+	if err != nil {
+		return err
+	}
+	if branch == "" {
+		return ErrNoBranch
+	}
+	return nil
+}
+
+// BeginWrite starts a write transaction that may create a commit, which needs a checked-out
+// branch.
+func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
+	return beginWrite(workDir, RequireBranch)
+}
+
+// BeginBranchSwitch starts a write transaction that only switches branches and so works without
+// one.
+func BeginBranchSwitch(workDir string) (*WriteTx, []Finding, error) {
+	return beginWrite(workDir, func(string) error { return nil })
+}
+
+// beginWrite acquires the repository lock, checks clean Shall files and pre-check integrity.
 // Signal guarding is acquired lazily when local mutations begin so network calls and
 // interactive conflict dialogs stay immediately interruptible by Ctrl-C.
 // Caller MUST call tx.Close (typically via defer).
 // Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
-func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
+func beginWrite(workDir string, require func(top string) error) (*WriteTx, []Finding, error) {
 	top, common, err := gitx.FindRepoRoot(workDir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("not inside a Shall repository: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(top, "shall.toml")); err != nil {
 		return nil, nil, errors.New("not a Shall repository (shall.toml not found)")
+	}
+	if err := require(top); err != nil {
+		return nil, nil, err
 	}
 	gitx.RenewHooksIfOutdated(top, common)
 	lock, err := AcquireLock(common)

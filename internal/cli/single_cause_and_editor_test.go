@@ -422,7 +422,6 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 // Checks:
 // - gjkgyypxmvgyzsxk:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2
 func TestPerf1000Requirements0230ee6d(t *testing.T) {
-	t.Parallel()
 	dir := initTestRepo(t)
 	const n = 1000
 	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

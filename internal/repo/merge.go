@@ -502,26 +502,28 @@ func stageAndValidateMergeFiles(top, gitCommonDir string, plan *MergePlan, decis
 	if err != nil {
 		return "", err
 	}
+	keep := false
+	defer func() {
+		if !keep {
+			//nolint:errcheck // best-effort cleanup on merge staging or validation failure
+			_ = os.RemoveAll(stagingDir)
+		}
+	}()
 	if err := writeMergedShallFiles(stagingDir, plan, decisions, termDecisions, author, agent, now); err != nil {
-		//nolint:errcheck // best-effort cleanup on merge staging failure
-		_ = os.RemoveAll(stagingDir)
 		return "", err
 	}
 	stagedRepo, err := LoadFromStore(&FSStore{Root: stagingDir}, top, gitCommonDir, false)
 	if err != nil {
-		//nolint:errcheck // best-effort cleanup on merge staging failure
-		_ = os.RemoveAll(stagingDir)
 		return "", err
 	}
 	chk := stagedRepo.Check()
 	if chk.HasBlockingErrors() {
-		//nolint:errcheck // best-effort cleanup on merge validation failure
-		_ = os.RemoveAll(stagingDir)
 		return "", &FindingsError{
 			Message:  fmt.Sprintf("merge result has integrity errors: %s", chk.Errors[0].Message),
 			Findings: chk.Errors,
 		}
 	}
+	keep = true
 	return stagingDir, nil
 }
 

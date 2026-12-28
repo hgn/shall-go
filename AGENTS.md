@@ -17,5 +17,16 @@ Git submodule. They are the only source for what the program has to do.
    silently. These questions are as valuable as the code.
 7. Every test names the anchors `<id>:<version>` of the requirements it checks, in full. When the
    requirements move to a newer commit, `shall outdated` shows which tests to look at again.
+8. Code quality rules (binding for every change):
+   - Run `./scripts/check.sh` (`gofmt`, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`,
+     coverage floor in `.coverage-min`, `tests/run.py`, and `shall outdated`) and ensure it is green
+     before every commit.
+   - Every bug fix starts with a failing test.
+   - Never swallow errors; wrap errors with `%w` and context. Output write errors exit 2.
+   - Pass a `context.Context` to every external command (`exec.CommandContext`).
+   - Keep functions focused (below `funlen` 100 lines and `gocognit` 30). Separate CLI argument
+     parsing and printing (`internal/cli`) from rules and logic (`internal/core`, `internal/repo`).
+   - Never disable a linter rule, raise a limit, or lower `.coverage-min` to get to green. Every
+     `nolint` directive must name its linter and give a reason.
 
 The module path is `github.com/hgn/shall-go`, the command is `cmd/shall`.

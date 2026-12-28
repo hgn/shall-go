@@ -93,7 +93,7 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 			t.Fatalf("chmod: %v", err)
 		}
 		defer func() {
-			if err := os.Chmod(reqRoot, 0755); err != nil {
+			if err := os.Chmod(reqRoot, 0755); err != nil && !os.IsNotExist(err) {
 				t.Errorf("restore chmod: %v", err)
 			}
 		}()
@@ -102,7 +102,7 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 		if code != 2 {
 			t.Fatalf("expected exit 2 on read-only requirements dir, got %d: %s", code, out)
 		}
-		if err := os.Chmod(reqRoot, 0755); err != nil {
+		if err := os.Chmod(reqRoot, 0755); err != nil && !os.IsNotExist(err) {
 			t.Fatalf("restore chmod: %v", err)
 		}
 		dirty, err := gitx.ShallUncommittedFiles(dir)

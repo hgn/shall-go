@@ -41,7 +41,7 @@ mkdir -p bin
 go build -o ./bin/shall ./cmd/shall
 tests/run.py ./bin/shall
 
-if command -v shall >/dev/null 2>&1 && [ -d requirements/.git ] || [ -f requirements/.git ]; then
+if command -v shall >/dev/null 2>&1 && { [ -d requirements/.git ] || [ -f requirements/.git ]; }; then
   echo "==> shall outdated (all anchors)"
   grep -rhoE '[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}' cmd/ internal/ questions.md progress.md coverage.md \
     | sort -u \

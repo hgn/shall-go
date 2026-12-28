@@ -155,10 +155,27 @@ func prepareExistingGitRepo(targetDir, top, common, objFmt string) (bool, error)
 	if gitx.HasCommits(top) {
 		return false, errors.New("cannot initialize Shall inside an existing Git repository that already has commits")
 	}
-	if filepath.Clean(top) != filepath.Clean(targetDir) {
+	if !sameDir(top, targetDir) {
 		return false, errors.New("cannot initialize Shall in a subdirectory of another Git repository")
 	}
 	return false, verifyRepoObjectFormat(top, objFmt, true)
+}
+
+func sameDir(a, b string) bool {
+	if fiA, errA := os.Stat(a); errA == nil {
+		if fiB, errB := os.Stat(b); errB == nil {
+			return os.SameFile(fiA, fiB)
+		}
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	if errA != nil {
+		ra = a
+	}
+	rb, errB := filepath.EvalSymlinks(b)
+	if errB != nil {
+		rb = b
+	}
+	return filepath.Clean(ra) == filepath.Clean(rb)
 }
 
 func verifyRepoObjectFormat(top, objFmt string, ignoreLookupErr bool) error {

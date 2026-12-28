@@ -178,3 +178,42 @@ func TestHelpVersionAndFlagValidation(t *testing.T) {
 	}
 	validateJSONSchema(t, "error", []byte(out))
 }
+
+// Checks:
+// - rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be2968756cb5b85
+func TestInitBehindSymlink(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	realDir := filepath.Join(base, "real")
+	if err := os.MkdirAll(realDir, 0755); err != nil {
+		t.Fatalf("mkdir real: %v", err)
+	}
+	linkDir := filepath.Join(base, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	mustGit(t, linkDir, "init")
+	setupGitConfig(t, linkDir)
+
+	code, out, errOut := runCLI(t, linkDir, "", "init", "--json")
+	if code != 0 {
+		t.Fatalf("init in symlinked empty git repo failed: code=%d out=%s err=%s", code, out, errOut)
+	}
+
+	// Subdirectory of a symlinked git repo must still be rejected.
+	realParent := filepath.Join(base, "parent-real")
+	realSub := filepath.Join(realParent, "sub")
+	if err := os.MkdirAll(realSub, 0755); err != nil {
+		t.Fatalf("mkdir realSub: %v", err)
+	}
+	linkParent := filepath.Join(base, "parent-link")
+	if err := os.Symlink(realParent, linkParent); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	mustGit(t, linkParent, "init")
+	setupGitConfig(t, linkParent)
+	code, out, errOut = runCLI(t, filepath.Join(linkParent, "sub"), "", "init", "--json")
+	if code != 2 {
+		t.Fatalf("expected exit 2 for init in subdir of symlinked git repo, got %d: %s %s", code, out, errOut)
+	}
+}

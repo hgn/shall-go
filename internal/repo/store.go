@@ -84,11 +84,13 @@ func (s *FSStore) Exists(relPath string) bool {
 // GitTreeStore reads files directly from a Git commit without checking it out.
 // Uses --no-replace-objects so history checks ignore Git replacement objects (wrgjvpmpjmmjthtw:b7ad2c99d7a9ebc4cb59e625dce1dc92d727ce88e4411264eddc5073c9c56903).
 type GitTreeStore struct {
-	GitDir string
-	Commit string
-	files  map[string]gitBlobInfo
-	dirs   map[string][]DirEntry
-	loaded bool
+	GitDir      string
+	Commit      string
+	files       map[string]gitBlobInfo
+	dirs        map[string][]DirEntry
+	blobs       map[string][]byte
+	blobsLoaded bool
+	loaded      bool
 }
 
 type gitBlobInfo struct {
@@ -172,11 +174,50 @@ func (s *GitTreeStore) loadTree() error {
 	return nil
 }
 
+func (s *GitTreeStore) preloadBlobs() {
+	if s.blobsLoaded {
+		return
+	}
+	s.blobsLoaded = true
+	if len(s.files) == 0 {
+		return
+	}
+	const maxPreloadSize = 256 * 1024
+	oids := make([]string, 0, len(s.files))
+	seen := make(map[string]bool, len(s.files))
+	for _, info := range s.files {
+		if info.size <= maxPreloadSize && !seen[info.oid] {
+			seen[info.oid] = true
+			oids = append(oids, info.oid)
+		}
+	}
+	if len(oids) == 0 {
+		return
+	}
+	br, err := gitx.NewBatchReader(s.GitDir, s.Commit)
+	if err != nil {
+		return
+	}
+	defer br.Close()
+	s.blobs = make(map[string][]byte, len(oids))
+	for _, oid := range oids {
+		if _, _, data, rerr := br.ReadObject(oid); rerr == nil {
+			s.blobs[oid] = data
+		}
+	}
+}
+
 func (s *GitTreeStore) ReadFile(relPath string) ([]byte, error) {
 	relPath = strings.TrimPrefix(path.Clean("/"+relPath), "/")
 	info, ok := s.files[relPath]
 	if !ok {
 		return nil, os.ErrNotExist
+	}
+	if !s.blobsLoaded {
+		s.preloadBlobs()
+	}
+	if data, ok := s.blobs[info.oid]; ok {
+		return data, nil
 	}
 	return gitx.RunBytes(s.GitDir, nil, "--no-replace-objects", "cat-file", "blob", info.oid)
 }

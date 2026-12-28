@@ -149,17 +149,27 @@ func CurrentBranch(dir string) (string, error) {
 // Ref: xspnyqysxrngrxpk, trrmmwxqxgwynvkv
 func Author(dir string) (string, error) {
 	name := os.Getenv("GIT_AUTHOR_NAME")
-	if name == "" {
-		out, err := Run(dir, nil, "config", "user.name")
-		if err == nil {
-			name = strings.TrimSpace(out)
-		}
-	}
 	email := os.Getenv("GIT_AUTHOR_EMAIL")
-	if email == "" {
-		out, err := Run(dir, nil, "config", "user.email")
-		if err == nil {
-			email = strings.TrimSpace(out)
+	if name == "" && email == "" {
+		if out, err := Run(dir, nil, "config", "--get-regexp", `^user\.(name|email)$`); err == nil {
+			for _, line := range strings.Split(out, "\n") {
+				if val, ok := strings.CutPrefix(line, "user.name "); ok {
+					name = strings.TrimSpace(val)
+				} else if val, ok := strings.CutPrefix(line, "user.email "); ok {
+					email = strings.TrimSpace(val)
+				}
+			}
+		}
+	} else {
+		if name == "" {
+			if out, err := Run(dir, nil, "config", "user.name"); err == nil {
+				name = strings.TrimSpace(out)
+			}
+		}
+		if email == "" {
+			if out, err := Run(dir, nil, "config", "user.email"); err == nil {
+				email = strings.TrimSpace(out)
+			}
 		}
 	}
 	if name == "" || email == "" {
@@ -310,30 +320,34 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 	if IsInterrupted() {
 		return "", ErrInterrupted
 	}
-	// Collect Shall paths that exist in the working tree or are tracked in HEAD/index
+	// Collect Shall paths that exist in the working tree or are tracked in HEAD.
 	var commitPaths []string
-	hasHead := HasCommits(dir)
+	var missing []string
 	for _, p := range ShallPaths {
-		if IsInterrupted() {
-			return "", ErrInterrupted
-		}
 		full := filepath.Join(dir, p)
-		_, statErr := os.Stat(full)
-		if statErr == nil {
-			if _, err := RunProtected(dir, nil, "add", "-A", "--", p); err != nil {
-				return "", err
-			}
+		if _, statErr := os.Stat(full); statErr == nil {
 			commitPaths = append(commitPaths, p)
-			continue
+		} else {
+			missing = append(missing, p)
 		}
-		// Might have been deleted from working tree (e.g. recover)
-		if hasHead {
-			if lsOut, err := RunProtected(dir, nil, "ls-tree", "HEAD", "--", p); err == nil && strings.TrimSpace(lsOut) != "" {
-				if _, err := RunProtected(dir, nil, "add", "-A", "--", p); err != nil {
-					return "", err
+	}
+	if len(missing) > 0 && HasCommits(dir) {
+		lsArgs := append([]string{"ls-tree", "--name-only", "HEAD", "--"}, missing...)
+		if lsOut, err := RunProtected(dir, nil, lsArgs...); err == nil {
+			for _, line := range strings.Split(strings.TrimSpace(lsOut), "\n") {
+				if line != "" {
+					commitPaths = append(commitPaths, line)
 				}
-				commitPaths = append(commitPaths, p)
 			}
+		}
+	}
+	if IsInterrupted() {
+		return "", ErrInterrupted
+	}
+	if len(commitPaths) > 0 {
+		addArgs := append([]string{"add", "-A", "--"}, commitPaths...)
+		if _, err := RunProtected(dir, nil, addArgs...); err != nil {
+			return "", err
 		}
 	}
 	if IsInterrupted() {
@@ -495,11 +509,8 @@ var knownEarlierHooks = []string{
 // RenewHooksIfOutdated renews pre-commit and pre-merge-commit hooks ONLY if they are
 // byte-for-byte identical to a hook installed by an earlier version of shall (gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7).
 func RenewHooksIfOutdated(dir, gitCommonDir string) {
-	if IsSubmodule(dir) {
-		return
-	}
-	current := "#!/bin/sh\n" + hookScriptSnippet
 	hooksDir := filepath.Join(gitCommonDir, "hooks")
+	var toRenew []string
 	for _, name := range []string{"pre-commit", "pre-merge-commit"} {
 		p := filepath.Join(hooksDir, name)
 		b, err := os.ReadFile(p)
@@ -508,11 +519,18 @@ func RenewHooksIfOutdated(dir, gitCommonDir string) {
 		}
 		for _, old := range knownEarlierHooks {
 			if string(b) == old {
-				//nolint:errcheck // best-effort hook renewal; non-fatal if hooks dir is read-only
-				_ = os.WriteFile(p, []byte(current), 0755)
+				toRenew = append(toRenew, p)
 				break
 			}
 		}
+	}
+	if len(toRenew) == 0 || IsSubmodule(dir) {
+		return
+	}
+	current := "#!/bin/sh\n" + hookScriptSnippet
+	for _, p := range toRenew {
+		//nolint:errcheck // best-effort hook renewal; non-fatal if hooks dir is read-only
+		_ = os.WriteFile(p, []byte(current), 0755)
 	}
 }
 

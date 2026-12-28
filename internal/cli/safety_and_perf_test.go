@@ -129,7 +129,6 @@ func TestBuild5Requirements(t *testing.T) {
 // Checks:
 // - jwmtjqvzwnmkrxxj:ee92a7b559bbc1b15e5c6761b3c5fac7e3611daa1df94a81a57def13380a9116
 func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	if _, err := gitx.Run(dir, nil, "init", "--object-format=sha1"); err != nil {
 		t.Fatal(err)

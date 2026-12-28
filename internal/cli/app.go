@@ -5,12 +5,20 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/repo"
 )
 
-const ProgramVersion = "0.1.0"
+var readBuildInfo = debug.ReadBuildInfo
+
+func programVersion() string {
+	if bi, ok := readBuildInfo(); ok && bi != nil && bi.Main.Version != "" {
+		return bi.Main.Version
+	}
+	return "(devel)"
+}
 
 // App holds IO streams and working directory for running commands (testable in-process).
 type App struct {
@@ -81,7 +89,7 @@ func (a *App) Run(args []string) int {
 		if len(args) > 1 {
 			return a.fail(false, fmt.Errorf("unexpected argument %q", args[1]))
 		}
-		outf(a.Stdout, "shall %s (spec-version %s)\n", ProgramVersion, core.SpecVersion)
+		outf(a.Stdout, "shall %s (spec-version %s)\n", programVersion(), core.SpecVersion)
 		if ew.err != nil {
 			return a.fail(false, fmt.Errorf("write output: %w", ew.err))
 		}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -165,8 +166,13 @@ func TestHelpVersionAndFlagValidation(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	code, out, _ := runCLI(t, dir, "", "--version")
-	if code != 0 || !strings.Contains(out, "0.1") {
+	if code != 0 || !strings.Contains(out, "spec-version 0.1") {
 		t.Fatalf("--version unexpected: code=%d out=%q", code, out)
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi != nil && bi.Main.Version != "" {
+		if !strings.Contains(out, bi.Main.Version) {
+			t.Fatalf("--version %q does not contain build info Main.Version %q", out, bi.Main.Version)
+		}
 	}
 	code, out, _ = runCLI(t, dir, "", "--help")
 	if code != 0 || !strings.Contains(out, "plumbing") || !strings.Contains(out, "Exit codes") {
@@ -251,5 +257,28 @@ func TestRunEditorOnConflictFileCrossPlatform(t *testing.T) {
 	}
 	if strings.TrimSpace(text) != "edited-ok" {
 		t.Fatalf("edited text = %q, want %q", strings.TrimSpace(text), "edited-ok")
+	}
+}
+
+// Checks:
+// - hnhwnxrywvsghprx:7c0529b4edb741965ef823a5ce22138d49a4693150f8f9cc5667d261afd85ec1
+func TestProgramVersionFromBuildInfo(t *testing.T) {
+	orig := readBuildInfo
+	t.Cleanup(func() { readBuildInfo = orig })
+
+	readBuildInfo = func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{Main: debug.Module{Version: "v0.1.0"}}, true
+	}
+	code, out, _ := runCLI(t, t.TempDir(), "", "--version")
+	if code != 0 || out != "shall v0.1.0 (spec-version 0.1)\n" {
+		t.Fatalf("--version with tag = (%d, %q), want (0, %q)", code, out, "shall v0.1.0 (spec-version 0.1)\n")
+	}
+
+	readBuildInfo = func() (*debug.BuildInfo, bool) {
+		return nil, false
+	}
+	code, out, _ = runCLI(t, t.TempDir(), "", "--version")
+	if code != 0 || out != "shall (devel) (spec-version 0.1)\n" {
+		t.Fatalf("--version fallback = (%d, %q), want (0, %q)", code, out, "shall (devel) (spec-version 0.1)\n")
 	}
 }

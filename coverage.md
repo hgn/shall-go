@@ -409,7 +409,7 @@ Total active requirements: 562 (543 tested by anchor, 19 non-programmatic/not te
 | `kvqqvvrtrqgwpyxh:61f0a4955e2c75452fb197784d85db8e94ed3c65badd830f439a2305941df894` | `interface:json` | `internal/cli/interface_and_identity_test.go::TestInterfaceJSONCoverage` |
 | `kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1` | `interface:json` | `internal/cli/diagnostics_and_findings_test.go::TestConflictSideOmittedBacklinks` |
 | `kysrnyntxnzprpzk:36c5d12ec8d785d25a5abbc3fe70c76c2959a59f588fab2e686f569eb1a2e153` | `interface:json` | `internal/cli/interface_and_identity_test.go::TestInterfaceJSONCoverage` |
-| `mghmqtgrypmwhqwt:94ac79c766f369d2afede132de2381bfca3246da6d7157c876b5cd5a5fa5ce3f` | `interface:json` | `internal/cli/interface_and_identity_test.go::TestInterfaceJSONCoverage` |
+| `mghmqtgrypmwhqwt:da5bbd3c0e355c31093151ef538d5d270133b3523890c803c9f743602c0b0a24` | `interface:json` | `internal/cli/interface_and_identity_test.go::TestInterfaceJSONCoverage` |
 | `mgtmrpspyrnhtgtk:115019c6d2dc4e6a4d7ffc2be426b5788c48559d037b6d78af62a88a3631a118` | `interface:json` | `internal/cli/basic_test.go::TestNewModifyShowListAndFilter` |
 | `mjvytzrrqtvxsqhp:ffc791d9426cdbf9ddf55f7b039e22a7757eaa5cd311b531ef5508126b4d64e4` | `interface:json` | `internal/cli/compare_prime_test.go::TestSnapshotDiffAndOutdated`, `internal/cli/merge_and_snapshot_rules_test.go::TestDiffAndOutdatedCommitAndBranchOptions` |
 | `mkptxsvwqhpsnkgs:9e0cacecf289b54743d0495b77db2d22c0a7f88331a932c24f2f403b8e30e76c` | `interface:json` | `internal/cli/exchange_plumbing_test.go::TestCloneSyncAndConflicts` |
@@ -455,7 +455,7 @@ Total active requirements: 562 (543 tested by anchor, 19 non-programmatic/not te
 | `zqspxskgtqyzzvwm:5a208856b2a2259e691955edb6b3989763ba36d24c55883051d2a975b423cf1c` | `interface:json` | `internal/cli/terms_and_refs_test.go::TestGlossaryTermsCRUDPartnersAndPrime` |
 | `zrgtxjpnkwqjhtmp:27fe6dc1e9d06f58c803d7243dbf1764f706458c0143b0304d84130da8720e86` | `interface:json` | `internal/cli/links_attachments_test.go::TestAttachDetachAndShowAttachment` |
 | `nywhqnyqhsjsyhmt:ef19ecb7cc4750e6465561c438dc7c752382b44894b6713d6debd30cf830e8ac` | `interface:text` | not tested (goal / architecture decision / non-programmatic constraint) |
-| `ryktsxtxpnhwhphz:4b78daa6c32d3148d48957864738f17194bb5d46ad13e2570752179f61762ccb` | `interface:text` | `internal/cli/interface_and_identity_test.go::TestInterfaceTextCoverage` |
+| `ryktsxtxpnhwhphz:1c5138333896b611d65698cbc2b783c22c94ec132c2036216f4deb94e3e4f346` | `interface:text` | `internal/cli/interface_and_identity_test.go::TestInterfaceTextCoverage` |
 | `sngrhtqptwnjxtzm:8810025a823a13aa404b2c09711df241efa3f654a577ba5d2f9ea4a288863031` | `interface:text` | `internal/cli/interface_and_identity_test.go::TestInterfaceTextCoverage` |
 | `wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e` | `interface:text` | `internal/cli/interface_and_identity_test.go::TestInterfaceTextCoverage` |
 | `xghmmtpkvgghnsxs:d19301c2d0b082fff4f8440c3703cb19cb7d8b399e8181928798e8fe62e4fd93` | `interface:text` | `internal/cli/interface_and_identity_test.go::TestInterfaceTextCoverage` |
@@ -566,3 +566,9 @@ Total active requirements: 562 (543 tested by anchor, 19 non-programmatic/not te
 | `xkyzqjxskzgzjzkt:322e63ee1c4256cd06566ae070403f1749ef6ae5150d5d4cd442a4815fb345fc` | `terms` | `internal/cli/terms_and_refs_test.go::TestGlossaryTermsCRUDPartnersAndPrime`, `internal/cli/terms_and_refs_test.go::TestTermChecksHistoryAndRecovery` |
 | `xpznkmsnhmqjvnjx:b3e1184f3bdf82ac0da41f09c6db1a20926e3101c9c37c8185f032a9656b7240` | `terms` | `internal/cli/terms_and_refs_test.go::TestGlossaryTermsCRUDPartnersAndPrime` |
 | `xwqzhwkkhyvxwjkv:aefc1d388b72a7adffbb1f1b7c7ee088dfde1a3a21027677ec798e3e593c24e6` | `terms` | `internal/cli/terms_and_refs_test.go::TestGlossaryTermsCRUDPartnersAndPrime` |
+| `gnykrqqtksgxgvxy:7183e00256dba98b67f4a7656e1acdca3e5a941267d74f19c6c120fbdf76d301` | `identity` | `internal/cli/cli_test.go::TestReqIDPrefixOutputInputAndFilter` |
+| `zqmrrzqrvpzrszgj:5a076446fcc6281143c74be1caa66697fe6090d4c8487a6b3ce835dd5dc89bef` | `identity` | `internal/cli/cli_test.go::TestReqIDPrefixOutputInputAndFilter` |
+| `yrnxxkwpjhpqnngy:0d2c605854298f62685fbd4c6f18f58b93ce34c8bb01fe1f2359f768068dd4b7` | `commands:filter` | `internal/cli/cli_test.go::TestReqIDPrefixOutputInputAndFilter` |
+| `gnpkkmvmysvpyynj:11c0dbd045c6f965c8a74b3cc32b3274df96ab9b79c38180d370609714d04c33` | `exchange:conflicts` | `internal/cli/pty_test.go::TestSyncDialogCtrlCActsLikeQuit` |
+| `ykxyszswwxvjzwnr:613b3eb4c79e770e24b6eeb1c037ac12c76f0f9ad2c9489736616d23cdc0aad4` | `exchange:conflicts` | `internal/cli/pty_test.go::TestSyncDialogCtrlCActsLikeQuit` |
+| `zzqzppzpmpjpzvxp:0d24f55d98b4d95a8b7743477a5eaf71418586de14630062f0afa29bd422a380` | `exchange:conflicts` | `internal/cli/pty_test.go::TestSyncDialogCtrlCActsLikeQuit` |

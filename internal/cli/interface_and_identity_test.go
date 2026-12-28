@@ -299,7 +299,7 @@ func TestIdentityCoverage(t *testing.T) {
 // - kgthhktwhqpnhmgy:58b0cdac2a217e1d6242663dd0ea638a59622b22c5eec97749df4960ad9d5797
 // - kvqqvvrtrqgwpyxh:61f0a4955e2c75452fb197784d85db8e94ed3c65badd830f439a2305941df894
 // - kysrnyntxnzprpzk:36c5d12ec8d785d25a5abbc3fe70c76c2959a59f588fab2e686f569eb1a2e153
-// - mghmqtgrypmwhqwt:94ac79c766f369d2afede132de2381bfca3246da6d7157c876b5cd5a5fa5ce3f
+// - mghmqtgrypmwhqwt:da5bbd3c0e355c31093151ef538d5d270133b3523890c803c9f743602c0b0a24
 // - njhprvzsrvymzkrz:86e3707b4934e498b80939812ba2058ddc9ddd976e1dda756ccb50b9f0b70167
 // - nvhkzmzjxwjkrtyp:b71b4ef6c5b80aed1138a5a5b67cd36dad03986803777d3a4d4cd2d413308d23
 // - phrpnvpjmsgszkhp:cb411ffe3e434660cce5214b7c00520241fa1db1eead3c01e683f12fc3a5c4e7
@@ -404,7 +404,7 @@ func TestInterfaceJSONCoverage(t *testing.T) {
 }
 
 // Checks:
-// - ryktsxtxpnhwhphz:4b78daa6c32d3148d48957864738f17194bb5d46ad13e2570752179f61762ccb
+// - ryktsxtxpnhwhphz:1c5138333896b611d65698cbc2b783c22c94ec132c2036216f4deb94e3e4f346
 // - sngrhtqptwnjxtzm:8810025a823a13aa404b2c09711df241efa3f654a577ba5d2f9ea4a288863031
 // - wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e
 // - xghmmtpkvgghnsxs:d19301c2d0b082fff4f8440c3703cb19cb7d8b399e8181928798e8fe62e4fd93

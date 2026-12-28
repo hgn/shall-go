@@ -96,9 +96,9 @@ func startInPTY(t *testing.T, binPath, dir string, env []string, args ...string)
 	return cmd, master, &buf
 }
 
-func waitForPTYOutput(t *testing.T, buf *safeBuffer, substr string, timeout time.Duration) bool {
+func waitForPTYOutput(t *testing.T, buf *safeBuffer, substr string) bool {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if strings.Contains(buf.String(), substr) {
 			return true
@@ -196,7 +196,7 @@ func TestTerminalDetectionOnRealPTY(t *testing.T) {
 		runCLI(t, dirA, "", "modify", id, "--text", "Side A", "-m", "a")
 
 		cmd, master, buf := startInPTY(t, binPath, dirA, []string{"SHALL_AGENT="}, "sync")
-		if !waitForPTYOutput(t, buf, "Choose [m]ine", 5*time.Second) {
+		if !waitForPTYOutput(t, buf, "Choose [m]ine") {
 			if err := cmd.Process.Kill(); err != nil {
 				t.Errorf("kill hung sync: %v", err)
 			}
@@ -324,7 +324,7 @@ sleep 60
 		mustWriteFile(t, sshScript, []byte(script), 0755)
 
 		cmd, master, buf := startInPTY(t, binPath, dir, []string{"GIT_SSH=" + sshScript}, "sync")
-		if !waitForPTYOutput(t, buf, "ssh-started", 5*time.Second) {
+		if !waitForPTYOutput(t, buf, "ssh-started") {
 			if err := cmd.Process.Kill(); err != nil {
 				t.Errorf("kill hung ssh sync: %v", err)
 			}
@@ -400,7 +400,7 @@ func TestSyncDialogCtrlCActsLikeQuit(t *testing.T) {
 	t.Run("ctrl-c-on-answer-exits-1", func(t *testing.T) {
 		dirA := setupConflict(t)
 		cmd, master, buf := startInPTY(t, binPath, dirA, []string{"SHALL_AGENT="}, "sync")
-		if !waitForPTYOutput(t, buf, "Choose [m]ine", 5*time.Second) {
+		if !waitForPTYOutput(t, buf, "Choose [m]ine") {
 			t.Fatalf("did not prompt: %q", buf.String())
 		}
 		if _, err := master.Write([]byte{0x03}); err != nil {
@@ -415,14 +415,14 @@ func TestSyncDialogCtrlCActsLikeQuit(t *testing.T) {
 	t.Run("ctrl-c-on-message-after-empty-reprompt-exits-1", func(t *testing.T) {
 		dirA := setupConflict(t)
 		cmd, master, buf := startInPTY(t, binPath, dirA, []string{"SHALL_AGENT="}, "sync")
-		if !waitForPTYOutput(t, buf, "Choose [m]ine", 5*time.Second) {
+		if !waitForPTYOutput(t, buf, "Choose [m]ine") {
 			t.Fatalf("did not prompt: %q", buf.String())
 		}
 		// Choose mine, send empty message (must re-prompt), then send Ctrl-C.
 		if _, err := io.WriteString(master, "m\n\n"); err != nil {
 			t.Fatalf("write m + empty msg: %v", err)
 		}
-		if !waitForPTYOutput(t, buf, "Reason must not be empty.", 5*time.Second) {
+		if !waitForPTYOutput(t, buf, "Reason must not be empty.") {
 			t.Fatalf("did not re-prompt on empty reason: %q", buf.String())
 		}
 		if _, err := master.Write([]byte{0x03}); err != nil {

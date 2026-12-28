@@ -241,6 +241,14 @@ func buildLinksJSON(links []core.Link) []core.Link {
 	return out
 }
 
+func formatLinkStrings(links []string) []string {
+	out := make([]string, len(links))
+	for i, s := range links {
+		out[i] = core.FormatLinkString(s)
+	}
+	return out
+}
+
 func buildLogJSON(entries []core.LogEntry) []map[string]any {
 	out := make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
@@ -260,18 +268,10 @@ func buildLogJSON(entries []core.LogEntry) []map[string]any {
 			em["agent"] = e.Agent
 		}
 		if len(e.LinkAdd) > 0 {
-			adds := make([]string, len(e.LinkAdd))
-			for i, s := range e.LinkAdd {
-				adds[i] = core.FormatLinkString(s)
-			}
-			em["link-add"] = adds
+			em["link-add"] = formatLinkStrings(e.LinkAdd)
 		}
 		if len(e.LinkRemove) > 0 {
-			rems := make([]string, len(e.LinkRemove))
-			for i, s := range e.LinkRemove {
-				rems[i] = core.FormatLinkString(s)
-			}
-			em["link-remove"] = rems
+			em["link-remove"] = formatLinkStrings(e.LinkRemove)
 		}
 		if len(e.Set) > 0 {
 			setCopy := make(map[string]any, len(e.Set))

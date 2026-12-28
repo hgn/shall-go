@@ -154,11 +154,11 @@ func TestGitCommitLeavesNoHeadLockOnSIGINT(t *testing.T) {
 		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
 			t.Fatalf("run %d: kill -SIGINT: %v", i, err)
 		}
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
 
 		for _, lockName := range []string{"HEAD.lock", "index.lock"} {
 			if _, err := os.Stat(filepath.Join(dir, ".git", lockName)); err == nil {
-				t.Fatalf("run %d: .git/%s left behind (output=%q)", i, lockName, outBuf.String())
+				t.Fatalf("run %d: .git/%s left behind (waitErr=%v, output=%q)", i, lockName, waitErr, outBuf.String())
 			}
 		}
 		dirty, err := gitx.ShallUncommittedFiles(dir)

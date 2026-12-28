@@ -18,9 +18,8 @@ Git submodule. They are the only source for what the program has to do.
 7. Every test names the anchors `<id>:<version>` of the requirements it checks, in full. When the
    requirements move to a newer commit, `shall outdated` shows which tests to look at again.
 8. Code quality rules (binding for every change):
-   - Run `./scripts/check.sh` (`gofmt`, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`,
-     coverage floor in `.coverage-min`, `tests/run.py`, and `shall outdated`) and ensure it is green
-     before every commit.
+   - Run `make check` and ensure it is green before every commit. `make help` lists the single
+     checks; the CI runs the same ones.
    - Every bug fix starts with a failing test.
    - Never swallow errors; wrap errors with `%w` and context. Output write errors exit 2.
    - Pass a `context.Context` to every external command (`exec.CommandContext`).

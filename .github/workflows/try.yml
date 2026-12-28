@@ -1,0 +1,55 @@
+name: Try archives
+
+# Unpack every archive on the system it is made for and work with the program.
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Name of the artifact with the archives
+        required: true
+        type: string
+      version:
+        description: What shall --version has to print, for example v1.2.3
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux_amd64, runner: ubuntu-latest }
+          - { system: linux_arm64, runner: ubuntu-24.04-arm }
+          - { system: darwin_arm64, runner: macos-latest }
+          - { system: windows_amd64, runner: windows-latest }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact }}
+          path: archives
+      - name: Unpack
+        run: |
+          mkdir program
+          case ${{ matrix.system }} in
+            windows*) 7z x -oprogram archives/shall_*_${{ matrix.system }}.zip ;;
+            *) tar -xzf archives/shall_*_${{ matrix.system }}.tar.gz -C program ;;
+          esac
+      - name: Work with it
+        run: scripts/smoke.sh "$PWD/program/shall" "$RUNNER_TEMP/requirements"
+      - name: Compare the version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: program/shall --version | grep -wF "$VERSION"

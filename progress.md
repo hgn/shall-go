@@ -16,4 +16,4 @@ All active requirements at `requirements/` commit `799ab3ad12fec128f099144f4148c
 ## Known Limitations / Open Items
 - **Direct test coverage:** 543 / 562 active requirements have dedicated tests naming their full anchor in `*_test.go`; the remaining 19 are non-programmatically-testable goals (`hlr`), architecture decisions (`adr`), meta-rules, or build/platform properties, each documented with its reason in `coverage.md`.
 - **Shared conformance suite (`tests/run.py ./bin/shall`):** 183 / 183 cases passing (`tests/` commit `cd42814`).
-- **Quality gate (`./scripts/check.sh`):** `gofmt`, `go vet`, `golangci-lint` v2.16.0 (0 issues), `govulncheck` (0 vulnerabilities on Go 1.27.5), `go test -race` with coverage floor (`.coverage-min` = `78.5%`), `tests/run.py`, and `shall outdated` (0 outdated).
+- **Quality gate (`make check`):** `gofmt`, `go vet`, `golangci-lint` v2.16.0 (0 issues), `govulncheck` (0 vulnerabilities on Go 1.27.5), `go test -race` with coverage floor (`.coverage-min` = `78.5%`), `tests/run.py`, and `shall outdated` (0 outdated).

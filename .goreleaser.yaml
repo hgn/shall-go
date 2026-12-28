@@ -1,0 +1,36 @@
+# Checked by "make lint", tried by "make snapshot", used by .github/workflows/release.yml.
+version: 2
+project_name: shall
+
+builds:
+  - main: ./cmd/shall
+    env: [CGO_ENABLED=0]
+    # The version is not set here: Go takes it from the tag, for "go install" as well.
+    flags: [-trimpath]
+    ldflags: [-s -w]
+    # the same commit gives the same bytes
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    targets: [linux_amd64, linux_arm64, darwin_arm64, windows_amd64]
+
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md]
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^tests?:", "^chore:", "^ci:", "^Merge "]
+
+release:
+  # published by the workflow after every archive was tried on its system
+  draft: true
+  prerelease: auto

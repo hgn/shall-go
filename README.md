@@ -20,6 +20,23 @@ Every requirement, change history, snapshot, and glossary term lives inside an o
 
 ## Getting Started
 
+### Install
+
+`shall` is a single file and needs nothing but Git. Every
+[release](https://github.com/hgn/shall-go/releases) has archives for Linux (x86-64 and ARM64), macOS
+(ARM64) and Windows (x86-64). Unpack one and put `shall` into a directory of your `PATH`. With Go
+installed, this does the same:
+
+```sh
+go install github.com/hgn/shall-go/cmd/shall@latest
+```
+
+To check that an archive was built by this repository, use the GitHub CLI:
+
+```sh
+gh attestation verify shall_*_linux_amd64.tar.gz --repo hgn/shall-go
+```
+
 ### Build from source
 
 Requires Go (see [`go.mod`](go.mod)) and Git.
@@ -186,18 +203,31 @@ internal/cli/    Flag parsing, command dispatch, CEL filtering, text/JSON/HTML o
 
 ### Verification
 
-All quality gates live in [`scripts/check.sh`](scripts/check.sh) and are invoked identically locally and in CI (`.github/workflows/ci.yml`):
+The [`Makefile`](Makefile) has every check, and the CI runs the same targets:
 
 ```sh
-./scripts/check.sh              # run everything below
-./scripts/check.sh lint         # gofmt, go vet, golangci-lint
-./scripts/check.sh vuln         # govulncheck
-./scripts/check.sh test         # go test -race with coverage floor (.coverage-min)
-./scripts/check.sh conformance  # shared conformance suite (tests/run.py ./bin/shall)
-./scripts/check.sh outdated     # verify all requirement anchors in this repo against requirements/
+make check      # everything below, green before every commit
+make lint       # gofmt, go.mod, go vet, golangci-lint, workflows, release configuration
+make platforms  # compiles for every system that gets a release
+make vuln       # govulncheck
+make cover      # tests with race detector, coverage must not fall below .coverage-min
+make cases      # the shared cases in tests/
+make anchors    # every requirement named here is still current
 ```
 
-Required tools (`golangci-lint`, `govulncheck`, `python3`) must be installed; `scripts/check.sh` fails loudly if any required tool or submodule is missing.
+The tools have fixed versions and are fetched by Go. The shared cases need Python 3.
+
+### Releases
+
+A tag on `main` makes a release:
+
+```sh
+git tag -s v0.1.0 -m "shall 0.1.0" && git push origin v0.1.0
+```
+
+[`release.yml`](.github/workflows/release.yml) runs the whole CI, builds the archives as a draft,
+tries each of them on its own system and only then publishes the release. `make snapshot` builds the
+same archives locally.
 
 ### Tests & conformance
 

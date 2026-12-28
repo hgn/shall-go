@@ -4,6 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # vulnerabilities become known without a commit
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+  # release.yml runs all of this before it releases anything
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -11,63 +21,101 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [lint, vuln, platforms]
+    name: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Install pinned golangci-lint v2
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
-      - name: Run lint checks
-        run: ./scripts/check.sh lint
-
-  vuln:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+          cache: false
+      # the tools take minutes to build, so every target has its own cache
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          go-version-file: go.mod
-      - name: Install pinned govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-      - name: Run vulnerability check
-        run: ./scripts/check.sh vuln
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ matrix.target }}-${{ hashFiles('go.sum', 'Makefile') }}
+      - run: make ${{ matrix.target }}
 
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x86, runner: ubuntu-latest, target: cover }
+          - { system: linux-arm, runner: ubuntu-24.04-arm, target: test }
+          - { system: mac-arm, runner: macos-latest, target: test }
+          - { system: windows-x86, runner: windows-latest, target: test }
+    name: test (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+      - *checkout
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Configure git identity for tests
+      - name: Set an author for the commits of the tests
+        shell: bash
         run: |
-          git config --global user.name "CI"
-          git config --global user.email "ci@example.org"
+          git config --global user.name CI
+          git config --global user.email ci@example.org
           git config --global init.defaultBranch main
-      - name: Run tests with race detector and coverage floor
-        run: ./scripts/check.sh test
+      - run: make ${{ matrix.target }}
 
-  conformance:
-    runs-on: ubuntu-latest
+  # The shared cases need Linux: they look into /proc and use its terminals.
+  cases:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x86, runner: ubuntu-latest }
+          - { system: linux-arm, runner: ubuntu-24.04-arm }
+    name: cases (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - *checkout
+      - *go
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          submodules: recursive
-      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
-        with:
-          go-version-file: go.mod
-      - name: Run shared conformance tests
-        run: ./scripts/check.sh conformance
+          python-version: "3.14"
+      - run: make cases
+      - run: make anchors
+        if: ${{ !cancelled() }}
 
-  outdated:
+  archives:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
-      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+          fetch-depth: 0
+          persist-credentials: false
+      - *go
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          go-version-file: go.mod
-      - name: Check for outdated requirement anchors
-        run: ./scripts/check.sh outdated
+          version: v2.20.7
+          install-only: true
+      - run: make snapshot GORELEASER=goreleaser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archives
+          path: dist/shall_*
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    needs: archives
+    uses: ./.github/workflows/try.yml
+    with:
+      artifact: archives

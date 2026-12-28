@@ -88,7 +88,7 @@ func (a *App) cmdNew(args []string) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "%s:%s\n", Shorten(req.ID, 8), Shorten(entry.Version, 4))
+	outf(a.Stdout, "%s:%s\n", Shorten(req.ID, 8), Shorten(entry.Version, 4))
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
 }
@@ -335,7 +335,7 @@ func (a *App) cmdModify(args []string) (int, error) {
 				SyncNeeded: sn,
 			})
 		}
-		fmt.Fprintln(a.Stdout, "No changes.")
+		outln(a.Stdout, "No changes.")
 		PrintSyncNeededText(a.Stdout, sn)
 		return 0, nil
 	}
@@ -402,7 +402,7 @@ func (a *App) cmdModify(args []string) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
+	outf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

@@ -45,7 +45,7 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 			if s.Meta.Description != "" {
 				desc = "  " + s.Meta.Description
 			}
-			fmt.Fprintf(a.Stdout, "%s  %s  %s  (%d)%s\n", s.DirName, s.Meta.Name, core.FormatTextDate(s.Meta.Date), len(s.Refs), desc)
+			outf(a.Stdout, "%s  %s  %s  (%d)%s\n", s.DirName, s.Meta.Name, core.FormatTextDate(s.Meta.Date), len(s.Refs), desc)
 		}
 		return 0, nil
 	}
@@ -165,7 +165,7 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-	fmt.Fprintf(a.Stdout, "%s  %s\n", dirName, name)
+	outf(a.Stdout, "%s  %s\n", dirName, name)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
 }

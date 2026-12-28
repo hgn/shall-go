@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -215,7 +216,7 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 
 	for i, lt := range matches {
 		if i > 0 {
-			fmt.Fprintln(a.Stdout)
+			outln(a.Stdout)
 		}
 		printTermDetail(a.Stdout, lt, includeLog)
 	}
@@ -535,9 +536,9 @@ func (a *App) outputTermChange(jsonMode bool, root string, commit *string, t *co
 		return 0, WriteJSON(a.Stdout, out)
 	}
 	if t.Abbreviation != "" {
-		fmt.Fprintf(a.Stdout, "%s (%s) [%s]: %s\n", t.Term, t.Abbreviation, t.Status, t.Description)
+		outf(a.Stdout, "%s (%s) [%s]: %s\n", t.Term, t.Abbreviation, t.Status, t.Description)
 	} else {
-		fmt.Fprintf(a.Stdout, "%s [%s]: %s\n", t.Term, t.Status, t.Description)
+		outf(a.Stdout, "%s [%s]: %s\n", t.Term, t.Status, t.Description)
 	}
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -687,7 +688,7 @@ func printTermsTable(w interface{ Write([]byte) (int, error) }, list []*repo.Loa
 	if hasPartner {
 		cols = append(cols, "PARTNER")
 	}
-	fmt.Fprintln(tw, strings.Join(cols, "\t"))
+	outln(tw, strings.Join(cols, "\t"))
 	for _, lt := range list {
 		row := []string{lt.Term.Term, lt.Term.Abbreviation, lt.Term.Description}
 		if showAll {
@@ -696,31 +697,33 @@ func printTermsTable(w interface{ Write([]byte) (int, error) }, list []*repo.Loa
 		if hasPartner {
 			row = append(row, lt.Partner)
 		}
-		fmt.Fprintln(tw, strings.Join(row, "\t"))
+		outln(tw, strings.Join(row, "\t"))
 	}
-	_ = tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return
+	}
 }
 
-func printTermDetail(w interface{ Write([]byte) (int, error) }, lt *repo.LoadedTerm, includeLog bool) {
+func printTermDetail(w io.Writer, lt *repo.LoadedTerm, includeLog bool) {
 	t := lt.Term
-	fmt.Fprintf(w, "Term:         %s\n", t.Term)
+	outf(w, "Term:         %s\n", t.Term)
 	if t.Abbreviation != "" {
-		fmt.Fprintf(w, "Abbreviation: %s\n", t.Abbreviation)
+		outf(w, "Abbreviation: %s\n", t.Abbreviation)
 	}
-	fmt.Fprintf(w, "Status:       %s\n", t.Status)
+	outf(w, "Status:       %s\n", t.Status)
 	if lt.Partner != "" {
-		fmt.Fprintf(w, "Partner:      %s\n", lt.Partner)
+		outf(w, "Partner:      %s\n", lt.Partner)
 	}
-	fmt.Fprintf(w, "Description:  %s\n", t.Description)
-	fmt.Fprintf(w, "Modified:     %s\n", core.FormatUTCDate(t.Modified()))
+	outf(w, "Description:  %s\n", t.Description)
+	outf(w, "Modified:     %s\n", core.FormatUTCDate(t.Modified()))
 	if includeLog {
-		fmt.Fprintln(w, "Log:")
+		outln(w, "Log:")
 		for _, e := range t.Entries {
 			agent := ""
 			if e.Agent != "" {
 				agent = " [" + e.Agent + "]"
 			}
-			fmt.Fprintf(w, "  %s  %s%s  %s\n", core.FormatUTCDate(e.Date), e.Author, agent, e.Message)
+			outf(w, "  %s  %s%s  %s\n", core.FormatUTCDate(e.Date), e.Author, agent, e.Message)
 		}
 	}
 }

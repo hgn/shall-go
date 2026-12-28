@@ -212,47 +212,47 @@ func (a *App) printShowText(r *repo.Repository, lr *repo.LoadedReq, c core.Conte
 	if lr.Partner != "" {
 		header += fmt.Sprintf(" (partner: %s)", lr.Partner)
 	}
-	fmt.Fprintln(a.Stdout, header)
+	outln(a.Stdout, header)
 	if len(lr.Req.Group) > 0 {
-		fmt.Fprintf(a.Stdout, "group:     %s\n", core.FormatGroupPath(lr.Req.Group))
+		outf(a.Stdout, "group:     %s\n", core.FormatGroupPath(lr.Req.Group))
 	}
 	if len(lr.Req.Labels) > 0 {
-		fmt.Fprintf(a.Stdout, "labels:    %s\n", strings.Join(lr.Req.Labels, ", "))
+		outf(a.Stdout, "labels:    %s\n", strings.Join(lr.Req.Labels, ", "))
 	}
-	fmt.Fprintf(a.Stdout, "modified:  %s\n", core.FormatTextDate(lr.Modified))
-	fmt.Fprintf(a.Stdout, "\n%s\n", c.Text)
+	outf(a.Stdout, "modified:  %s\n", core.FormatTextDate(lr.Modified))
+	outf(a.Stdout, "\n%s\n", c.Text)
 	if c.Formal != "" {
-		fmt.Fprintf(a.Stdout, "\nformal (%s):\n%s\n", c.FormalLanguage, c.Formal)
+		outf(a.Stdout, "\nformal (%s):\n%s\n", c.FormalLanguage, c.Formal)
 	}
 	if full && lr.Req.Rationale != "" {
-		fmt.Fprintf(a.Stdout, "\nrationale:\n%s\n", lr.Req.Rationale)
+		outf(a.Stdout, "\nrationale:\n%s\n", lr.Req.Rationale)
 	}
 	if len(c.Attachments) > 0 {
-		fmt.Fprintln(a.Stdout, "\nbinding attachments:")
+		outln(a.Stdout, "\nbinding attachments:")
 		for _, att := range c.Attachments {
 			sz, _ := lr.AttachmentSize(att.Hash)
-			fmt.Fprintf(a.Stdout, "  %s (%s, %d bytes): %s\n", att.Name, att.Type, sz, att.Description)
+			outf(a.Stdout, "  %s (%s, %d bytes): %s\n", att.Name, att.Type, sz, att.Description)
 		}
 	}
 	if len(lr.Req.Attachments) > 0 {
-		fmt.Fprintln(a.Stdout, "\nillustrations:")
+		outln(a.Stdout, "\nillustrations:")
 		for _, att := range lr.Req.Attachments {
 			sz, _ := lr.AttachmentSize(att.Hash)
-			fmt.Fprintf(a.Stdout, "  %s (%s, %d bytes): %s\n", att.Name, att.Type, sz, att.Description)
+			outf(a.Stdout, "  %s (%s, %d bytes): %s\n", att.Name, att.Type, sz, att.Description)
 		}
 	}
 	if len(lr.Req.Links) > 0 {
-		fmt.Fprintln(a.Stdout, "\nlinks:")
+		outln(a.Stdout, "\nlinks:")
 		for _, l := range lr.Req.Links {
-			fmt.Fprintf(a.Stdout, "  %s %s\n", l.Type, Shorten(l.Target, idLen))
+			outf(a.Stdout, "  %s %s\n", l.Type, Shorten(l.Target, idLen))
 		}
 	}
 	if full {
 		bl := r.ComputeBacklinks(lr.ID)
 		if len(bl) > 0 {
-			fmt.Fprintln(a.Stdout, "\nbacklinks:")
+			outln(a.Stdout, "\nbacklinks:")
 			for _, b := range bl {
-				fmt.Fprintf(a.Stdout, "  %s <- %s\n", b.Type, Shorten(b.Source, idLen))
+				outf(a.Stdout, "  %s <- %s\n", b.Type, Shorten(b.Source, idLen))
 			}
 		}
 	}
@@ -262,29 +262,29 @@ func (a *App) printShowText(r *repo.Repository, lr *repo.LoadedReq, c core.Conte
 			eHashes = append(eHashes, e.ID)
 		}
 		eLen := MinUniquePrefixLen(eHashes, 4)
-		fmt.Fprintln(a.Stdout, "\nlog:")
+		outln(a.Stdout, "\nlog:")
 		for _, e := range lr.Log {
 			ag := ""
 			if e.Agent != "" {
 				ag = " [" + e.Agent + "]"
 			}
-			fmt.Fprintf(a.Stdout, "  %s  %s  %s%s  %s\n", Shorten(e.ID, eLen), core.FormatTextDate(e.Date), e.Author, ag, e.Message)
+			outf(a.Stdout, "  %s  %s  %s%s  %s\n", Shorten(e.ID, eLen), core.FormatTextDate(e.Date), e.Author, ag, e.Message)
 		}
 	}
 	if showVers && len(lr.Versions) > 0 {
-		fmt.Fprintln(a.Stdout, "\nversions:")
+		outln(a.Stdout, "\nversions:")
 		var vhs []string
 		for vh := range lr.Versions {
 			vhs = append(vhs, vh)
 		}
 		sort.Strings(vhs)
 		for _, vh := range vhs {
-			fmt.Fprintf(a.Stdout, "  %s: %s\n", Shorten(vh, verLen), firstLine(lr.Versions[vh].Text))
+			outf(a.Stdout, "  %s: %s\n", Shorten(vh, verLen), firstLine(lr.Versions[vh].Text))
 		}
 	}
 	// Mention omitted parts (sngrhtqptwnjxtzm:8810025a823a13aa404b2c09711df241efa3f654a577ba5d2f9ea4a288863031)
 	if omitted, ok := reqMap["omitted"].([]string); ok && len(omitted) > 0 {
-		fmt.Fprintf(a.Stdout, "\nomitted: %s\n", strings.Join(omitted, ", "))
+		outf(a.Stdout, "\nomitted: %s\n", strings.Join(omitted, ", "))
 	}
 }
 
@@ -496,9 +496,9 @@ func (a *App) cmdList(args []string) (int, error) {
 	// Text table output (xtswmrntrpttjyyh:4a8790a28d45ae4ebe83a7ceb60a26be441241b3f25e71ab3f686f51ea7a63aa, wznkqkrvtppygmwn:ec00c57e8cf20c55d7b2b0485f7a026130ecb7785b4bcf840ca00daa0232900e)
 	a.printListTable(viewRepo, matched)
 	if listSnapshots && len(r.Snapshots) > 0 {
-		fmt.Fprintln(a.Stdout, "\nSnapshots:")
+		outln(a.Stdout, "\nSnapshots:")
 		for _, s := range r.Snapshots {
-			fmt.Fprintf(a.Stdout, "  %s  %s  %s  (%d requirements)\n", s.DirName, s.Meta.Name, core.FormatTextDate(s.Meta.Date), len(s.Refs))
+			outf(a.Stdout, "  %s  %s  %s  (%d requirements)\n", s.DirName, s.Meta.Name, core.FormatTextDate(s.Meta.Date), len(s.Refs))
 		}
 	}
 	if len(outErrors) > 0 {
@@ -574,11 +574,11 @@ func (a *App) printListTable(r *repo.Repository, items []*repo.LoadedReq) {
 		availText = 10
 	}
 
-	fmt.Fprintf(a.Stdout, "%-*s  %-*s  %-*s  %-*s  %-*s  %s\n",
+	outf(a.Stdout, "%-*s  %-*s  %-*s  %-*s  %-*s  %s\n",
 		wAnchor, "ID", wStatus, "STATUS", wGroup, "GROUP", wLabels, "LABELS", wMod, "MODIFIED", "TEXT")
 	for _, r := range rows {
 		txt := truncateRunes(r.text, availText)
-		fmt.Fprintf(a.Stdout, "%-*s  %-*s  %-*s  %-*s  %-*s  %s\n",
+		outf(a.Stdout, "%-*s  %-*s  %-*s  %-*s  %-*s  %s\n",
 			wAnchor, r.anchor, wStatus, r.status, wGroup, r.group, wLabels, r.labels, wMod, r.mod, txt)
 	}
 }

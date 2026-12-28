@@ -485,7 +485,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	if err != nil {
 		return "", nil, nil, err
 	}
-	defer os.RemoveAll(stagingDir)
+	defer func() {
+		//nolint:errcheck // best-effort cleanup of temporary staging directory
+		_ = os.RemoveAll(stagingDir)
+	}()
 
 	if err := writeMergedShallFiles(stagingDir, plan, decisions, termDecisions, author, agent, now); err != nil {
 		return "", nil, nil, err
@@ -536,7 +539,10 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	if err != nil {
 		return "", nil, nil, err
 	}
-	defer os.RemoveAll(tmpIdxDir)
+	defer func() {
+		//nolint:errcheck // best-effort cleanup of temporary index directory
+		_ = os.RemoveAll(tmpIdxDir)
+	}()
 	tmpIdx := filepath.Join(tmpIdxDir, "index")
 	idxEnv := []string{"GIT_INDEX_FILE=" + tmpIdx}
 
@@ -665,7 +671,9 @@ func writeMergedSnapshots(top string, plan *MergePlan) error {
 
 func copyRequirementFromStore(top string, store FileStore, id string) error {
 	dst := filepath.Join(top, "requirements", id)
-	_ = os.RemoveAll(dst)
+	if err := os.RemoveAll(dst); err != nil {
+		return fmt.Errorf("remove existing requirement dir %s: %w", id, err)
+	}
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return err
 	}
@@ -702,7 +710,9 @@ func copyRequirementFromStore(top string, store FileStore, id string) error {
 
 func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictDecision, author, agent string, now time.Time) (string, error) {
 	dst := filepath.Join(top, "requirements", id)
-	_ = os.RemoveAll(dst)
+	if err := os.RemoveAll(dst); err != nil {
+		return "", fmt.Errorf("remove existing requirement dir %s: %w", id, err)
+	}
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return "", err
 	}
@@ -711,19 +721,27 @@ func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictD
 			return nil
 		}
 		verDir := filepath.Join(dst, "versions")
-		_ = os.MkdirAll(verDir, 0755)
+		if err := os.MkdirAll(verDir, 0755); err != nil {
+			return fmt.Errorf("create versions dir for %s: %w", id, err)
+		}
 		for vh, vc := range lr.Versions {
-			_ = os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644)
+			if err := os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644); err != nil {
+				return fmt.Errorf("write version %s for %s: %w", vh, id, err)
+			}
 		}
 		if entries, err := lr.Store.ListDir("requirements/" + id + "/attachments"); err == nil && len(entries) > 0 {
 			attDir := filepath.Join(dst, "attachments")
-			_ = os.MkdirAll(attDir, 0755)
+			if err := os.MkdirAll(attDir, 0755); err != nil {
+				return fmt.Errorf("create attachments dir for %s: %w", id, err)
+			}
 			for _, e := range entries {
 				b, err := lr.Store.ReadFile("requirements/" + id + "/attachments/" + e.Name)
 				if err != nil {
 					return err
 				}
-				_ = os.WriteFile(filepath.Join(attDir, e.Name), b, 0644)
+				if err := os.WriteFile(filepath.Join(attDir, e.Name), b, 0644); err != nil {
+					return fmt.Errorf("write attachment %s for %s: %w", e.Name, id, err)
+				}
 			}
 		}
 		return nil
@@ -779,7 +797,9 @@ func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictD
 		}
 	}
 	if !namedEarlier {
-		_ = os.Remove(filepath.Join(dst, "versions", newVer+".toml"))
+		if err := os.Remove(filepath.Join(dst, "versions", newVer+".toml")); err != nil && !os.IsNotExist(err) {
+			return "", fmt.Errorf("remove redundant version file %s for %s: %w", newVer, id, err)
+		}
 	}
 
 	if err := os.WriteFile(filepath.Join(dst, "requirement.toml"), core.FormatRequirementTOML(dec.Req), 0644); err != nil {

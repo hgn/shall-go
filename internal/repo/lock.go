@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -20,8 +21,10 @@ func AcquireLock(gitCommonDir string) (*Lock, error) {
 		return nil, err
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		_ = f.Close()
-		return nil, err
+		if cerr := f.Close(); cerr != nil {
+			return nil, fmt.Errorf("lock %s: %w (close: %w)", lockPath, err, cerr)
+		}
+		return nil, fmt.Errorf("lock %s: %w", lockPath, err)
 	}
 	return &Lock{file: f}, nil
 }
@@ -31,7 +34,9 @@ func (l *Lock) Release() {
 	if l == nil || l.file == nil {
 		return
 	}
+	//nolint:errcheck // best-effort lock release during defer/teardown
 	_ = syscall.Flock(int(l.file.Fd()), syscall.LOCK_UN)
+	//nolint:errcheck // best-effort file close during defer/teardown
 	_ = l.file.Close()
 	l.file = nil
 }

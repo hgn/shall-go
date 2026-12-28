@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/hgn/shall-go/internal/repo"
@@ -62,7 +61,7 @@ func (a *App) cmdCheck(args []string) (int, error) {
 	}
 
 	if len(res.Errors) == 0 && len(res.Notices) == 0 {
-		fmt.Fprintln(a.Stdout, "OK.")
+		outln(a.Stdout, "OK.")
 	} else {
 		PrintFindingsText(a.Stdout, res.Errors, res.Notices)
 	}

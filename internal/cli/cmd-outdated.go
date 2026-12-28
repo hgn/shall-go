@@ -237,16 +237,16 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 	}
 
 	if len(outdatedList) == 0 {
-		fmt.Fprintf(a.Stdout, "All %d anchor(s) are current.\n", currentCount)
+		outf(a.Stdout, "All %d anchor(s) are current.\n", currentCount)
 	} else {
 		for _, o := range outdatedList {
-			fmt.Fprintf(a.Stdout, "%s  [%s]", o.Anchor, strings.Join(o.Results, ", "))
+			outf(a.Stdout, "%s  [%s]", o.Anchor, strings.Join(o.Results, ", "))
 			if o.Current != "" {
-				fmt.Fprintf(a.Stdout, " -> %s (%s)", o.Current, o.Status)
+				outf(a.Stdout, " -> %s (%s)", o.Current, o.Status)
 			}
-			fmt.Fprintln(a.Stdout)
+			outln(a.Stdout)
 			for _, m := range o.Messages {
-				fmt.Fprintf(a.Stdout, "  - %s\n", m)
+				outf(a.Stdout, "  - %s\n", m)
 			}
 		}
 	}

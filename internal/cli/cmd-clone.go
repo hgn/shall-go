@@ -72,7 +72,9 @@ func (a *App) cmdClone(args []string) (int, error) {
 
 	// Install hooks unless in a Git submodule (vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f)
 	if !gitx.IsSubmodule(top) {
-		_ = gitx.InstallHooks(common)
+		if err := gitx.InstallHooks(common); err != nil {
+			return 2, fmt.Errorf("install hooks: %w", err)
+		}
 	}
 
 	// Load and fetch all partners
@@ -113,9 +115,9 @@ func (a *App) cmdClone(args []string) (int, error) {
 	}
 
 	if commitPtr != nil {
-		fmt.Fprintf(a.Stdout, "Cloned into %s (%s).\n", targetDir, Shorten(*commitPtr, 4))
+		outf(a.Stdout, "Cloned into %s (%s).\n", targetDir, Shorten(*commitPtr, 4))
 	} else {
-		fmt.Fprintf(a.Stdout, "Cloned into %s.\n", targetDir)
+		outf(a.Stdout, "Cloned into %s.\n", targetDir)
 	}
 	PrintFindingsText(a.Stdout, chk.Errors, chk.Notices)
 	return 0, nil

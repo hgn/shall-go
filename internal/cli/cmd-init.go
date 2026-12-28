@@ -100,7 +100,9 @@ func (a *App) cmdInit(args []string) (int, error) {
 				}
 			}
 			if !gitx.IsSubmodule(top) {
-				_ = gitx.InstallHooks(common)
+				if err := gitx.InstallHooks(common); err != nil {
+					return 2, fmt.Errorf("install hooks: %w", err)
+				}
 				gitx.RenewHooksIfOutdated(top, common)
 			}
 			return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(top))
@@ -253,9 +255,9 @@ func (a *App) outputInit(jsonMode bool, commit *string, sn *gitx.SyncNeededInfo)
 		})
 	}
 	if commit == nil {
-		fmt.Fprintln(a.Stdout, "Already initialized.")
+		outln(a.Stdout, "Already initialized.")
 	} else {
-		fmt.Fprintf(a.Stdout, "Initialized Shall repository (%s).\n", Shorten(*commit, 4))
+		outf(a.Stdout, "Initialized Shall repository (%s).\n", Shorten(*commit, 4))
 	}
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

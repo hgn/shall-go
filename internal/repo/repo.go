@@ -316,7 +316,9 @@ func loadSingleRequirement(store FileStore, id string) *LoadedReq {
 		req, perr := core.ParseRequirement(b)
 		if perr != nil {
 			// Fall back to lenient parse so show/list can still output the requirement and report errors (gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497)
-			req, _ = core.ParseRequirementLenient(b, id)
+			if lenientReq, lerr := core.ParseRequirementLenient(b, id); lerr == nil {
+				req = lenientReq
+			}
 		}
 		if req != nil {
 			lr.Req = req

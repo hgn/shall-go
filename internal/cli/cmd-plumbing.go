@@ -114,7 +114,10 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 }
 
 func (a *App) outputBranches(dir string, jsonMode bool, includeSyncNeeded bool) (int, error) {
-	cur, _ := gitx.CurrentBranch(dir)
+	cur, err := gitx.CurrentBranch(dir)
+	if err != nil {
+		cur = ""
+	}
 	out, err := gitx.Run(dir, nil, "for-each-ref", "--format=%(refname:short)", "refs/heads/")
 	if err != nil {
 		return 2, err
@@ -145,7 +148,7 @@ func (a *App) outputBranches(dir string, jsonMode bool, includeSyncNeeded bool) 
 		if b == cur {
 			prefix = "* "
 		}
-		fmt.Fprintf(a.Stdout, "%s%s\n", prefix, b)
+		outf(a.Stdout, "%s%s\n", prefix, b)
 	}
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -181,7 +184,7 @@ func (a *App) cmdPlumbingFetch(args []string) (int, error) {
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-	fmt.Fprintln(a.Stdout, "Fetched.")
+	outln(a.Stdout, "Fetched.")
 	PrintFindingsText(a.Stdout, nil, notices)
 	return 0, nil
 }
@@ -223,7 +226,7 @@ func (a *App) cmdPlumbingPush(args []string) (int, error) {
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-	fmt.Fprintln(a.Stdout, "Pushed.")
+	outln(a.Stdout, "Pushed.")
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
 }
@@ -293,7 +296,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 					}
 					return 1, WriteJSON(a.Stdout, out)
 				}
-				fmt.Fprintf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts)+len(plan.TermConflicts))
+				outf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts)+len(plan.TermConflicts))
 				PrintSyncNeededText(a.Stdout, sn)
 				return 1, nil
 			}
@@ -352,7 +355,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-	fmt.Fprintln(a.Stdout, "Merged.")
+	outln(a.Stdout, "Merged.")
 	PrintFindingsText(a.Stdout, nil, allNotices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -422,7 +425,10 @@ func (st *applyBatchState) getWorking(arg string) (*applyReqState, error) {
 		st.order = append(st.order, fullID)
 	}
 	if verPart != "" {
-		curVer, _ := rs.cur.Content.Version()
+		curVer, err := rs.cur.Content.Version()
+		if err != nil {
+			return nil, fmt.Errorf("compute current version of %s: %w", fullID, err)
+		}
 		if !strings.HasPrefix(curVer, verPart) {
 			return nil, fmt.Errorf("anchor version %s is not current", verPart)
 		}
@@ -837,7 +843,7 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "Applied %d change(s) (%s).\n", len(changedItems), Shorten(commit, 4))
+	outf(a.Stdout, "Applied %d change(s) (%s).\n", len(changedItems), Shorten(commit, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

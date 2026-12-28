@@ -93,7 +93,7 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 					SyncNeeded: sn,
 				})
 			}
-			fmt.Fprintln(a.Stdout, "No changes.")
+			outln(a.Stdout, "No changes.")
 			PrintSyncNeededText(a.Stdout, sn)
 			return 0, nil
 		}
@@ -152,7 +152,7 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(lr.Version, 4))
+	outf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(lr.Version, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

@@ -87,7 +87,9 @@ func (a *App) cmdSync(args []string) (int, error) {
 	}
 	var prevRemoteRepo *repo.Repository
 	if prevRemoteCommit != "" {
-		prevRemoteRepo, _ = repo.OpenAtCommit(top, prevRemoteCommit, common)
+		if opened, oerr := repo.OpenAtCommit(top, prevRemoteCommit, common); oerr == nil {
+			prevRemoteRepo = opened
+		}
 	}
 
 	// Fetch all partners first (notices only, never moves recorded commit, wjkkygxynzvppttj:75a08438d8bc199e09720c238aaaa72b566120eeb1b262a081f2c521d87b86b7, kjjxmgpqyjrkhjms:df847c7a02a14f2309762eb0f701edb04668a6b6b19b79e19b1b1ea88574b53b)
@@ -111,7 +113,9 @@ func (a *App) cmdSync(args []string) (int, error) {
 		}
 
 		if prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, prevRemoteCommit, theirsCommit) {
-			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, prevRemoteCommit)
+			if _, rerr := gitx.Run(top, nil, "update-ref", remoteRef, prevRemoteCommit); rerr != nil {
+				return 2, fmt.Errorf("origin history was rewritten and restoring %s failed: %w", remoteRef, rerr)
+			}
 			return 2, fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(prevRemoteCommit, 8))
 		}
 
@@ -121,7 +125,9 @@ func (a *App) cmdSync(args []string) (int, error) {
 
 		if theirsCommit != "" && theirsCommit != oursCommit {
 			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", oursCommit+".."+theirsCommit); err == nil {
-				received, _ = strconv.Atoi(strings.TrimSpace(cntOut))
+				if n, perr := strconv.Atoi(strings.TrimSpace(cntOut)); perr == nil {
+					received = n
+				}
 			}
 			var exitCode int
 			var handled bool
@@ -154,9 +160,13 @@ func (a *App) cmdSync(args []string) (int, error) {
 
 		if givenURL != "" {
 			if hasOrigin {
-				_, _ = gitx.Run(top, nil, "remote", "set-url", "origin", givenURL)
+				if _, uerr := gitx.Run(top, nil, "remote", "set-url", "origin", givenURL); uerr != nil {
+					return 2, fmt.Errorf("update origin url: %w", uerr)
+				}
 			} else {
-				_, _ = gitx.Run(top, nil, "remote", "add", "origin", givenURL)
+				if _, aerr := gitx.Run(top, nil, "remote", "add", "origin", givenURL); aerr != nil {
+					return 2, fmt.Errorf("add origin remote: %w", aerr)
+				}
 			}
 		}
 
@@ -274,7 +284,10 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, *allNotices, tempFiles)
 	}
 
-	curHead, _ := gitx.HeadCommit(top)
+	curHead, err := gitx.HeadCommit(top)
+	if err != nil {
+		return nil, 2, false, fmt.Errorf("read current HEAD after conflict dialog: %w", err)
+	}
 	if curHead != oursCommit {
 		if len(tempFiles) > 0 {
 			return nil, 2, false, fmt.Errorf("repository changed while waiting for input (edited file kept at: %s)", strings.Join(tempFiles, ", "))
@@ -294,6 +307,7 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 		return nil, 2, false, merr
 	}
 	for _, tf := range tempFiles {
+		//nolint:errcheck // best-effort cleanup of resolved conflict temp file
 		_ = os.Remove(tf)
 	}
 	*allNotices = append(*allNotices, mNotices...)
@@ -304,15 +318,17 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 func countSyncSentCommits(top, theirsCommit, newHead string) int {
 	if theirsCommit == "" {
 		if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", newHead); err == nil {
-			n, _ := strconv.Atoi(strings.TrimSpace(cntOut))
-			return n
+			if n, perr := strconv.Atoi(strings.TrimSpace(cntOut)); perr == nil {
+				return n
+			}
 		}
 		return 0
 	}
 	if newHead != theirsCommit {
 		if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", theirsCommit+".."+newHead); err == nil {
-			n, _ := strconv.Atoi(strings.TrimSpace(cntOut))
-			return n
+			if n, perr := strconv.Atoi(strings.TrimSpace(cntOut)); perr == nil {
+				return n
+			}
 		}
 	}
 	return 0
@@ -332,7 +348,9 @@ func pushSyncedBranch(top, common, pushTarget, branch, remoteRef, theirsCommit, 
 		}
 		return false, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
 	}
-	_, _ = gitx.Run(top, nil, "update-ref", remoteRef, newHead)
+	if _, uerr := gitx.Run(top, nil, "update-ref", remoteRef, newHead); uerr != nil {
+		return false, fmt.Errorf("update tracking ref %s: %w", remoteRef, uerr)
+	}
 	return false, nil
 }
 
@@ -354,7 +372,7 @@ func (a *App) outputSyncSuccess(top string, jsonMode bool, commitPtr *string, re
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-	fmt.Fprintf(a.Stdout, "Synced: %d received, %d sent.\n", received, sent)
+	outf(a.Stdout, "Synced: %d received, %d sent.\n", received, sent)
 	PrintFindingsText(a.Stdout, nil, allNotices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -377,15 +395,15 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 		return WriteJSON(a.Stdout, out)
 	}
 	total := len(plan.Conflicts) + len(plan.TermConflicts)
-	fmt.Fprintf(a.Stdout, "%d conflict(s) found:\n", total)
+	outf(a.Stdout, "%d conflict(s) found:\n", total)
 	var ids []string
 	for _, c := range plan.Conflicts {
 		ids = append(ids, Shorten(c.ID, 8))
-		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+		outf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
 		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 	}
 	for _, tc := range plan.TermConflicts {
-		fmt.Fprintf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
+		outf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
 		printTermConflictDiff(a.Stdout, tc)
 	}
 	var hints []string
@@ -395,9 +413,9 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 	for _, tc := range plan.TermConflicts {
 		hints = append(hints, fmt.Sprintf("--mine-term %q (or --theirs-term)", tc.Mine.Term.Term))
 	}
-	fmt.Fprintf(a.Stdout, "\nResolve with: shall sync %s -m \"...\"\n", strings.Join(hints, " "))
+	outf(a.Stdout, "\nResolve with: shall sync %s -m \"...\"\n", strings.Join(hints, " "))
 	if len(tempFiles) > 0 {
-		fmt.Fprintf(a.Stdout, "Temporary editor file(s) kept: %s\n", strings.Join(tempFiles, ", "))
+		outf(a.Stdout, "Temporary editor file(s) kept: %s\n", strings.Join(tempFiles, ", "))
 	}
 	PrintFindingsText(a.Stdout, nil, notices)
 	return nil
@@ -417,16 +435,16 @@ func buildTermConflictsJSON(plan *repo.MergePlan) []map[string]any {
 func printTermConflictDiff(w interface{ Write([]byte) (int, error) }, tc repo.TermConflict) {
 	m, t := tc.Mine.Term, tc.Theirs.Term
 	if m.Term != t.Term {
-		fmt.Fprintf(w, "  term:         mine=%q  theirs=%q\n", m.Term, t.Term)
+		outf(w, "  term:         mine=%q  theirs=%q\n", m.Term, t.Term)
 	}
 	if m.Status != t.Status {
-		fmt.Fprintf(w, "  status:       mine=%s  theirs=%s\n", m.Status, t.Status)
+		outf(w, "  status:       mine=%s  theirs=%s\n", m.Status, t.Status)
 	}
 	if m.Description != t.Description {
-		fmt.Fprintf(w, "  description:\n    mine:   %s\n    theirs: %s\n", m.Description, t.Description)
+		outf(w, "  description:\n    mine:   %s\n    theirs: %s\n", m.Description, t.Description)
 	}
 	if m.Abbreviation != t.Abbreviation {
-		fmt.Fprintf(w, "  abbreviation: mine=%q  theirs=%q\n", m.Abbreviation, t.Abbreviation)
+		outf(w, "  abbreviation: mine=%q  theirs=%q\n", m.Abbreviation, t.Abbreviation)
 	}
 }
 
@@ -491,34 +509,34 @@ func buildConflictsJSON(plan *repo.MergePlan) []map[string]any {
 func printConflictDiff(w interface{ Write([]byte) (int, error) }, cfg *core.Config, c repo.Conflict) {
 	m, t := c.Mine.Req, c.Theirs.Req
 	if m.Content.Text != t.Content.Text {
-		fmt.Fprintf(w, "  text:\n    mine:   %s\n    theirs: %s\n", m.Content.Text, t.Content.Text)
+		outf(w, "  text:\n    mine:   %s\n    theirs: %s\n", m.Content.Text, t.Content.Text)
 	}
 	if m.Content.Formal != t.Content.Formal {
-		fmt.Fprintf(w, "  formal:\n    mine:   %s\n    theirs: %s\n", m.Content.Formal, t.Content.Formal)
+		outf(w, "  formal:\n    mine:   %s\n    theirs: %s\n", m.Content.Formal, t.Content.Formal)
 	}
 	if m.Content.FormalLanguage != t.Content.FormalLanguage {
-		fmt.Fprintf(w, "  formal-language: mine=%s  theirs=%s\n", m.Content.FormalLanguage, t.Content.FormalLanguage)
+		outf(w, "  formal-language: mine=%s  theirs=%s\n", m.Content.FormalLanguage, t.Content.FormalLanguage)
 	}
 	if m.Status != t.Status {
-		fmt.Fprintf(w, "  status:   mine=%s  theirs=%s\n", m.Status, t.Status)
+		outf(w, "  status:   mine=%s  theirs=%s\n", m.Status, t.Status)
 	}
 	if !core.EqualStringSlice(m.Group, t.Group) {
-		fmt.Fprintf(w, "  group:    mine=%s  theirs=%s\n", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
+		outf(w, "  group:    mine=%s  theirs=%s\n", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
 	}
 	if !core.EqualStringSlice(m.Labels, t.Labels) {
-		fmt.Fprintf(w, "  labels:   mine=%s  theirs=%s\n", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
+		outf(w, "  labels:   mine=%s  theirs=%s\n", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
 	}
 	if m.Rationale != t.Rationale {
-		fmt.Fprintf(w, "  rationale:\n    mine:   %s\n    theirs: %s\n", m.Rationale, t.Rationale)
+		outf(w, "  rationale:\n    mine:   %s\n    theirs: %s\n", m.Rationale, t.Rationale)
 	}
 	if !reflect.DeepEqual(m.Links, t.Links) {
-		fmt.Fprintf(w, "  links:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatLinksForEditor(m.Links), "\n", "; "), strings.ReplaceAll(formatLinksForEditor(t.Links), "\n", "; "))
+		outf(w, "  links:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatLinksForEditor(m.Links), "\n", "; "), strings.ReplaceAll(formatLinksForEditor(t.Links), "\n", "; "))
 	}
 	if !reflect.DeepEqual(m.Attachments, t.Attachments) {
-		fmt.Fprintf(w, "  attachment:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatAttsForEditor(m.Attachments), "\n", "; "), strings.ReplaceAll(formatAttsForEditor(t.Attachments), "\n", "; "))
+		outf(w, "  attachment:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatAttsForEditor(m.Attachments), "\n", "; "), strings.ReplaceAll(formatAttsForEditor(t.Attachments), "\n", "; "))
 	}
 	if !reflect.DeepEqual(m.Content.Attachments, t.Content.Attachments) {
-		fmt.Fprintf(w, "  content.attachment:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatAttsForEditor(m.Content.Attachments), "\n", "; "), strings.ReplaceAll(formatAttsForEditor(t.Content.Attachments), "\n", "; "))
+		outf(w, "  content.attachment:\n    mine:   %s\n    theirs: %s\n", strings.ReplaceAll(formatAttsForEditor(m.Content.Attachments), "\n", "; "), strings.ReplaceAll(formatAttsForEditor(t.Content.Attachments), "\n", "; "))
 	}
 	customKeys := map[string]bool{}
 	for k := range m.Custom {
@@ -542,7 +560,7 @@ func printConflictDiff(w interface{ Write([]byte) (int, error) }, cfg *core.Conf
 		mv := formatCustomValForEditor(cfg, m, k)
 		tv := formatCustomValForEditor(cfg, t, k)
 		if mv != tv {
-			fmt.Fprintf(w, "  %s: mine=%s  theirs=%s\n", k, mv, tv)
+			outf(w, "  %s: mine=%s  theirs=%s\n", k, mv, tv)
 		}
 	}
 }
@@ -736,14 +754,14 @@ func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bo
 		case "e", "edit":
 			ok, eerr := onEdit()
 			if eerr != nil {
-				_, _ = fmt.Fprintf(out, "Editor error: %v\n", eerr)
+				outf(out, "Editor error: %v\n", eerr)
 				continue
 			}
 			if ok {
 				return "edit", false, nil
 			}
 		default:
-			_, _ = fmt.Fprintln(out, "Please enter m, t, e, or q.")
+			outln(out, "Please enter m, t, e, or q.")
 		}
 	}
 }
@@ -766,7 +784,7 @@ func promptDecisionReason(reader *bufio.Reader, out io.Writer, flagMsg string) (
 		}
 		norm, nerr := core.NormalizeString(line)
 		if nerr != nil || norm == "" {
-			_, _ = fmt.Fprintln(out, "Reason must not be empty.")
+			outln(out, "Reason must not be empty.")
 			continue
 		}
 		return norm, false, nil
@@ -794,7 +812,7 @@ func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan
 	}
 
 	for _, c := range plan.Conflicts {
-		_, _ = fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+		outf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
 		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 
 		var chosen *core.Requirement
@@ -836,7 +854,7 @@ func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan
 	}
 
 	for _, tc := range plan.TermConflicts {
-		_, _ = fmt.Fprintf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
+		outf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
 		printTermConflictDiff(a.Stdout, tc)
 
 		var chosen *core.Term
@@ -903,6 +921,7 @@ func runEditorOnConflictFile(repoRoot, pattern, initialContent, existingPath str
 		}
 		tfPath = tf.Name()
 		if _, err := tf.WriteString(initialContent); err != nil {
+			//nolint:errcheck // best-effort close after write error
 			_ = tf.Close()
 			return tfPath, "", fmt.Errorf("write conflict temp file: %w", err)
 		}

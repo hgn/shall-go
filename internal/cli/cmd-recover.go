@@ -298,18 +298,18 @@ func (a *App) outputRecover(jsonMode bool, top string, commit *string, restored 
 		return 0, WriteJSON(a.Stdout, out)
 	}
 	if commit == nil && len(discarded) == 0 && len(takenBack) == 0 {
-		fmt.Fprintln(a.Stdout, "Repository is valid; nothing to recover.")
+		outln(a.Stdout, "Repository is valid; nothing to recover.")
 	} else {
-		fmt.Fprintf(a.Stdout, "Restored state of %s.\n", Shorten(restored, 4))
+		outf(a.Stdout, "Restored state of %s.\n", Shorten(restored, 4))
 		if len(takenBack) > 0 {
 			shortTB := make([]string, len(takenBack))
 			for i, c := range takenBack {
 				shortTB[i] = Shorten(c, 4)
 			}
-			fmt.Fprintf(a.Stdout, "Taken back: %s\n", strings.Join(shortTB, ", "))
+			outf(a.Stdout, "Taken back: %s\n", strings.Join(shortTB, ", "))
 		}
 		if len(discarded) > 0 {
-			fmt.Fprintf(a.Stdout, "Discarded: %s\n", strings.Join(discarded, ", "))
+			outf(a.Stdout, "Discarded: %s\n", strings.Join(discarded, ", "))
 		}
 	}
 	PrintSyncNeededText(a.Stdout, sn)

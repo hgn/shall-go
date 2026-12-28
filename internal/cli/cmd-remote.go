@@ -332,6 +332,6 @@ func printRemotesText(w interface{ Write([]byte) (int, error) }, remotes []map[s
 		if newest, ok := rm["newest"].(string); ok && newest != "" {
 			line += fmt.Sprintf("  (newest: %s)", Shorten(newest, 8))
 		}
-		fmt.Fprintln(w, line)
+		outln(w, line)
 	}
 }

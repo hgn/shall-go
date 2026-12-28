@@ -23,7 +23,10 @@ type App struct {
 
 // NewApp creates an App wired to standard OS streams and current working directory.
 func NewApp() *App {
-	wd, _ := os.Getwd()
+	wd, err := os.Getwd()
+	if err != nil {
+		wd = "."
+	}
 	return &App{
 		WorkDir: wd,
 		Stdin:   os.Stdin,
@@ -75,7 +78,7 @@ func (a *App) Run(args []string) int {
 		if len(args) > 1 {
 			return a.fail(false, fmt.Errorf("unexpected argument %q", args[1]))
 		}
-		_, _ = fmt.Fprintf(a.Stdout, "shall %s (spec-version %s)\n", ProgramVersion, core.SpecVersion)
+		outf(a.Stdout, "shall %s (spec-version %s)\n", ProgramVersion, core.SpecVersion)
 		if ew.err != nil {
 			return a.fail(false, fmt.Errorf("write output: %w", ew.err))
 		}
@@ -185,9 +188,11 @@ func (a *App) fail(jsonMode bool, err error) int {
 				Errors:  findings,
 			},
 		}
-		_ = WriteJSON(a.Stdout, out)
+		if werr := WriteJSON(a.Stdout, out); werr != nil {
+			outf(a.Stderr, "error: %s\n", msg)
+		}
 	} else {
-		fmt.Fprintf(a.Stderr, "error: %s\n", msg)
+		outf(a.Stderr, "error: %s\n", msg)
 		if len(findings) > 0 {
 			PrintFindingsText(a.Stderr, findings, nil)
 		}
@@ -235,7 +240,7 @@ Exit codes:
   1  findings (check), outdated anchors (outdated), or undecided conflicts (sync, plumbing merge)
   2  command failed
 `
-	_, _ = io.WriteString(a.Stdout, help)
+	outf(a.Stdout, "%s", help)
 }
 
 // Ref: shrzvnwpxjyrtpth
@@ -249,7 +254,7 @@ Subcommands:
   merge <branch> [--mine <ids>] [--theirs <ids>] [<field option>...] [-m <message>]
   push                                    push current branch to origin
 `
-	_, _ = io.WriteString(a.Stdout, help)
+	outf(a.Stdout, "%s", help)
 }
 
 // Helper to ensure non-empty slices for JSON where required.

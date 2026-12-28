@@ -142,7 +142,21 @@ func PrintSyncNeededText(w io.Writer, sn *gitx.SyncNeededInfo) {
 	if sn.Unmerged > 0 {
 		parts = append(parts, fmt.Sprintf("%d unmerged", sn.Unmerged))
 	}
-	fmt.Fprintf(w, "Sync needed (%s): run shall sync.\n", strings.Join(parts, ", "))
+	outf(w, "Sync needed (%s): run shall sync.\n", strings.Join(parts, ", "))
+}
+
+// outf writes formatted output to w. Write errors on App.Stdout are captured by errWriter in App.Run.
+func outf(w io.Writer, format string, args ...any) {
+	if _, err := fmt.Fprintf(w, format, args...); err != nil {
+		return
+	}
+}
+
+// outln writes a line to w. Write errors on App.Stdout are captured by errWriter in App.Run.
+func outln(w io.Writer, args ...any) {
+	if _, err := fmt.Fprintln(w, args...); err != nil {
+		return
+	}
 }
 
 // PrintFindingsText prints errors and notices in concise human-readable text.
@@ -153,9 +167,9 @@ func PrintFindingsText(w io.Writer, errors, notices []repo.Finding) {
 			for i, id := range e.IDs {
 				shortIDs[i] = Shorten(id, 8)
 			}
-			fmt.Fprintf(w, "error [%s] (%s): %s\n", e.Code, strings.Join(shortIDs, ", "), e.Message)
+			outf(w, "error [%s] (%s): %s\n", e.Code, strings.Join(shortIDs, ", "), e.Message)
 		} else {
-			fmt.Fprintf(w, "error [%s]: %s\n", e.Code, e.Message)
+			outf(w, "error [%s]: %s\n", e.Code, e.Message)
 		}
 	}
 	for _, n := range notices {
@@ -164,9 +178,9 @@ func PrintFindingsText(w io.Writer, errors, notices []repo.Finding) {
 			for i, id := range n.IDs {
 				shortIDs[i] = Shorten(id, 8)
 			}
-			fmt.Fprintf(w, "notice [%s] (%s): %s\n", n.Code, strings.Join(shortIDs, ", "), n.Message)
+			outf(w, "notice [%s] (%s): %s\n", n.Code, strings.Join(shortIDs, ", "), n.Message)
 		} else {
-			fmt.Fprintf(w, "notice [%s]: %s\n", n.Code, n.Message)
+			outf(w, "notice [%s]: %s\n", n.Code, n.Message)
 		}
 	}
 }

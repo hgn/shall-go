@@ -40,8 +40,11 @@ func FetchPartner(gitCommonDir, baseDir, name, rawURL, recordedCommit string) Pa
 			return res
 		}
 	} else {
-		// Save old HEAD before fetching to detect rewrite
-		oldTip, _ := PartnerDefaultTip(cacheDir)
+		// Save old HEAD before fetching to detect rewrite (best-effort if cache has no default tip yet)
+		oldTip, err := PartnerDefaultTip(cacheDir)
+		if err != nil {
+			oldTip = ""
+		}
 		if _, err := gitx.Run(cacheDir, nil, "fetch", "--prune", resolved, "+refs/heads/*:refs/heads/*"); err != nil {
 			res.Unreachable = true
 			res.Err = err

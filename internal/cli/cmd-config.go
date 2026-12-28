@@ -35,7 +35,7 @@ func (a *App) cmdGroup(args []string) (int, error) {
 			return 0, WriteJSON(a.Stdout, map[string]any{"groups": groups})
 		}
 		for _, g := range groups {
-			fmt.Fprintln(a.Stdout, core.FormatGroupPath(g))
+			outln(a.Stdout, core.FormatGroupPath(g))
 		}
 		return 0, nil
 	}
@@ -143,7 +143,7 @@ func (a *App) cmdGroup(args []string) (int, error) {
 		return 0, WriteJSON(a.Stdout, out)
 	}
 	for _, g := range groups {
-		fmt.Fprintln(a.Stdout, core.FormatGroupPath(g))
+		outln(a.Stdout, core.FormatGroupPath(g))
 	}
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -184,7 +184,7 @@ func (a *App) cmdLabel(args []string) (int, error) {
 			return 0, WriteJSON(a.Stdout, map[string]any{"labels": labels})
 		}
 		for _, l := range labels {
-			fmt.Fprintln(a.Stdout, l)
+			outln(a.Stdout, l)
 		}
 		return 0, nil
 	}
@@ -287,7 +287,7 @@ func (a *App) cmdLabel(args []string) (int, error) {
 		return 0, WriteJSON(a.Stdout, out)
 	}
 	for _, l := range labels {
-		fmt.Fprintln(a.Stdout, l)
+		outln(a.Stdout, l)
 	}
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -545,6 +545,6 @@ func printFieldsText(w interface{ Write([]byte) (int, error) }, cfg *core.Config
 		if f.Retired {
 			extra += " retired"
 		}
-		fmt.Fprintf(w, "%s  %s  default=%v%s\n", k, f.Type, f.Default, extra)
+		outf(w, "%s  %s  default=%v%s\n", k, f.Type, f.Default, extra)
 	}
 }

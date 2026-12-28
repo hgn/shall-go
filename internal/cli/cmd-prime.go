@@ -2,8 +2,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
-	"io"
 	"sort"
 	"strings"
 
@@ -105,46 +103,46 @@ func (a *App) cmdPrime(args []string) (int, error) {
 		return 2, errors.New("prime takes no positional arguments")
 	}
 
-	_, _ = io.WriteString(a.Stdout, primeStaticText)
+	outf(a.Stdout, "%s", primeStaticText)
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
 		// vttzzxqpkgvypyqh:4bd3b627e7e733c3ddc25539652c358d4b4b4f5258b4e04226497fe22d476393: outside of a Shall repository, print static part, say so, and succeed
-		fmt.Fprintln(a.Stdout, "\nNot inside a Shall repository.")
+		outln(a.Stdout, "\nNot inside a Shall repository.")
 		return 0, nil
 	}
 
-	fmt.Fprintln(a.Stdout, "\nTHIS REPOSITORY")
+	outln(a.Stdout, "\nTHIS REPOSITORY")
 
 	// Check validity (vtmpqggnnzszpwnm:5b1e077e518c16c36887fcd896d8aa261a97e6948c619e5272fdb87fbd7ce469)
 	chk := r.Check()
 	if chk.HasBlockingErrors() {
-		fmt.Fprintf(a.Stdout, "  WARNING: this repository is invalid (%d error(s)). Run shall check or shall recover.\n", len(chk.Errors))
+		outf(a.Stdout, "  WARNING: this repository is invalid (%d error(s)). Run shall check or shall recover.\n", len(chk.Errors))
 	}
 
 	// Groups
 	groups := sortedGroups(r.Config)
 	if len(groups) == 0 {
-		fmt.Fprintln(a.Stdout, "  groups   none")
+		outln(a.Stdout, "  groups   none")
 	} else {
 		gs := make([]string, len(groups))
 		for i, g := range groups {
 			gs[i] = core.FormatGroupPath(g)
 		}
-		fmt.Fprintf(a.Stdout, "  groups   %s\n", strings.Join(gs, ", "))
+		outf(a.Stdout, "  groups   %s\n", strings.Join(gs, ", "))
 	}
 
 	// Labels
 	labels := sortedLabels(r.Config)
 	if len(labels) == 0 {
-		fmt.Fprintln(a.Stdout, "  labels   none")
+		outln(a.Stdout, "  labels   none")
 	} else {
-		fmt.Fprintf(a.Stdout, "  labels   %s\n", strings.Join(labels, ", "))
+		outf(a.Stdout, "  labels   %s\n", strings.Join(labels, ", "))
 	}
 
 	// Custom fields
 	if r.Config == nil || len(r.Config.Fields) == 0 {
-		fmt.Fprintln(a.Stdout, "  fields   none")
+		outln(a.Stdout, "  fields   none")
 	} else {
 		var fnames []string
 		for k, f := range r.Config.Fields {
@@ -154,9 +152,9 @@ func (a *App) cmdPrime(args []string) (int, error) {
 		}
 		sort.Strings(fnames)
 		if len(fnames) == 0 {
-			fmt.Fprintln(a.Stdout, "  fields   none")
+			outln(a.Stdout, "  fields   none")
 		} else {
-			fmt.Fprintf(a.Stdout, "  fields   %s\n", strings.Join(fnames, ", "))
+			outf(a.Stdout, "  fields   %s\n", strings.Join(fnames, ", "))
 		}
 	}
 
@@ -187,10 +185,10 @@ func (a *App) cmdPrime(args []string) (int, error) {
 		}
 	}
 	if partnerActiveTerms > 0 {
-		fmt.Fprintf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms (%d partner terms).\n",
+		outf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms (%d partner terms).\n",
 			total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms, partnerActiveTerms)
 	} else {
-		fmt.Fprintf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms.\n",
+		outf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms.\n",
 			total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms)
 	}
 

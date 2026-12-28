@@ -43,6 +43,7 @@ func NewBatchReader(gitDir string, sampleHash string) (*BatchReader, error) {
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		//nolint:errcheck // best-effort cleanup on pipe setup failure
 		_ = stdin.Close()
 		return nil, err
 	}
@@ -62,7 +63,9 @@ func (b *BatchReader) Close() {
 	if b == nil {
 		return
 	}
+	//nolint:errcheck // best-effort termination of git cat-file batch subprocess
 	_ = b.stdin.Close()
+	//nolint:errcheck // best-effort wait for git cat-file batch subprocess
 	_ = b.cmd.Wait()
 }
 

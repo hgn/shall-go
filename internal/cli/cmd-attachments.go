@@ -245,7 +245,7 @@ func (a *App) cmdAttach(args []string) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
+	outf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -261,7 +261,7 @@ func (a *App) outputNoOpMutate(jsonMode bool, repoRoot string) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintln(a.Stdout, "No changes.")
+	outln(a.Stdout, "No changes.")
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
 }
@@ -402,7 +402,7 @@ func (a *App) cmdDetach(args []string) (int, error) {
 			SyncNeeded: sn,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
+	outf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

@@ -141,7 +141,10 @@ func (s *GitTreeStore) loadTree() error {
 			continue
 		}
 		oid := meta[2]
-		sz, _ := strconv.ParseInt(meta[3], 10, 64)
+		sz, err := strconv.ParseInt(meta[3], 10, 64)
+		if err != nil {
+			continue
+		}
 		relPath := string(rec[tab+1:])
 		s.files[relPath] = gitBlobInfo{oid: oid, size: sz}
 

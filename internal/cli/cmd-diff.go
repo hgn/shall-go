@@ -243,21 +243,21 @@ func (a *App) diffAnchors(r *repo.Repository, a1, a2 *resolvedAnchor, jsonMode b
 		return 0, WriteJSON(a.Stdout, out)
 	}
 
-	fmt.Fprintf(a.Stdout, "--- %s:%s\n+++ %s:%s\n", Shorten(a1.ID, 8), Shorten(a1.Version, 4), Shorten(a2.ID, 8), Shorten(a2.Version, 4))
+	outf(a.Stdout, "--- %s:%s\n+++ %s:%s\n", Shorten(a1.ID, 8), Shorten(a1.Version, 4), Shorten(a2.ID, 8), Shorten(a2.Version, 4))
 	if a1.Content.Text != a2.Content.Text {
-		fmt.Fprintf(a.Stdout, "- text: %s\n+ text: %s\n", a1.Content.Text, a2.Content.Text)
+		outf(a.Stdout, "- text: %s\n+ text: %s\n", a1.Content.Text, a2.Content.Text)
 	}
 	if a1.Content.Formal != a2.Content.Formal || a1.Content.FormalLanguage != a2.Content.FormalLanguage {
-		fmt.Fprintf(a.Stdout, "- formal (%s): %s\n+ formal (%s): %s\n", a1.Content.FormalLanguage, a1.Content.Formal, a2.Content.FormalLanguage, a2.Content.Formal)
+		outf(a.Stdout, "- formal (%s): %s\n+ formal (%s): %s\n", a1.Content.FormalLanguage, a1.Content.Formal, a2.Content.FormalLanguage, a2.Content.Formal)
 	}
 	if !reflect.DeepEqual(a1.Content.Attachments, a2.Content.Attachments) {
-		fmt.Fprintf(a.Stdout, "  attachments differ (%d -> %d)\n", len(a1.Content.Attachments), len(a2.Content.Attachments))
+		outf(a.Stdout, "  attachments differ (%d -> %d)\n", len(a1.Content.Attachments), len(a2.Content.Attachments))
 	}
 	if !reflect.DeepEqual(a1.Content.Custom, a2.Content.Custom) {
-		fmt.Fprintf(a.Stdout, "  custom content fields differ\n")
+		outf(a.Stdout, "  custom content fields differ\n")
 	}
 	if a1.Version == a2.Version {
-		fmt.Fprintln(a.Stdout, "No differences.")
+		outln(a.Stdout, "No differences.")
 	}
 	return 0, nil
 }
@@ -389,35 +389,35 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 	}
 
 	if len(newIDs) > 0 {
-		fmt.Fprintf(a.Stdout, "New (%d):\n", len(newIDs))
+		outf(a.Stdout, "New (%d):\n", len(newIDs))
 		for _, id := range newIDs {
-			fmt.Fprintf(a.Stdout, "  %s\n", Shorten(id, 8))
+			outf(a.Stdout, "  %s\n", Shorten(id, 8))
 		}
 	}
 	if len(missingIDs) > 0 {
-		fmt.Fprintf(a.Stdout, "Missing (%d):\n", len(missingIDs))
+		outf(a.Stdout, "Missing (%d):\n", len(missingIDs))
 		for _, id := range missingIDs {
-			fmt.Fprintf(a.Stdout, "  %s\n", Shorten(id, 8))
+			outf(a.Stdout, "  %s\n", Shorten(id, 8))
 		}
 	}
 	if len(changedList) > 0 {
-		fmt.Fprintf(a.Stdout, "Changed (%d):\n", len(changedList))
+		outf(a.Stdout, "Changed (%d):\n", len(changedList))
 		for _, c := range changedList {
 			extra := ""
 			if len(c.Fields) > 0 {
 				extra = " (" + strings.Join(c.Fields, ", ") + ")"
 			}
-			fmt.Fprintf(a.Stdout, "  %s  %s -> %s%s\n", Shorten(c.ID, 8), Shorten(c.From, 4), Shorten(c.To, 4), extra)
+			outf(a.Stdout, "  %s  %s -> %s%s\n", Shorten(c.ID, 8), Shorten(c.From, 4), Shorten(c.To, 4), extra)
 		}
 	}
 	if len(affectedList) > 0 {
-		fmt.Fprintf(a.Stdout, "Affected (%d):\n", len(affectedList))
+		outf(a.Stdout, "Affected (%d):\n", len(affectedList))
 		for _, af := range affectedList {
-			fmt.Fprintf(a.Stdout, "  %s\n", Shorten(af.ID, 8))
+			outf(a.Stdout, "  %s\n", Shorten(af.ID, 8))
 		}
 	}
 	if len(newIDs) == 0 && len(missingIDs) == 0 && len(changedList) == 0 && len(affectedList) == 0 {
-		fmt.Fprintln(a.Stdout, "No differences.")
+		outln(a.Stdout, "No differences.")
 	}
 	if len(allErrs) > 0 {
 		PrintFindingsText(a.Stdout, allErrs, nil)

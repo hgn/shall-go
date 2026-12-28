@@ -345,14 +345,18 @@ func SyncNeeded(dir string) *SyncNeededInfo {
 	// qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4: count as unsent only commits that are in no fetched branch of origin
 	unsent := 0
 	if out, err := Run(dir, nil, "rev-list", "--count", "HEAD", "--not", "--remotes=origin"); err == nil {
-		unsent, _ = strconv.Atoi(strings.TrimSpace(out))
+		if n, perr := strconv.Atoi(strings.TrimSpace(out)); perr == nil {
+			unsent = n
+		}
 	}
 
 	unmerged := 0
 	remoteRef := "refs/remotes/origin/" + branch
 	if _, err := Run(dir, nil, "rev-parse", "--verify", remoteRef); err == nil {
 		if out, err := Run(dir, nil, "rev-list", "--count", "HEAD.."+remoteRef); err == nil {
-			unmerged, _ = strconv.Atoi(strings.TrimSpace(out))
+			if n, perr := strconv.Atoi(strings.TrimSpace(out)); perr == nil {
+				unmerged = n
+			}
 		}
 	}
 
@@ -473,6 +477,7 @@ func RenewHooksIfOutdated(dir, gitCommonDir string) {
 		}
 		for _, old := range knownEarlierHooks {
 			if string(b) == old {
+				//nolint:errcheck // best-effort hook renewal; non-fatal if hooks dir is read-only
 				_ = os.WriteFile(p, []byte(current), 0755)
 				break
 			}

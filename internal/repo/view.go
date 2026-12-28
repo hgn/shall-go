@@ -38,9 +38,6 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 		labels = []string{}
 	}
 
-	// Build content map with attachment sizes
-	contentMap := buildContentJSON(lr, displayContent, cfg, opts.ForCEL)
-
 	m := map[string]any{
 		"id":       lr.ID,
 		"version":  displayVersion,
@@ -48,41 +45,34 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 		"modified": core.FormatUTCDate(lr.Modified),
 		"group":    group,
 		"labels":   labels,
-		"content":  contentMap,
+		"content":  buildContentJSON(lr, displayContent, cfg, opts.ForCEL),
 	}
-
 	if lr.Partner != "" {
 		m["partner"] = lr.Partner
 	}
 
-	// Prepare optional fields
+	var omitted []string
+	omitted = addLinksAndAttsToReqMap(r, lr, m, opts, omitted)
+	omitted = addCustomFieldsToReqMap(cfg, req, m, opts.Full || opts.ForCEL, omitted)
+	omitted = addHistoryFieldsToReqMap(lr, cfg, m, opts, omitted)
+
+	if !opts.ForCEL {
+		sort.Strings(omitted)
+		if omitted == nil {
+			omitted = []string{}
+		}
+		m["omitted"] = omitted
+	}
+	return m
+}
+
+func addLinksAndAttsToReqMap(r *Repository, lr *LoadedReq, m map[string]any, opts ViewOptions, omitted []string) []string {
+	req := lr.Req
 	atts := buildAttachmentsJSON(lr, req.Attachments)
-	var linksVal any = buildLinksJSON(req.Links)
-	var backlinks []Backlink
-	if r != nil {
-		backlinks = r.ComputeBacklinks(lr.ID)
-	}
-	if backlinks == nil {
-		backlinks = []Backlink{}
-	}
-	var backlinksVal any = backlinks
-	if opts.ForCEL {
-		lm := make([]any, 0, len(req.Links))
-		for _, l := range buildLinksJSON(req.Links) {
-			lm = append(lm, map[string]any{"type": l.Type, "target": l.Target})
-		}
-		linksVal = lm
-		bm := make([]any, 0, len(backlinks))
-		for _, b := range backlinks {
-			bm = append(bm, map[string]any{"type": b.Type, "source": b.Source})
-		}
-		backlinksVal = bm
-	}
+	linksVal, backlinks, backlinksVal := buildLinkValuesForReqMap(r, lr, opts.ForCEL)
 
 	includeAttsAndLinks := opts.ShowDefault || opts.Full || opts.ForCEL
 	includeFull := opts.Full || opts.ForCEL
-
-	var omitted []string
 
 	if includeAttsAndLinks {
 		m["attachment"] = atts
@@ -103,15 +93,43 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 		} else if len(backlinks) > 0 {
 			omitted = append(omitted, "backlinks")
 		}
-	} else {
-		if req.Rationale != "" {
-			omitted = append(omitted, "rationale")
-		}
-		if len(backlinks) > 0 {
-			omitted = append(omitted, "backlinks")
-		}
+		return omitted
 	}
+	if req.Rationale != "" {
+		omitted = append(omitted, "rationale")
+	}
+	if len(backlinks) > 0 {
+		omitted = append(omitted, "backlinks")
+	}
+	return omitted
+}
 
+func buildLinkValuesForReqMap(r *Repository, lr *LoadedReq, forCEL bool) (any, []Backlink, any) {
+	var linksVal any = buildLinksJSON(lr.Req.Links)
+	var backlinks []Backlink
+	if r != nil {
+		backlinks = r.ComputeBacklinks(lr.ID)
+	}
+	if backlinks == nil {
+		backlinks = []Backlink{}
+	}
+	var backlinksVal any = backlinks
+	if forCEL {
+		lm := make([]any, 0, len(lr.Req.Links))
+		for _, l := range buildLinksJSON(lr.Req.Links) {
+			lm = append(lm, map[string]any{"type": l.Type, "target": l.Target})
+		}
+		linksVal = lm
+		bm := make([]any, 0, len(backlinks))
+		for _, b := range backlinks {
+			bm = append(bm, map[string]any{"type": b.Type, "source": b.Source})
+		}
+		backlinksVal = bm
+	}
+	return linksVal, backlinks, backlinksVal
+}
+
+func addCustomFieldsToReqMap(cfg *core.Config, req *core.Requirement, m map[string]any, includeFull bool, omitted []string) []string {
 	// Custom fields outside of content (tsyjymtmjnrtnmqy:aa2ed8f89f50017f6e32d14c790e58f1dc643f898048804a46266316f535146c: retired custom fields not shown outside content)
 	var customNames []string
 	for name, decl := range cfg.Fields {
@@ -129,13 +147,14 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 		}
 		if includeFull {
 			m[name] = val
-		} else {
-			if present && val != decl.Default {
-				omitted = append(omitted, name)
-			}
+		} else if present && val != decl.Default {
+			omitted = append(omitted, name)
 		}
 	}
+	return omitted
+}
 
+func addHistoryFieldsToReqMap(lr *LoadedReq, cfg *core.Config, m map[string]any, opts ViewOptions, omitted []string) []string {
 	if opts.IncludeLog {
 		m["log"] = buildLogJSON(lr.Log)
 	} else if !opts.ForCEL && len(lr.Log) > 0 {
@@ -151,16 +170,7 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 	} else if !opts.ForCEL && len(lr.Versions) > 1 {
 		omitted = append(omitted, "versions")
 	}
-
-	if !opts.ForCEL {
-		sort.Strings(omitted)
-		if omitted == nil {
-			omitted = []string{}
-		}
-		m["omitted"] = omitted
-	}
-
-	return m
+	return omitted
 }
 
 func buildContentJSON(lr *LoadedReq, c core.Content, cfg *core.Config, forCEL bool) map[string]any {

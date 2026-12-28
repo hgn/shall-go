@@ -108,16 +108,26 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		return nil, fmt.Errorf("load target commit: %w", err)
 	}
 
-	plan := &MergePlan{
-		BaseCommit:   baseCommit,
-		OursCommit:   oursCommit,
-		TheirsCommit: theirsCommit,
-		BaseRepo:     baseRepo,
-		OursRepo:     oursRepo,
-		TheirsRepo:   theirsRepo,
+	mergedCfg, err := mergeConfigs(top, gitCommonDir, baseRepo.Config, oursRepo.Config, theirsRepo.Config)
+	if err != nil {
+		return nil, err
 	}
 
-	// Find requirement conflicts (nxqvgzxwysrhkkgx:e151b59a8287cbbc6430e2b6c48777868e151433e95046948a68aacf1f44d926)
+	return &MergePlan{
+		BaseCommit:    baseCommit,
+		OursCommit:    oursCommit,
+		TheirsCommit:  theirsCommit,
+		BaseRepo:      baseRepo,
+		OursRepo:      oursRepo,
+		TheirsRepo:    theirsRepo,
+		Conflicts:     findRequirementConflicts(baseRepo, oursRepo, theirsRepo),
+		TermConflicts: findTermConflicts(baseRepo, oursRepo, theirsRepo),
+		MergedConfig:  mergedCfg,
+		Notices:       findDuplicateSnapshotNotices(oursRepo, theirsRepo),
+	}, nil
+}
+
+func findRequirementConflicts(baseRepo, oursRepo, theirsRepo *Repository) []Conflict {
 	allIDs := map[string]bool{}
 	for id := range oursRepo.Reqs {
 		allIDs[id] = true
@@ -125,44 +135,25 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 	for id := range theirsRepo.Reqs {
 		allIDs[id] = true
 	}
-	var sortedIDs []string
-	for id := range allIDs {
-		sortedIDs = append(sortedIDs, id)
-	}
-	sort.Strings(sortedIDs)
-
-	for _, id := range sortedIDs {
-		bLR := baseRepo.Reqs[id]
-		oLR := oursRepo.Reqs[id]
-		tLR := theirsRepo.Reqs[id]
-
-		bHead := ""
-		if bLR != nil {
-			bHead = bLR.HeadID
-		}
-		oHead := ""
-		if oLR != nil {
-			oHead = oLR.HeadID
-		}
-		tHead := ""
-		if tLR != nil {
-			tHead = tLR.HeadID
-		}
-
-		oChanged := oHead != bHead
-		tChanged := tHead != bHead
-
-		if oChanged && tChanged && oHead != tHead {
-			plan.Conflicts = append(plan.Conflicts, Conflict{
-				ID:     id,
-				Base:   bLR,
-				Mine:   oLR,
-				Theirs: tLR,
-			})
+	var conflicts []Conflict
+	for _, id := range sortedKeys(allIDs) {
+		bLR, oLR, tLR := baseRepo.Reqs[id], oursRepo.Reqs[id], theirsRepo.Reqs[id]
+		bHead, oHead, tHead := reqHeadID(bLR), reqHeadID(oLR), reqHeadID(tLR)
+		if oHead != bHead && tHead != bHead && oHead != tHead {
+			conflicts = append(conflicts, Conflict{ID: id, Base: bLR, Mine: oLR, Theirs: tLR})
 		}
 	}
+	return conflicts
+}
 
-	// Find term conflicts (tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72, tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21)
+func reqHeadID(lr *LoadedReq) string {
+	if lr == nil {
+		return ""
+	}
+	return lr.HeadID
+}
+
+func findTermConflicts(baseRepo, oursRepo, theirsRepo *Repository) []TermConflict {
 	allTermHashes := map[string]bool{}
 	for h := range oursRepo.Terms {
 		allTermHashes[h] = true
@@ -170,49 +161,23 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 	for h := range theirsRepo.Terms {
 		allTermHashes[h] = true
 	}
-	var sortedTermHashes []string
-	for h := range allTermHashes {
-		sortedTermHashes = append(sortedTermHashes, h)
-	}
-	sort.Strings(sortedTermHashes)
-	for _, h := range sortedTermHashes {
-		bLT := baseRepo.Terms[h]
-		oLT := oursRepo.Terms[h]
-		tLT := theirsRepo.Terms[h]
-
-		oChanged := termHasEntriesOtherLacks(oLT, tLT)
-		tChanged := termHasEntriesOtherLacks(tLT, oLT)
-		if oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil {
-			if !oLT.Term.SameState(tLT.Term) {
-				plan.TermConflicts = append(plan.TermConflicts, TermConflict{
-					Hash:   h,
-					Base:   bLT,
-					Mine:   oLT,
-					Theirs: tLT,
-				})
-			}
+	var conflicts []TermConflict
+	for _, h := range sortedKeys(allTermHashes) {
+		bLT, oLT, tLT := baseRepo.Terms[h], oursRepo.Terms[h], theirsRepo.Terms[h]
+		if termHasEntriesOtherLacks(oLT, tLT) && termHasEntriesOtherLacks(tLT, oLT) &&
+			oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil && !oLT.Term.SameState(tLT.Term) {
+			conflicts = append(conflicts, TermConflict{Hash: h, Base: bLT, Mine: oLT, Theirs: tLT})
 		}
 	}
-	sort.Slice(plan.TermConflicts, func(i, j int) bool {
-		return core.TermLower(plan.TermConflicts[i].Mine.Term.Term) < core.TermLower(plan.TermConflicts[j].Mine.Term.Term)
+	sort.Slice(conflicts, func(i, j int) bool {
+		return core.TermLower(conflicts[i].Mine.Term.Term) < core.TermLower(conflicts[j].Mine.Term.Term)
 	})
+	return conflicts
+}
 
-	// Merge configuration declarations (hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e, hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd, qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c)
-	mergedCfg, err := mergeConfigs(top, gitCommonDir, baseRepo.Config, oursRepo.Config, theirsRepo.Config)
-	if err != nil {
-		return nil, err
-	}
-	plan.MergedConfig = mergedCfg
-
-	// Check duplicate snapshot names across both sides (wgpwyjqhvvjykgty:3a7b6cbf414a9c885318afe977b9f7b62a9193540ef2ec3c9ffc0671a4268b4e)
+func findDuplicateSnapshotNotices(oursRepo, theirsRepo *Repository) []Finding {
 	snapNames := map[string]map[string]bool{}
-	for _, s := range oursRepo.Snapshots {
-		if snapNames[s.Meta.Name] == nil {
-			snapNames[s.Meta.Name] = map[string]bool{}
-		}
-		snapNames[s.Meta.Name][s.Meta.ID] = true
-	}
-	for _, s := range theirsRepo.Snapshots {
+	for _, s := range append(append([]*LoadedSnapshot(nil), oursRepo.Snapshots...), theirsRepo.Snapshots...) {
 		if snapNames[s.Meta.Name] == nil {
 			snapNames[s.Meta.Name] = map[string]bool{}
 		}
@@ -225,15 +190,15 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		}
 	}
 	sort.Strings(dupNames)
+	var notices []Finding
 	for _, name := range dupNames {
-		plan.Notices = append(plan.Notices, Finding{
+		notices = append(notices, Finding{
 			Code:    "snapshot-name",
 			Message: fmt.Sprintf("multiple snapshots share name %q after merge", name),
 			IDs:     []string{},
 		})
 	}
-
-	return plan, nil
+	return notices
 }
 
 func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*core.Config, error) {
@@ -248,153 +213,146 @@ func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*c
 	}
 
 	out := core.DefaultConfig()
+	out.Groups = mergeConfigGroups(base.Groups, ours.Groups, theirs.Groups)
+	out.Labels = mergeConfigLabels(base.Labels, ours.Labels, theirs.Labels)
+	if err := mergeConfigFields(base.Fields, ours.Fields, theirs.Fields, out.Fields); err != nil {
+		return nil, err
+	}
+	remotes, err := mergeConfigRemotes(top, gitCommonDir, base.Remotes, ours.Remotes, theirs.Remotes)
+	if err != nil {
+		return nil, err
+	}
+	out.Remotes = remotes
+	return out, nil
+}
 
-	// Groups: set 3-way merge
-	baseG := groupSet(base.Groups)
-	oursG := groupSet(ours.Groups)
-	theirsG := groupSet(theirs.Groups)
+func mergeConfigGroups(base, ours, theirs [][]string) [][]string {
+	baseG, oursG, theirsG := groupSet(base), groupSet(ours), groupSet(theirs)
 	mergedG := map[string][]string{}
 	for k, v := range oursG {
 		if baseG[k] != nil && theirsG[k] == nil {
-			// Removed on theirs
 			continue
 		}
 		mergedG[k] = v
 	}
 	for k, v := range theirsG {
 		if baseG[k] != nil && oursG[k] == nil {
-			// Removed on ours
 			continue
 		}
 		mergedG[k] = v
 	}
+	var out [][]string
 	for _, v := range mergedG {
-		out.Groups = append(out.Groups, v)
+		out = append(out, v)
 	}
+	return out
+}
 
-	// Labels: set 3-way merge
-	baseL := strSet(base.Labels)
-	oursL := strSet(ours.Labels)
-	theirsL := strSet(theirs.Labels)
+func mergeConfigLabels(base, ours, theirs []string) []string {
+	baseL, oursL, theirsL := strSet(base), strSet(ours), strSet(theirs)
 	mergedL := map[string]bool{}
 	for k := range oursL {
-		if baseL[k] && !theirsL[k] {
-			continue
+		if !baseL[k] || theirsL[k] {
+			mergedL[k] = true
 		}
-		mergedL[k] = true
 	}
 	for k := range theirsL {
-		if baseL[k] && !oursL[k] {
-			continue
+		if !baseL[k] || oursL[k] {
+			mergedL[k] = true
 		}
-		mergedL[k] = true
 	}
-	for k := range mergedL {
-		out.Labels = append(out.Labels, k)
-	}
-	sort.Strings(out.Labels)
+	return sortedKeys(mergedL)
+}
 
-	// Custom fields: 3-way merge (qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c)
+func mergeConfigFields(base, ours, theirs, dst map[string]core.FieldDecl) error {
 	allFields := map[string]bool{}
-	for k := range base.Fields {
+	for k := range base {
 		allFields[k] = true
 	}
-	for k := range ours.Fields {
+	for k := range ours {
 		allFields[k] = true
 	}
-	for k := range theirs.Fields {
+	for k := range theirs {
 		allFields[k] = true
 	}
 	for k := range allFields {
-		bf, inB := base.Fields[k]
-		of, inO := ours.Fields[k]
-		tf, inT := theirs.Fields[k]
+		bf, inB := base[k]
+		of, inO := ours[k]
+		tf, inT := theirs[k]
 		oChanged := inO != inB || (inO && !reflect.DeepEqual(of, bf))
 		tChanged := inT != inB || (inT && !reflect.DeepEqual(tf, bf))
-		switch {
-		case !oChanged && !tChanged:
+		if !tChanged {
 			if inO {
-				out.Fields[k] = of
+				dst[k] = of
 			}
-		case oChanged && !tChanged:
-			if inO {
-				out.Fields[k] = of
-			}
-		case !oChanged && tChanged:
+			continue
+		}
+		if !oChanged {
 			if inT {
-				out.Fields[k] = tf
+				dst[k] = tf
 			}
-		default:
-			if inO && inT && reflect.DeepEqual(of, tf) {
-				out.Fields[k] = of
-			} else if !inO && !inT {
-				// Both removed
-			} else {
-				return nil, fmt.Errorf("conflicting declarations for custom field %q", k)
-			}
+			continue
+		}
+		if inO && inT && reflect.DeepEqual(of, tf) {
+			dst[k] = of
+		} else if inO || inT {
+			return fmt.Errorf("conflicting declarations for custom field %q", k)
 		}
 	}
+	return nil
+}
 
-	// Remotes: 3-way merge (hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd, qqxgvqvmngtspmrw:c80a90552dc71582adcdbcac1cff8b269742baf28f4a5cc41a9acee4a781cf1c)
-	baseR := remoteMap(base.Remotes)
-	oursR := remoteMap(ours.Remotes)
-	theirsR := remoteMap(theirs.Remotes)
+func mergeConfigRemotes(top, gitCommonDir string, base, ours, theirs []core.RemoteDecl) ([]core.RemoteDecl, error) {
+	baseR, oursR, theirsR := remoteMap(base), remoteMap(ours), remoteMap(theirs)
 	var allNames []string
 	seenNames := map[string]bool{}
-	for _, r := range ours.Remotes {
+	for _, r := range append(append([]core.RemoteDecl(nil), ours...), theirs...) {
 		if !seenNames[r.Name] {
 			seenNames[r.Name] = true
 			allNames = append(allNames, r.Name)
 		}
 	}
-	for _, r := range theirs.Remotes {
-		if !seenNames[r.Name] {
-			seenNames[r.Name] = true
-			allNames = append(allNames, r.Name)
-		}
-	}
+	var out []core.RemoteDecl
 	for _, name := range allNames {
-		br, inB := baseR[name]
-		or, inO := oursR[name]
-		tr, inT := theirsR[name]
-		oChanged := inO != inB || (inO && or != br)
-		tChanged := inT != inB || (inT && tr != br)
-		switch {
-		case !oChanged && !tChanged:
-			if inO {
-				out.Remotes = append(out.Remotes, or)
-			}
-		case oChanged && !tChanged:
-			if inO {
-				out.Remotes = append(out.Remotes, or)
-			}
-		case !oChanged && tChanged:
-			if inT {
-				out.Remotes = append(out.Remotes, tr)
-			}
-		default:
-			if inO && inT && or == tr {
-				out.Remotes = append(out.Remotes, or)
-			} else if !inO && !inT {
-				// Both removed
-			} else if inO && inT && or.URL == tr.URL {
-				// hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd: if one commit descends from the other, use the later one
-				resolved := ResolvePartnerURL(top, or.URL)
-				cacheDir := PartnerCacheDir(gitCommonDir, resolved)
-				if gitx.IsAncestor(cacheDir, or.Commit, tr.Commit) {
-					out.Remotes = append(out.Remotes, tr)
-				} else if gitx.IsAncestor(cacheDir, tr.Commit, or.Commit) {
-					out.Remotes = append(out.Remotes, or)
-				} else {
-					return nil, fmt.Errorf("conflicting declarations for partner %q", name)
-				}
-			} else {
-				return nil, fmt.Errorf("conflicting declarations for partner %q", name)
-			}
+		merged, keep, err := mergeSingleRemote(top, gitCommonDir, name, baseR, oursR, theirsR)
+		if err != nil {
+			return nil, err
+		}
+		if keep {
+			out = append(out, merged)
 		}
 	}
-
 	return out, nil
+}
+
+func mergeSingleRemote(top, gitCommonDir, name string, baseR, oursR, theirsR map[string]core.RemoteDecl) (core.RemoteDecl, bool, error) {
+	br, inB := baseR[name]
+	or, inO := oursR[name]
+	tr, inT := theirsR[name]
+	oChanged := inO != inB || (inO && or != br)
+	tChanged := inT != inB || (inT && tr != br)
+	if !tChanged {
+		return or, inO, nil
+	}
+	if !oChanged {
+		return tr, inT, nil
+	}
+	if inO && inT && or == tr {
+		return or, true, nil
+	}
+	if !inO && !inT {
+		return core.RemoteDecl{}, false, nil
+	}
+	if inO && inT && or.URL == tr.URL {
+		cacheDir := PartnerCacheDir(gitCommonDir, ResolvePartnerURL(top, or.URL))
+		if gitx.IsAncestor(cacheDir, or.Commit, tr.Commit) {
+			return tr, true, nil
+		}
+		if gitx.IsAncestor(cacheDir, tr.Commit, or.Commit) {
+			return or, true, nil
+		}
+	}
+	return core.RemoteDecl{}, false, fmt.Errorf("conflicting declarations for partner %q", name)
 }
 
 func groupSet(groups [][]string) map[string][]string {
@@ -429,59 +387,16 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		r, rerr := Open(top)
 		return "", r, nil, rerr
 	}
-
 	if plan.FastForward {
-		// Validate target commit integrity and history soundness before fast-forwarding (ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611, pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57)
-		if plan.TheirsRepo != nil {
-			chk := plan.TheirsRepo.Check()
-			if chk.HasBlockingErrors() {
-				return "", nil, nil, &FindingsError{
-					Message:  fmt.Sprintf("incoming commit has integrity errors: %s", chk.Errors[0].Message),
-					Findings: chk.Errors,
-				}
-			}
-		}
-		hRep, herr := AnalyzeHistory(top, gitCommonDir, plan.TheirsCommit, plan.BaseCommit)
-		if herr != nil {
-			return "", nil, nil, herr
-		}
-		if len(hRep.Errors) > 0 {
-			return "", nil, nil, &FindingsError{
-				Message:  fmt.Sprintf("incoming history is not sound: %s", hRep.Errors[0].Message),
-				Findings: hRep.Errors,
-			}
-		}
-		// Fast-forward current branch to theirsCommit (no merge commit)
-		if gitx.IsInterrupted() {
-			return "", nil, nil, gitx.ErrInterrupted
-		}
-		if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
-			return "", nil, nil, err
-		}
-		after, err = Open(top)
-		if err != nil {
-			return "", nil, nil, err
-		}
-		return plan.TheirsCommit, after, plan.Notices, nil
+		return executeFastForwardMerge(top, gitCommonDir, plan)
 	}
-
-	// Verify all conflicts have decisions
-	for _, c := range plan.Conflicts {
-		if _, ok := decisions[c.ID]; !ok {
-			return "", nil, nil, fmt.Errorf("conflict on requirement %s has no decision", c.ID)
-		}
-	}
-	for _, tc := range plan.TermConflicts {
-		if _, ok := termDecisions[tc.Hash]; !ok {
-			return "", nil, nil, fmt.Errorf("conflict on term %q has no decision", tc.Mine.Term.Term)
-		}
+	if err := verifyMergeDecisions(plan, decisions, termDecisions); err != nil {
+		return "", nil, nil, err
 	}
 
 	// Compute and validate the entire merge out-of-tree so a failed merge never
-	// touches the working tree, index, or HEAD (vvmtmygnmxvgpqnq:4ae4ca9d6aafdae00953e3ba0648504a60332030559cb919a5e53728fa2571e6, gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f, ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611).
-
-	// 1. Write all merged Shall files into a temporary staging directory and validate them.
-	stagingDir, err := os.MkdirTemp("", "shall-merge-stage-*")
+	// touches the working tree, index, or HEAD (vvmtmygnmxvgpqnq, gknnrshnyqtjqqkp, ggtwgzmmgqshyznz).
+	stagingDir, err := stageAndValidateMergeFiles(top, gitCommonDir, plan, decisions, termDecisions, author, agent, now)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -490,96 +405,15 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		_ = os.RemoveAll(stagingDir)
 	}()
 
-	if err := writeMergedShallFiles(stagingDir, plan, decisions, termDecisions, author, agent, now); err != nil {
-		return "", nil, nil, err
-	}
-
-	stagedRepo, err := LoadFromStore(&FSStore{Root: stagingDir}, top, gitCommonDir, false)
+	mergedTreeOID, err := computeNonShallMergedTree(top, plan.OursCommit, plan.TheirsCommit)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	chk := stagedRepo.Check()
-	if chk.HasBlockingErrors() {
-		return "", nil, nil, &FindingsError{
-			Message:  fmt.Sprintf("merge result has integrity errors: %s", chk.Errors[0].Message),
-			Findings: chk.Errors,
-		}
-	}
-
-	// 2. Compute the 3-way Git tree merge in memory/object-DB and detect non-Shall conflicts (qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221).
-	mtOut, mtErr := gitx.Run(top, nil, "merge-tree", "--write-tree", "--name-only", plan.OursCommit, plan.TheirsCommit)
-	if mtErr != nil {
-		var exitErr *exec.ExitError
-		if !errors.As(mtErr, &exitErr) || exitErr.ExitCode() != 1 {
-			return "", nil, nil, mtErr
-		}
-	}
-	mtLines := strings.Split(strings.TrimRight(mtOut, "\r\n"), "\n")
-	if len(mtLines) == 0 || strings.TrimSpace(mtLines[0]) == "" {
-		return "", nil, nil, fmt.Errorf("unexpected git merge-tree output")
-	}
-	mergedTreeOID := strings.TrimSpace(mtLines[0])
-	if mtErr != nil {
-		var nonShallConflicts []string
-		for _, f := range mtLines[1:] {
-			if f == "" {
-				break // blank line separates conflicted path list from informational messages
-			}
-			if !isShallPath(f) {
-				nonShallConflicts = append(nonShallConflicts, f)
-			}
-		}
-		if len(nonShallConflicts) > 0 {
-			return "", nil, nil, fmt.Errorf("non-Shall file conflicts: %s", strings.Join(nonShallConflicts, ", "))
-		}
-	}
-
-	// 3. Build the final tree in a temporary Git index: merged non-Shall files + validated Shall files.
-	tmpIdxDir, err := os.MkdirTemp("", "shall-merge-idx-*")
+	finalTreeOID, err := buildMergedCommitTree(top, mergedTreeOID, stagingDir)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	defer func() {
-		//nolint:errcheck // best-effort cleanup of temporary index directory
-		_ = os.RemoveAll(tmpIdxDir)
-	}()
-	tmpIdx := filepath.Join(tmpIdxDir, "index")
-	idxEnv := []string{"GIT_INDEX_FILE=" + tmpIdx}
 
-	if _, err := gitx.Run(top, idxEnv, "read-tree", mergedTreeOID); err != nil {
-		return "", nil, nil, err
-	}
-	rmArgs := append([]string{"rm", "-f", "-r", "--cached", "--ignore-unmatch", "--"}, gitx.ShallPaths...)
-	if _, err := gitx.Run(top, idxEnv, rmArgs...); err != nil {
-		return "", nil, nil, err
-	}
-
-	absGitDirOut, err := gitx.Run(top, nil, "rev-parse", "--absolute-git-dir")
-	if err != nil {
-		return "", nil, nil, err
-	}
-	absGitDir := strings.TrimSpace(absGitDirOut)
-
-	var existingShall []string
-	for _, sp := range gitx.ShallPaths {
-		if _, statErr := os.Stat(filepath.Join(stagingDir, sp)); statErr == nil {
-			existingShall = append(existingShall, sp)
-		}
-	}
-	if len(existingShall) > 0 {
-		addArgs := append([]string{"--git-dir=" + absGitDir, "--work-tree=" + stagingDir, "add", "-A", "--"}, existingShall...)
-		if _, err := gitx.Run(stagingDir, idxEnv, addArgs...); err != nil {
-			return "", nil, nil, err
-		}
-	}
-
-	finalTreeOut, err := gitx.Run(top, idxEnv, "write-tree")
-	if err != nil {
-		return "", nil, nil, err
-	}
-	finalTreeOID := strings.TrimSpace(finalTreeOut)
-
-	// 4. Create the merge commit in Git's object DB without touching HEAD or the working tree.
 	dateStr := now.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	commitEnv := []string{
 		"SHALL_COMMIT=1",
@@ -592,7 +426,6 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	}
 	newHead := strings.TrimSpace(newHeadOut)
 
-	// 5. Verify history soundness from baseCommit to newHead before updating HEAD (pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57).
 	hRep, herr := AnalyzeHistory(top, gitCommonDir, newHead, plan.BaseCommit)
 	if herr != nil {
 		return "", nil, nil, herr
@@ -604,20 +437,163 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		}
 	}
 
-	// 6. Advance current branch via fast-forward to newHead; preserves all dirty foreign files.
 	if gitx.IsInterrupted() {
 		return "", nil, nil, gitx.ErrInterrupted
 	}
 	if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", newHead); err != nil {
 		return "", nil, nil, err
 	}
-
 	after, err = Open(top)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	notices = append(notices, plan.Notices...)
-	return newHead, after, notices, nil
+	return newHead, after, append([]Finding(nil), plan.Notices...), nil
+}
+
+func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string, *Repository, []Finding, error) {
+	if plan.TheirsRepo != nil {
+		chk := plan.TheirsRepo.Check()
+		if chk.HasBlockingErrors() {
+			return "", nil, nil, &FindingsError{
+				Message:  fmt.Sprintf("incoming commit has integrity errors: %s", chk.Errors[0].Message),
+				Findings: chk.Errors,
+			}
+		}
+	}
+	hRep, herr := AnalyzeHistory(top, gitCommonDir, plan.TheirsCommit, plan.BaseCommit)
+	if herr != nil {
+		return "", nil, nil, herr
+	}
+	if len(hRep.Errors) > 0 {
+		return "", nil, nil, &FindingsError{
+			Message:  fmt.Sprintf("incoming history is not sound: %s", hRep.Errors[0].Message),
+			Findings: hRep.Errors,
+		}
+	}
+	if gitx.IsInterrupted() {
+		return "", nil, nil, gitx.ErrInterrupted
+	}
+	if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
+		return "", nil, nil, err
+	}
+	after, err := Open(top)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return plan.TheirsCommit, after, plan.Notices, nil
+}
+
+func verifyMergeDecisions(plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision) error {
+	for _, c := range plan.Conflicts {
+		if _, ok := decisions[c.ID]; !ok {
+			return fmt.Errorf("conflict on requirement %s has no decision", c.ID)
+		}
+	}
+	for _, tc := range plan.TermConflicts {
+		if _, ok := termDecisions[tc.Hash]; !ok {
+			return fmt.Errorf("conflict on term %q has no decision", tc.Mine.Term.Term)
+		}
+	}
+	return nil
+}
+
+func stageAndValidateMergeFiles(top, gitCommonDir string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) (string, error) {
+	stagingDir, err := os.MkdirTemp("", "shall-merge-stage-*")
+	if err != nil {
+		return "", err
+	}
+	if err := writeMergedShallFiles(stagingDir, plan, decisions, termDecisions, author, agent, now); err != nil {
+		//nolint:errcheck // best-effort cleanup on merge staging failure
+		_ = os.RemoveAll(stagingDir)
+		return "", err
+	}
+	stagedRepo, err := LoadFromStore(&FSStore{Root: stagingDir}, top, gitCommonDir, false)
+	if err != nil {
+		//nolint:errcheck // best-effort cleanup on merge staging failure
+		_ = os.RemoveAll(stagingDir)
+		return "", err
+	}
+	chk := stagedRepo.Check()
+	if chk.HasBlockingErrors() {
+		//nolint:errcheck // best-effort cleanup on merge validation failure
+		_ = os.RemoveAll(stagingDir)
+		return "", &FindingsError{
+			Message:  fmt.Sprintf("merge result has integrity errors: %s", chk.Errors[0].Message),
+			Findings: chk.Errors,
+		}
+	}
+	return stagingDir, nil
+}
+
+func computeNonShallMergedTree(top, oursCommit, theirsCommit string) (string, error) {
+	mtOut, mtErr := gitx.Run(top, nil, "merge-tree", "--write-tree", "--name-only", oursCommit, theirsCommit)
+	if mtErr != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(mtErr, &exitErr) || exitErr.ExitCode() != 1 {
+			return "", mtErr
+		}
+	}
+	mtLines := strings.Split(strings.TrimRight(mtOut, "\r\n"), "\n")
+	if len(mtLines) == 0 || strings.TrimSpace(mtLines[0]) == "" {
+		return "", fmt.Errorf("unexpected git merge-tree output")
+	}
+	mergedTreeOID := strings.TrimSpace(mtLines[0])
+	if mtErr != nil {
+		var nonShallConflicts []string
+		for _, f := range mtLines[1:] {
+			if f == "" {
+				break
+			}
+			if !isShallPath(f) {
+				nonShallConflicts = append(nonShallConflicts, f)
+			}
+		}
+		if len(nonShallConflicts) > 0 {
+			return "", fmt.Errorf("non-Shall file conflicts: %s", strings.Join(nonShallConflicts, ", "))
+		}
+	}
+	return mergedTreeOID, nil
+}
+
+func buildMergedCommitTree(top, mergedTreeOID, stagingDir string) (string, error) {
+	tmpIdxDir, err := os.MkdirTemp("", "shall-merge-idx-*")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		//nolint:errcheck // best-effort cleanup of temporary index directory
+		_ = os.RemoveAll(tmpIdxDir)
+	}()
+	idxEnv := []string{"GIT_INDEX_FILE=" + filepath.Join(tmpIdxDir, "index")}
+
+	if _, err := gitx.Run(top, idxEnv, "read-tree", mergedTreeOID); err != nil {
+		return "", err
+	}
+	rmArgs := append([]string{"rm", "-f", "-r", "--cached", "--ignore-unmatch", "--"}, gitx.ShallPaths...)
+	if _, err := gitx.Run(top, idxEnv, rmArgs...); err != nil {
+		return "", err
+	}
+	absGitDirOut, err := gitx.Run(top, nil, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+	var existingShall []string
+	for _, sp := range gitx.ShallPaths {
+		if _, statErr := os.Stat(filepath.Join(stagingDir, sp)); statErr == nil {
+			existingShall = append(existingShall, sp)
+		}
+	}
+	if len(existingShall) > 0 {
+		addArgs := append([]string{"--git-dir=" + strings.TrimSpace(absGitDirOut), "--work-tree=" + stagingDir, "add", "-A", "--"}, existingShall...)
+		if _, err := gitx.Run(stagingDir, idxEnv, addArgs...); err != nil {
+			return "", err
+		}
+	}
+	finalTreeOut, err := gitx.Run(top, idxEnv, "write-tree")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(finalTreeOut), nil
 }
 
 func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {
@@ -716,78 +692,17 @@ func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictD
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return "", err
 	}
-	copySideAssets := func(lr *LoadedReq) error {
-		if lr == nil {
-			return nil
-		}
-		verDir := filepath.Join(dst, "versions")
-		if err := os.MkdirAll(verDir, 0755); err != nil {
-			return fmt.Errorf("create versions dir for %s: %w", id, err)
-		}
-		for vh, vc := range lr.Versions {
-			if err := os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644); err != nil {
-				return fmt.Errorf("write version %s for %s: %w", vh, id, err)
-			}
-		}
-		if entries, err := lr.Store.ListDir("requirements/" + id + "/attachments"); err == nil && len(entries) > 0 {
-			attDir := filepath.Join(dst, "attachments")
-			if err := os.MkdirAll(attDir, 0755); err != nil {
-				return fmt.Errorf("create attachments dir for %s: %w", id, err)
-			}
-			for _, e := range entries {
-				b, err := lr.Store.ReadFile("requirements/" + id + "/attachments/" + e.Name)
-				if err != nil {
-					return err
-				}
-				if err := os.WriteFile(filepath.Join(attDir, e.Name), b, 0644); err != nil {
-					return fmt.Errorf("write attachment %s for %s: %w", e.Name, id, err)
-				}
-			}
-		}
-		return nil
-	}
-	if err := copySideAssets(oLR); err != nil {
+	if err := copyConflictSideAssets(dst, id, oLR); err != nil {
 		return "", err
 	}
-	if err := copySideAssets(tLR); err != nil {
+	if err := copyConflictSideAssets(dst, id, tLR); err != nil {
 		return "", err
 	}
 
-	var combinedLog []core.LogEntry
-	seenLog := map[string]bool{}
-	for _, e := range oLR.Log {
-		combinedLog = append(combinedLog, e)
-		seenLog[e.ID] = true
-	}
-	for _, e := range tLR.Log {
-		if !seenLog[e.ID] {
-			combinedLog = append(combinedLog, e)
-			seenLog[e.ID] = true
-		}
-	}
-
-	newVer, err := dec.Req.Content.Version()
+	combinedLog, newVer, eid, err := buildConflictMergeLog(oLR, tLR, dec, author, agent, now)
 	if err != nil {
 		return "", err
 	}
-	setMap, linkAdd, linkRemove := diffForMergeEntry(oLR.Req, dec.Req)
-	mergeEntry := core.LogEntry{
-		Prev:       []string{oLR.HeadID, tLR.HeadID},
-		Version:    newVer,
-		Date:       now,
-		Author:     author,
-		Agent:      agent,
-		Message:    dec.Message,
-		LinkAdd:    linkAdd,
-		LinkRemove: linkRemove,
-		Set:        setMap,
-	}
-	eid, err := mergeEntry.ComputeID()
-	if err != nil {
-		return "", err
-	}
-	mergeEntry.ID = eid
-	combinedLog = append(combinedLog, mergeEntry)
 
 	namedEarlier := false
 	for _, e := range combinedLog[:len(combinedLog)-1] {
@@ -809,6 +724,72 @@ func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictD
 		return "", err
 	}
 	return eid, nil
+}
+
+func copyConflictSideAssets(dst, id string, lr *LoadedReq) error {
+	if lr == nil {
+		return nil
+	}
+	verDir := filepath.Join(dst, "versions")
+	if err := os.MkdirAll(verDir, 0755); err != nil {
+		return fmt.Errorf("create versions dir for %s: %w", id, err)
+	}
+	for vh, vc := range lr.Versions {
+		if err := os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644); err != nil {
+			return fmt.Errorf("write version %s for %s: %w", vh, id, err)
+		}
+	}
+	entries, err := lr.Store.ListDir("requirements/" + id + "/attachments")
+	if err != nil || len(entries) == 0 {
+		return nil
+	}
+	attDir := filepath.Join(dst, "attachments")
+	if err := os.MkdirAll(attDir, 0755); err != nil {
+		return fmt.Errorf("create attachments dir for %s: %w", id, err)
+	}
+	for _, e := range entries {
+		b, err := lr.Store.ReadFile("requirements/" + id + "/attachments/" + e.Name)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(attDir, e.Name), b, 0644); err != nil {
+			return fmt.Errorf("write attachment %s for %s: %w", e.Name, id, err)
+		}
+	}
+	return nil
+}
+
+func buildConflictMergeLog(oLR, tLR *LoadedReq, dec ConflictDecision, author, agent string, now time.Time) ([]core.LogEntry, string, string, error) {
+	var combinedLog []core.LogEntry
+	seenLog := map[string]bool{}
+	for _, e := range append(append([]core.LogEntry(nil), oLR.Log...), tLR.Log...) {
+		if !seenLog[e.ID] {
+			combinedLog = append(combinedLog, e)
+			seenLog[e.ID] = true
+		}
+	}
+	newVer, err := dec.Req.Content.Version()
+	if err != nil {
+		return nil, "", "", err
+	}
+	setMap, linkAdd, linkRemove := diffForMergeEntry(oLR.Req, dec.Req)
+	mergeEntry := core.LogEntry{
+		Prev:       []string{oLR.HeadID, tLR.HeadID},
+		Version:    newVer,
+		Date:       now,
+		Author:     author,
+		Agent:      agent,
+		Message:    dec.Message,
+		LinkAdd:    linkAdd,
+		LinkRemove: linkRemove,
+		Set:        setMap,
+	}
+	eid, err := mergeEntry.ComputeID()
+	if err != nil {
+		return nil, "", "", err
+	}
+	mergeEntry.ID = eid
+	return append(combinedLog, mergeEntry), newVer, eid, nil
 }
 
 func writeMergedRequirements(top string, plan *MergePlan, decisions map[string]ConflictDecision, author, agent string, now time.Time) ([]core.IndexEntry, map[string]*core.Requirement, error) {
@@ -869,42 +850,10 @@ func writeMergedRequirements(top string, plan *MergePlan, decisions map[string]C
 func writeMergedConfigAndIndex(top string, plan *MergePlan, mergedReqs map[string]*core.Requirement, indexEntries []core.IndexEntry) error {
 	cfg := plan.MergedConfig
 	for _, req := range mergedReqs {
-		if req == nil {
-			continue
-		}
-		if len(req.Group) > 0 && !cfg.HasGroup(req.Group) {
-			for i := 1; i <= len(req.Group); i++ {
-				sub := req.Group[:i]
-				if !cfg.HasGroup(sub) {
-					cfg.Groups = append(cfg.Groups, append([]string(nil), sub...))
-				}
-			}
-		}
-		for _, l := range req.Labels {
-			if !cfg.HasLabel(l) {
-				cfg.Labels = append(cfg.Labels, l)
-			}
-		}
-		for k := range req.Custom {
-			if _, ok := cfg.Fields[k]; !ok {
-				if f, ok := plan.OursRepo.Config.Fields[k]; ok {
-					cfg.Fields[k] = f
-				} else if f, ok := plan.TheirsRepo.Config.Fields[k]; ok {
-					cfg.Fields[k] = f
-				}
-			}
-		}
-		for k := range req.Content.Custom {
-			if _, ok := cfg.Fields[k]; !ok {
-				if f, ok := plan.OursRepo.Config.Fields[k]; ok {
-					cfg.Fields[k] = f
-				} else if f, ok := plan.TheirsRepo.Config.Fields[k]; ok {
-					cfg.Fields[k] = f
-				}
-			}
+		if req != nil {
+			ensureReqDeclarationsInConfig(cfg, req, plan.OursRepo.Config, plan.TheirsRepo.Config)
 		}
 	}
-
 	cfgBytes, err := core.FormatConfig(cfg)
 	if err != nil {
 		return err
@@ -913,6 +862,36 @@ func writeMergedConfigAndIndex(top string, plan *MergePlan, mergedReqs map[strin
 		return err
 	}
 	return os.WriteFile(filepath.Join(top, "shall.index"), core.FormatIndex(indexEntries), 0644)
+}
+
+func ensureReqDeclarationsInConfig(cfg *core.Config, req *core.Requirement, oursCfg, theirsCfg *core.Config) {
+	if len(req.Group) > 0 && !cfg.HasGroup(req.Group) {
+		for i := 1; i <= len(req.Group); i++ {
+			if sub := req.Group[:i]; !cfg.HasGroup(sub) {
+				cfg.Groups = append(cfg.Groups, append([]string(nil), sub...))
+			}
+		}
+	}
+	for _, l := range req.Labels {
+		if !cfg.HasLabel(l) {
+			cfg.Labels = append(cfg.Labels, l)
+		}
+	}
+	ensureCustomFieldDecls(cfg, req.Custom, oursCfg, theirsCfg)
+	ensureCustomFieldDecls(cfg, req.Content.Custom, oursCfg, theirsCfg)
+}
+
+func ensureCustomFieldDecls(cfg *core.Config, fields map[string]any, oursCfg, theirsCfg *core.Config) {
+	for k := range fields {
+		if _, ok := cfg.Fields[k]; ok {
+			continue
+		}
+		if f, ok := oursCfg.Fields[k]; ok {
+			cfg.Fields[k] = f
+		} else if f, ok := theirsCfg.Fields[k]; ok {
+			cfg.Fields[k] = f
+		}
+	}
 }
 
 func writeMergedTerms(top string, plan *MergePlan, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {

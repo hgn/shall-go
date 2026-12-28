@@ -177,36 +177,9 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 		}
 	}
 
-	// Read requirements/
-	if entries, err := store.ListDir("requirements"); err == nil {
-		for _, e := range entries {
-			if !e.IsDir || !core.IsValidReqID(e.Name) {
-				continue
-			}
-			lr := loadSingleRequirement(store, e.Name)
-			r.Reqs[e.Name] = lr
-		}
-	}
-
-	// Read terms/
-	if entries, err := store.ListDir("terms"); err == nil {
-		for _, e := range entries {
-			if e.IsDir || !strings.HasSuffix(e.Name, ".toml") {
-				continue
-			}
-			h := strings.TrimSuffix(e.Name, ".toml")
-			if !core.IsValidHash(h) {
-				continue
-			}
-			lt := &LoadedTerm{Hash: h}
-			if b, rerr := store.ReadFile("terms/" + e.Name); rerr == nil {
-				if parsed, perr := core.ParseTerm(b); perr == nil {
-					lt.Term = parsed
-				}
-			}
-			r.Terms[h] = lt
-		}
-	}
+	// Read requirements/ and terms/
+	r.loadReqsFromStore(store)
+	r.loadTermsFromStore(store)
 
 	// Read snapshots/
 	r.Snapshots = loadSnapshotsFromStore(store)
@@ -218,6 +191,42 @@ func LoadFromStore(store FileStore, root, gitCommonDir string, skipPartners bool
 	}
 
 	return r, nil
+}
+
+func (r *Repository) loadReqsFromStore(store FileStore) {
+	entries, err := store.ListDir("requirements")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir || !core.IsValidReqID(e.Name) {
+			continue
+		}
+		r.Reqs[e.Name] = loadSingleRequirement(store, e.Name)
+	}
+}
+
+func (r *Repository) loadTermsFromStore(store FileStore) {
+	entries, err := store.ListDir("terms")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir || !strings.HasSuffix(e.Name, ".toml") {
+			continue
+		}
+		h := strings.TrimSuffix(e.Name, ".toml")
+		if !core.IsValidHash(h) {
+			continue
+		}
+		lt := &LoadedTerm{Hash: h}
+		if b, rerr := store.ReadFile("terms/" + e.Name); rerr == nil {
+			if parsed, perr := core.ParseTerm(b); perr == nil {
+				lt.Term = parsed
+			}
+		}
+		r.Terms[h] = lt
+	}
 }
 
 func (r *Repository) loadPartners(remotes []core.RemoteDecl, baseDir, gitCommonDir string, visited map[string]bool) {
@@ -311,51 +320,70 @@ func loadSingleRequirement(store FileStore, id string) *LoadedReq {
 		Versions: make(map[string]core.Content),
 		Store:    store,
 	}
-	reqPath := "requirements/" + id + "/requirement.toml"
-	if b, err := store.ReadFile(reqPath); err == nil {
-		req, perr := core.ParseRequirement(b)
-		if perr != nil {
-			// Fall back to lenient parse so show/list can still output the requirement and report errors (gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497)
-			if lenientReq, lerr := core.ParseRequirementLenient(b, id); lerr == nil {
-				req = lenientReq
-			}
-		}
-		if req != nil {
-			lr.Req = req
-			if v, err := req.Content.Version(); err == nil {
-				lr.Version = v
-				lr.Versions[v] = req.Content
-			}
-		}
-	}
-
-	logPath := "requirements/" + id + "/log.toml"
-	if b, err := store.ReadFile(logPath); err == nil {
-		if entries, err := core.ParseLog(b); err == nil {
-			lr.Log = entries
-			if len(entries) > 0 {
-				head := entries[len(entries)-1]
-				lr.HeadID = head.ID
-				lr.Modified = head.Date
-			}
-		}
-	}
-
-	verDir := "requirements/" + id + "/versions"
-	if entries, err := store.ListDir(verDir); err == nil {
-		for _, e := range entries {
-			if e.IsDir || !strings.HasSuffix(e.Name, ".toml") {
-				continue
-			}
-			h := strings.TrimSuffix(e.Name, ".toml")
-			if b, err := store.ReadFile(verDir + "/" + e.Name); err == nil {
-				if c, err := core.ParseVersionFile(b); err == nil {
-					lr.Versions[h] = c
-				}
-			}
-		}
-	}
+	loadReqFileInto(store, id, lr)
+	loadLogFileInto(store, id, lr)
+	loadVersionFilesInto(store, id, lr)
 	return lr
+}
+
+func loadReqFileInto(store FileStore, id string, lr *LoadedReq) {
+	b, err := store.ReadFile("requirements/" + id + "/requirement.toml")
+	if err != nil {
+		return
+	}
+	req, perr := core.ParseRequirement(b)
+	if perr != nil {
+		// Fall back to lenient parse so show/list can still output the requirement and report errors (gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497)
+		if lenientReq, lerr := core.ParseRequirementLenient(b, id); lerr == nil {
+			req = lenientReq
+		}
+	}
+	if req == nil {
+		return
+	}
+	lr.Req = req
+	if v, err := req.Content.Version(); err == nil {
+		lr.Version = v
+		lr.Versions[v] = req.Content
+	}
+}
+
+func loadLogFileInto(store FileStore, id string, lr *LoadedReq) {
+	b, err := store.ReadFile("requirements/" + id + "/log.toml")
+	if err != nil {
+		return
+	}
+	entries, err := core.ParseLog(b)
+	if err != nil {
+		return
+	}
+	lr.Log = entries
+	if len(entries) > 0 {
+		head := entries[len(entries)-1]
+		lr.HeadID = head.ID
+		lr.Modified = head.Date
+	}
+}
+
+func loadVersionFilesInto(store FileStore, id string, lr *LoadedReq) {
+	verDir := "requirements/" + id + "/versions"
+	entries, err := store.ListDir(verDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir || !strings.HasSuffix(e.Name, ".toml") {
+			continue
+		}
+		h := strings.TrimSuffix(e.Name, ".toml")
+		b, err := store.ReadFile(verDir + "/" + e.Name)
+		if err != nil {
+			continue
+		}
+		if c, err := core.ParseVersionFile(b); err == nil {
+			lr.Versions[h] = c
+		}
+	}
 }
 
 func loadSingleSnapshot(store FileStore, dirName string) *LoadedSnapshot {

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -29,7 +28,7 @@ func TestRemotePartners(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &pNew)
+	mustUnmarshal(t, []byte(out), &pNew)
 	partnerReqID := pNew.Changed[0].ID
 
 	mainDir := initTestRepo(t)
@@ -55,13 +54,13 @@ func TestRemotePartners(t *testing.T) {
 	validateJSONSchema(t, "error", []byte(out))
 
 	// Create local req and link to partner req
-	code, out, _ = runCLI(t, mainDir, "", "new", "--text", "Local req", "-m", "local", "--json")
+	_, out, _ = runCLI(t, mainDir, "", "new", "--text", "Local req", "-m", "local", "--json")
 	var lNew struct {
 		Changed []struct {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &lNew)
+	mustUnmarshal(t, []byte(out), &lNew)
 	localID := lNew.Changed[0].ID
 
 	code, out, _ = runCLI(t, mainDir, "", "link", localID, "depends-on", partnerReqID, "-m", "depend on partner", "--json")
@@ -118,7 +117,7 @@ func TestCloneSyncAndConflicts(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &newR)
+	mustUnmarshal(t, []byte(out), &newR)
 	sharedID := newR.Changed[0].ID
 
 	code, out, errOut := runCLI(t, copyA, "", "sync", originDir, "--json")
@@ -221,13 +220,13 @@ func TestPlumbingCommands(t *testing.T) {
 	}
 
 	// Create one existing requirement
-	code, out, _ = runCLI(t, dir, "", "new", "--text", "Base req", "-m", "base", "--json")
+	_, out, _ = runCLI(t, dir, "", "new", "--text", "Base req", "-m", "base", "--json")
 	var baseR struct {
 		Changed []struct {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &baseR)
+	mustUnmarshal(t, []byte(out), &baseR)
 	baseID := baseR.Changed[0].ID
 
 	// Batch apply: comment, empty line, modify twice (same req -> 1 log entry!), and new with multiline quoted text
@@ -245,13 +244,13 @@ new --text 'Created in batch'
 	validateJSONSchema(t, "plumbing-apply", []byte(out))
 
 	// Verify baseID has only 2 log entries (initial + 1 batch entry)
-	code, out, _ = runCLI(t, dir, "", "show", baseID, "--log", "--json")
+	_, out, _ = runCLI(t, dir, "", "show", baseID, "--log", "--json")
 	var showR struct {
 		Requirement struct {
 			Log []any `json:"log"`
 		} `json:"requirement"`
 	}
-	_ = json.Unmarshal([]byte(out), &showR)
+	mustUnmarshal(t, []byte(out), &showR)
 	if len(showR.Requirement.Log) != 2 {
 		t.Errorf("expected 2 log entries after batch modify, got %d", len(showR.Requirement.Log))
 	}
@@ -265,7 +264,7 @@ new --text 'Created in batch'
 	var brList struct {
 		Current string `json:"current"`
 	}
-	_ = json.Unmarshal([]byte(out), &brList)
+	mustUnmarshal(t, []byte(out), &brList)
 	mainBranch := brList.Current
 
 	code, out, _ = runCLI(t, dir, "", "plumbing", "branch", "feature", "--json")
@@ -285,8 +284,8 @@ new --text 'Created in batch'
 
 	// Plumbing fetch & push with a bare origin
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
-	_, _ = gitx.Run(dir, nil, "remote", "add", "origin", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, dir, "remote", "add", "origin", originDir)
 
 	code, out, errOut = runCLI(t, dir, "", "plumbing", "push", "--json")
 	if code != 0 {

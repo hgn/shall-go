@@ -52,7 +52,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 
@@ -61,13 +61,13 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Hello")
 		attFile := filepath.Join(t.TempDir(), "a.txt")
-		_ = os.WriteFile(attFile, []byte("hello att\n"), 0644)
+		mustWriteFile(t, attFile, []byte("hello att\n"), 0644)
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "d", "--content", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
 		p := filepath.Join(dir, "requirements", id, "requirement.toml")
-		b, _ := os.ReadFile(p)
-		_ = os.WriteFile(p, append(b, []byte("\nunknown-key = \"x\"\n")...), 0644)
+		b := mustReadFile(t, p)
+		mustWriteFile(t, p, append(b, []byte("\nunknown-key = \"x\"\n")...), 0644)
 		errs := runCheck(t, dir)
 		if len(errs) != 1 || errs[0].Code != "format" {
 			t.Fatalf("expected 1 format error, got %d: %+v", len(errs), errs)
@@ -79,12 +79,12 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Hello")
 		attFile := filepath.Join(t.TempDir(), "a.txt")
-		_ = os.WriteFile(attFile, []byte("hello att\n"), 0644)
+		mustWriteFile(t, attFile, []byte("hello att\n"), 0644)
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "d", "--content", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
 		p := filepath.Join(dir, "requirements", id, "requirement.toml")
-		_ = os.WriteFile(p, []byte("not valid [ toml ===\n"), 0644)
+		mustWriteFile(t, p, []byte("not valid [ toml ===\n"), 0644)
 		errs := runCheck(t, dir)
 		if len(errs) != 1 || errs[0].Code != "format" {
 			t.Fatalf("expected 1 format error, got %d: %+v", len(errs), errs)
@@ -96,15 +96,15 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Hello")
 		attFile := filepath.Join(t.TempDir(), "a.txt")
-		_ = os.WriteFile(attFile, []byte("hello att\n"), 0644)
+		mustWriteFile(t, attFile, []byte("hello att\n"), 0644)
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "d", "--content", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
 		p := filepath.Join(dir, "requirements", id, "requirement.toml")
-		b, _ := os.ReadFile(p)
+		b := mustReadFile(t, p)
 		// Replace "Hello" with NFD "e\u0301"
 		s := strings.Replace(string(b), "Hello", "e\u0301", 1)
-		_ = os.WriteFile(p, []byte(s), 0644)
+		mustWriteFile(t, p, []byte(s), 0644)
 		errs := runCheck(t, dir)
 		if len(errs) != 1 || errs[0].Code != "format" {
 			t.Fatalf("expected 1 format error, got %d: %+v", len(errs), errs)
@@ -120,7 +120,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 			t.Fatalf("link failed: %d %s %s", code, out, errOut)
 		}
 		p := filepath.Join(dir, "requirements", id1, "requirement.toml")
-		b, _ := os.ReadFile(p)
+		b := mustReadFile(t, p)
 		// Duplicate the [[link]] block
 		s := string(b)
 		idx := strings.Index(s, "[[link]]")
@@ -128,7 +128,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 			t.Fatalf("expected [[link]] in requirement.toml:\n%s", s)
 		}
 		block := s[idx:]
-		_ = os.WriteFile(p, []byte(s+"\n"+block), 0644)
+		mustWriteFile(t, p, []byte(s+"\n"+block), 0644)
 		errs := runCheck(t, dir)
 		for _, e := range errs {
 			if e.Code == "log-replay" {
@@ -145,9 +145,9 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Original text")
 		p := filepath.Join(dir, "requirements", id, "requirement.toml")
-		b, _ := os.ReadFile(p)
+		b := mustReadFile(t, p)
 		s := strings.Replace(string(b), "Original text", "Tampered text", 1)
-		_ = os.WriteFile(p, []byte(s), 0644)
+		mustWriteFile(t, p, []byte(s), 0644)
 		errs := runCheck(t, dir)
 		if len(errs) != 1 || errs[0].Code != "log-replay" {
 			t.Fatalf("expected 1 log-replay error, got %d: %+v", len(errs), errs)
@@ -159,32 +159,32 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "With att")
 		attFile := filepath.Join(t.TempDir(), "spec.txt")
-		_ = os.WriteFile(attFile, []byte("attachment body\n"), 0644)
+		mustWriteFile(t, attFile, []byte("attachment body\n"), 0644)
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "spec", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
 		attDir := filepath.Join(dir, "requirements", id, "attachments")
-		entries, _ := os.ReadDir(attDir)
+		entries := mustReadDir(t, attDir)
 		if len(entries) != 1 {
 			t.Fatalf("expected 1 attachment file, got %d", len(entries))
 		}
 		// Corrupt the attachment file content
-		_ = os.WriteFile(filepath.Join(attDir, entries[0].Name()), []byte("corrupted\n"), 0644)
+		mustWriteFile(t, filepath.Join(attDir, entries[0].Name()), []byte("corrupted\n"), 0644)
 		errs := runCheck(t, dir)
 		if len(errs) != 1 || errs[0].Code != "attachment-hash" {
 			t.Fatalf("expected 1 attachment-hash error, got %d: %+v", len(errs), errs)
 		}
 		// Now replace with a wrong filename (valid 64-hex hash not referenced)
-		_ = os.Remove(filepath.Join(attDir, entries[0].Name()))
+		mustRemove(t, filepath.Join(attDir, entries[0].Name()))
 		wrongHash := strings.Repeat("a", 64)
-		_ = os.WriteFile(filepath.Join(attDir, wrongHash), []byte("wrong\n"), 0644)
+		mustWriteFile(t, filepath.Join(attDir, wrongHash), []byte("wrong\n"), 0644)
 		errs2 := runCheck(t, dir)
 		// Here the real attachment is missing AND wrongHash is unreferenced/corrupt;
 		// specifically check that a single wrong-content unreferenced file does not give BOTH attachment-hash AND format!
-		_ = os.Remove(filepath.Join(attDir, wrongHash))
+		mustRemove(t, filepath.Join(attDir, wrongHash))
 		// Restore original attachment and add one extra bogus file with valid 64-hex name
-		_ = os.WriteFile(filepath.Join(attDir, entries[0].Name()), []byte("attachment body\n"), 0644)
-		_ = os.WriteFile(filepath.Join(attDir, wrongHash), []byte("not matching hash\n"), 0644)
+		mustWriteFile(t, filepath.Join(attDir, entries[0].Name()), []byte("attachment body\n"), 0644)
+		mustWriteFile(t, filepath.Join(attDir, wrongHash), []byte("not matching hash\n"), 0644)
 		errs3 := runCheck(t, dir)
 		if len(errs3) != 1 {
 			t.Fatalf("expected 1 error for extra wrong file in attachments/, got %d: %+v", len(errs3), errs3)
@@ -200,10 +200,10 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 			t.Fatalf("snapshot failed: %d %s %s", code, out, errOut)
 		}
 		lp := filepath.Join(dir, "requirements", id, "log.toml")
-		b, _ := os.ReadFile(lp)
+		b := mustReadFile(t, lp)
 		// Corrupt the date field
 		s := strings.Replace(string(b), "date = 20", "date = \"not-a-date\" # 20", 1)
-		_ = os.WriteFile(lp, []byte(s), 0644)
+		mustWriteFile(t, lp, []byte(s), 0644)
 		errs := runCheck(t, dir)
 		for _, e := range errs {
 			if e.Code == "snapshot-ref" {
@@ -226,7 +226,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 			t.Fatalf("snapshot 2 failed: %d %s %s", code, out, errOut)
 		}
 		// Delete the requirement directory (leaving shall.index and both snapshots pointing to it)
-		_ = os.RemoveAll(filepath.Join(dir, "requirements", id))
+		mustRemoveAll(t, filepath.Join(dir, "requirements", id))
 		errs := runCheck(t, dir)
 		snapRefCount := 0
 		for _, e := range errs {
@@ -271,9 +271,9 @@ func TestDefaultCommitMessages4797c699(t *testing.T) {
 			t.Fatalf("new failed: %d %s %s", code, out, errOut)
 		}
 		// Break shall.toml in a bad commit
-		_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("broken = [\n"), 0644)
-		_, _ = gitx.Run(dir, nil, "add", "shall.toml")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "bad commit")
+		mustWriteFile(t, filepath.Join(dir, "shall.toml"), []byte("broken = [\n"), 0644)
+		mustGit(t, dir, "add", "shall.toml")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "bad commit")
 
 		code, out, errOut := runCLI(t, dir, "", "recover", "--json")
 		if code != 0 {
@@ -312,17 +312,17 @@ func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 	id1 := newReq(dirA, "Main req")
 	id2 := newReq(dirA, "Target A")
 	id3 := newReq(dirA, "Target B")
 
-	_, _ = gitx.Run(dirA, nil, "remote", "add", "origin", bare)
+	mustGit(t, dirA, "remote", "add", "origin", bare)
 	_, brOut, _ := runCLI(t, dirA, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 	if _, err := gitx.Run(dirA, nil, "push", "-u", "origin", br.Current); err != nil {
 		t.Fatal(err)
 	}
@@ -331,12 +331,12 @@ func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 	if code, out, errOut := runCLI(t, t.TempDir(), "", "clone", bare, dirB, "--json"); code != 0 {
 		t.Fatalf("clone failed: %d %s %s", code, out, errOut)
 	}
-	_, _ = gitx.Run(dirB, nil, "config", "user.name", "Test B")
-	_, _ = gitx.Run(dirB, nil, "config", "user.email", "b@example.com")
+	mustGit(t, dirB, "config", "user.name", "Test B")
+	mustGit(t, dirB, "config", "user.email", "b@example.com")
 
 	// Side B changes links, attachment, and custom field x-prio
 	attB := filepath.Join(t.TempDir(), "b.txt")
-	_ = os.WriteFile(attB, []byte("from B\n"), 0644)
+	mustWriteFile(t, attB, []byte("from B\n"), 0644)
 	if code, out, errOut := runCLI(t, dirB, "", "link", id1, "refines", id3, "-m", "link B", "--json"); code != 0 {
 		t.Fatalf("link B failed: %d %s %s", code, out, errOut)
 	}
@@ -352,7 +352,7 @@ func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 
 	// Side A changes links, attachment, and custom field x-prio differently
 	attA := filepath.Join(t.TempDir(), "a.txt")
-	_ = os.WriteFile(attA, []byte("from A\n"), 0644)
+	mustWriteFile(t, attA, []byte("from A\n"), 0644)
 	if code, out, errOut := runCLI(t, dirA, "", "link", id1, "refines", id2, "-m", "link A", "--json"); code != 0 {
 		t.Fatalf("link A failed: %d %s %s", code, out, errOut)
 	}
@@ -389,12 +389,12 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &r)
+	mustUnmarshal(t, []byte(out), &r)
 	id := r.Changed[0].ID
 
 	// Corrupt requirement.toml with invalid TOML
 	p := filepath.Join(dir, "requirements", id, "requirement.toml")
-	_ = os.WriteFile(p, []byte("invalid [ toml ===\n"), 0644)
+	mustWriteFile(t, p, []byte("invalid [ toml ===\n"), 0644)
 
 	code, out, _ = runCLI(t, dir, "", "show", id, "--json")
 	if code != 2 {

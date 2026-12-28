@@ -2,9 +2,7 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -61,10 +59,10 @@ func TestBuild5Requirements(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &newR)
+	mustUnmarshal(t, []byte(out), &newR)
 	id := newR.Changed[0].ID
 
-	code, out, _ = runCLI(t, dir, "", "show", id, "--json")
+	_, out, _ = runCLI(t, dir, "", "show", id, "--json")
 	if !strings.Contains(out, `"modified":"2026-05-01T12:34:56Z"`) {
 		t.Errorf("expected modified date from GIT_AUTHOR_DATE, got: %s", out)
 	}
@@ -74,7 +72,7 @@ func TestBuild5Requirements(t *testing.T) {
 	runCLI(t, dir, "", "modify", id, "--text", "Updated after s1", "-m", "v2")
 
 	// Current state has 2 versions -> omitted includes "versions"
-	code, out, _ = runCLI(t, dir, "", "show", id, "--json")
+	_, out, _ = runCLI(t, dir, "", "show", id, "--json")
 	if code != 0 || !strings.Contains(out, `"versions"`) {
 		t.Errorf("expected versions in omitted for current state: %s", out)
 	}
@@ -85,9 +83,9 @@ func TestBuild5Requirements(t *testing.T) {
 	}
 
 	// 5. No secondary findings when snapshot refs.txt hash is wrong (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
-	snapEntries, _ := os.ReadDir(filepath.Join(dir, "snapshots"))
+	snapEntries := mustReadDir(t, filepath.Join(dir, "snapshots"))
 	refsPath := filepath.Join(dir, "snapshots", snapEntries[0].Name(), "refs.txt")
-	_ = os.WriteFile(refsPath, []byte("not-valid-refs-at-all"), 0644)
+	mustWriteFile(t, refsPath, []byte("not-valid-refs-at-all"), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 {
 		t.Fatalf("expected exit 1 on tampered snapshot refs.txt, got %d", code)
@@ -97,15 +95,15 @@ func TestBuild5Requirements(t *testing.T) {
 			Code string `json:"code"`
 		} `json:"errors"`
 	}
-	_ = json.Unmarshal([]byte(out), &chkResp)
+	mustUnmarshal(t, []byte(out), &chkResp)
 	if len(chkResp.Errors) != 1 || chkResp.Errors[0].Code != "snapshot-hash" {
 		t.Errorf("expected exactly 1 snapshot-hash error (no secondary format/snapshot-ref), got: %s", out)
 	}
-	_, _ = gitx.Run(dir, nil, "checkout", "HEAD", "--", ".")
+	mustGit(t, dir, "checkout", "HEAD", "--", ".")
 
 	// 6. sync-needed on a new branch only counts commits in no origin branch (qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4)
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
 	code, _, errOut = runCLI(t, dir, "", "sync", originDir, "--json")
 	if code != 0 {
 		t.Fatalf("sync to origin failed: %d %s", code, errOut)
@@ -143,7 +141,10 @@ func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
 	author := "Perf Test <perf@example.org>"
 	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	cfgBytes, _ := core.FormatConfig(core.DefaultConfig())
+	cfgBytes, err := core.FormatConfig(core.DefaultConfig())
+	if err != nil {
+		t.Fatalf("FormatConfig: %v", err)
+	}
 	gaBytes := []byte("* -text\n")
 
 	var idxEntries []core.IndexEntry
@@ -176,7 +177,10 @@ func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
 				Text: fmt.Sprintf("Requirement number %d must hold.", i),
 			},
 		}
-		ver, _ := req.Content.Version()
+		ver, err := req.Content.Version()
+		if err != nil {
+			t.Fatalf("Version: %v", err)
+		}
 		entry := core.LogEntry{
 			Prev:    []string{},
 			Version: ver,
@@ -190,7 +194,10 @@ func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
 				"rationale": "",
 			},
 		}
-		eid, _ := entry.ComputeID()
+		eid, err := entry.ComputeID()
+		if err != nil {
+			t.Fatalf("ComputeID: %v", err)
+		}
 		entry.ID = eid
 		idxEntries = append(idxEntries, core.IndexEntry{ID: id, Head: eid})
 
@@ -205,7 +212,7 @@ func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
 		writeInline("shall.index", idxBytes)
 	}
 
-	cmd := exec.Command("git", "fast-import", "--quiet")
+	cmd := exec.CommandContext(t.Context(), "git", "fast-import", "--quiet")
 	cmd.Dir = dir
 	cmd.Stdin = &fi
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -252,7 +259,7 @@ func TestSafetyAndCheckRules(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &r)
+	mustUnmarshal(t, []byte(out), &r)
 	id := r.Changed[0].ID
 
 	// 1. Cannot remove group or label while used (kytzsswtzgzkjzgm:77712bff606f0387e6237fa257b6c80adc2ce04e9bdf7f51863c3357c1cfefa3)
@@ -264,16 +271,16 @@ func TestSafetyAndCheckRules(t *testing.T) {
 	}
 
 	// 2. Write command fails if Shall file has uncommitted changes (tnynxypggknktznh:981b0e4b101ba5709fa91de4eb81a17149ce404eef5e06fc34dc07e1356b94be)
-	_ = os.WriteFile(filepath.Join(dir, "requirements", "stray.txt"), []byte("x"), 0644)
+	mustWriteFile(t, filepath.Join(dir, "requirements", "stray.txt"), []byte("x"), 0644)
 	if code, _, _ := runCLI(t, dir, "", "new", "--text", "Blocked", "-m", "x", "--json"); code != 2 {
 		t.Errorf("expected exit 2 with untracked file in requirements/")
 	}
-	_ = os.Remove(filepath.Join(dir, "requirements", "stray.txt"))
+	mustRemove(t, filepath.Join(dir, "requirements", "stray.txt"))
 
 	// 3. Write command fails in invalid repository (snkvwyzqtvvpgrhg:31d516ea5271fb5eb92b48c0ee05d70ae15926f10c9cb68e5cdbcacbcb8f6bcc, khsthjxxkmmsnxtm:141d2f6a6133565d9f72cb9fd4e269ab89212b1235e264e9e5ed6ded60e40525)
-	_ = os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
-	_, _ = gitx.Run(dir, nil, "add", ".gitattributes")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "break repo")
+	mustWriteFile(t, filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
+	mustGit(t, dir, "add", ".gitattributes")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "break repo")
 	if code, _, _ := runCLI(t, dir, "", "new", "--text", "Blocked", "-m", "x", "--json"); code != 2 {
 		t.Errorf("expected exit 2 in invalid repository")
 	}
@@ -281,7 +288,7 @@ func TestSafetyAndCheckRules(t *testing.T) {
 
 	// 4. clone fails if directory exists and is not empty (jptthpmkgztpvgjq:158e8c2dfa6dca06f445f9a4b0a4ebd7d49e6994c02e61ee645204d076cae69d)
 	nonEmpty := t.TempDir()
-	_ = os.WriteFile(filepath.Join(nonEmpty, "keep.txt"), []byte("hi"), 0644)
+	mustWriteFile(t, filepath.Join(nonEmpty, "keep.txt"), []byte("hi"), 0644)
 	if code, _, _ := runCLI(t, t.TempDir(), "", "clone", dir, nonEmpty, "--json"); code != 2 {
 		t.Errorf("expected exit 2 cloning into non-empty directory")
 	}
@@ -294,32 +301,32 @@ func TestSafetyAndCheckRules(t *testing.T) {
 
 	// 6. sync fails if origin history is rewritten (zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb)
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
 	runCLI(t, dir, "", "sync", originDir)
 	// Force-push an unrelated commit to origin
-	_, _ = gitx.Run(otherRepo, nil, "push", "--force", originDir, "HEAD:refs/heads/master")
-	_, _ = gitx.Run(otherRepo, nil, "push", "--force", originDir, "HEAD:refs/heads/main")
+	mustGit(t, otherRepo, "push", "--force", originDir, "HEAD:refs/heads/master")
+	mustGit(t, otherRepo, "push", "--force", originDir, "HEAD:refs/heads/main")
 	if code, _, _ := runCLI(t, dir, "", "sync", "--json"); code != 2 {
 		t.Errorf("expected exit 2 when origin was rewritten")
 	}
 
 	// 7. show --attachment fails if file hash mismatches (rmhvsnywhswvkrhv:fce8b0811f505589d82b145df6206a0761a2ec83847b9d32845cbf5b025f5c2e)
 	attSrc := filepath.Join(t.TempDir(), "note.txt")
-	_ = os.WriteFile(attSrc, []byte("original"), 0644)
+	mustWriteFile(t, attSrc, []byte("original"), 0644)
 	runCLI(t, dir, "", "attach", id, attSrc, "--description", "Note", "-m", "att")
 	attDir := filepath.Join(dir, "requirements", id, "attachments")
-	attFiles, _ := os.ReadDir(attDir)
-	_ = os.WriteFile(filepath.Join(attDir, attFiles[0].Name()), []byte("corrupted"), 0644)
+	attFiles := mustReadDir(t, attDir)
+	mustWriteFile(t, filepath.Join(attDir, attFiles[0].Name()), []byte("corrupted"), 0644)
 	if code, _, _ := runCLI(t, dir, "", "show", id, "--attachment", "note"); code != 2 {
 		t.Errorf("expected exit 2 on corrupted attachment hash")
 	}
-	_, _ = gitx.Run(dir, nil, "checkout", "HEAD", "--", ".")
+	mustGit(t, dir, "checkout", "HEAD", "--", ".")
 
 	// 8. remote-missing reported by check, does NOT block write commands (gtyqngnxkwnxphwt:1c908647ff4de42d8bc34eb79a6c7a245ead2209c633a7672f1cb5737b9cc802, pqnsqsxsxsknpjsh:38acf8b64a100220100ab1dfc38aa0332644bb0a868c4c460c3dcd1c5581d564)
 	partnerDir := initTestRepo(t)
 	runCLI(t, dir, "", "remote", "add", "p1", partnerDir)
 	// Delete cached partner mirror
-	_ = os.RemoveAll(filepath.Join(dir, ".git", "shall", "partners"))
+	mustRemoveAll(t, filepath.Join(dir, ".git", "shall", "partners"))
 	code, out, _ := runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"remote-missing"`) {
 		t.Errorf("expected remote-missing error from check: code=%d out=%s", code, out)

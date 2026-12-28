@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +23,7 @@ func FuzzCompileCELFilter(f *testing.F) {
 		if err != nil {
 			return
 		}
-		_, _ = fn(map[string]any{
+		if _, err := fn(map[string]any{
 			"id":        "ghjkmnpqrstvwxyz",
 			"version":   strings.Repeat("a", 64),
 			"status":    "active",
@@ -34,7 +33,9 @@ func FuzzCompileCELFilter(f *testing.F) {
 			"content":   map[string]any{"text": "sample"},
 			"links":     []any{},
 			"backlinks": []any{},
-		})
+		}); err != nil {
+			return
+		}
 	})
 }
 
@@ -44,7 +45,9 @@ func FuzzParseBatchLines(f *testing.F) {
 	f.Add("unterminated \"quote")
 
 	f.Fuzz(func(t *testing.T, input string) {
-		_, _ = parseBatchLines(input)
+		if _, err := parseBatchLines(input); err != nil {
+			return
+		}
 	})
 }
 
@@ -59,13 +62,13 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 		if err := os.WriteFile(hookPath, []byte("#!/bin/sh\necho refused >&2\nexit 1\n"), 0755); err != nil {
 			t.Fatalf("write hook: %v", err)
 		}
-		headBefore, _ := gitx.HeadCommit(dir)
+		headBefore := mustHeadCommit(t, dir)
 
 		code, out, _ := runCLI(t, dir, "", "new", "--text", "Blocked by hook", "-m", "add", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 when hook refuses, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(dir)
+		headAfter := mustHeadCommit(t, dir)
 		if headAfter != headBefore {
 			t.Errorf("HEAD changed despite hook refusal")
 		}
@@ -89,13 +92,19 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 		if err := os.Chmod(reqRoot, 0555); err != nil {
 			t.Fatalf("chmod: %v", err)
 		}
-		defer func() { _ = os.Chmod(reqRoot, 0755) }()
+		defer func() {
+			if err := os.Chmod(reqRoot, 0755); err != nil {
+				t.Errorf("restore chmod: %v", err)
+			}
+		}()
 
 		code, out, _ := runCLI(t, dir, "", "new", "--text", "Cannot write", "-m", "add", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 on read-only requirements dir, got %d: %s", code, out)
 		}
-		_ = os.Chmod(reqRoot, 0755)
+		if err := os.Chmod(reqRoot, 0755); err != nil {
+			t.Fatalf("restore chmod: %v", err)
+		}
 		dirty, err := gitx.ShallUncommittedFiles(dir)
 		if err != nil || len(dirty) != 0 {
 			t.Errorf("dirty Shall files left after read-only failure: %v (err=%v)", dirty, err)
@@ -111,7 +120,7 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 		dir := initTestRepo(t)
 		_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Output check", "-m", "add", "--json")
 		var nr struct{ Changed []struct{ ID string } }
-		_ = json.Unmarshal([]byte(newOut), &nr)
+		mustUnmarshal(t, []byte(newOut), &nr)
 		id := nr.Changed[0].ID
 
 		for _, args := range [][]string{
@@ -135,7 +144,9 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 				Stderr:  &stderr,
 			}
 			code := app.Run(args)
-			_ = devFull.Close()
+			if err := devFull.Close(); err != nil {
+				t.Fatalf("close /dev/full: %v", err)
+			}
 			if code != 2 {
 				t.Errorf("command %v writing to /dev/full returned exit %d, want 2 (stderr=%q)", args, code, stderr.String())
 			}
@@ -146,7 +157,7 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 	t.Run("interrupt-at-every-git-call", func(t *testing.T) {
 		t.Parallel()
 		binPath := filepath.Join(t.TempDir(), "shall")
-		if out, err := exec.Command("go", "build", "-o", binPath, "../../cmd/shall").CombinedOutput(); err != nil {
+		if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binPath, "../../cmd/shall").CombinedOutput(); err != nil {
 			t.Fatalf("build shall: %v\n%s", err, out)
 		}
 		realGit, err := exec.LookPath("git")
@@ -156,7 +167,7 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 		dir := initTestRepo(t)
 		_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Interrupt target", "-m", "add", "--json")
 		var nr struct{ Changed []struct{ ID string } }
-		_ = json.Unmarshal([]byte(newOut), &nr)
+		mustUnmarshal(t, []byte(newOut), &nr)
 		id := nr.Changed[0].ID
 
 		// Wrapper git binary that increments counter and sends SIGINT to parent (shall) on target call N
@@ -175,14 +186,17 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 		}
 
 		for target := 1; target <= 25; target++ {
-			_ = os.WriteFile(countFile, []byte("0"), 0644)
-			cmd := exec.Command(binPath, "modify", id, "--text", "Step "+strconv.Itoa(target), "-m", "step")
+			mustWriteFile(t, countFile, []byte("0"), 0644)
+			cmd := exec.CommandContext(t.Context(), binPath, "modify", id, "--text", "Step "+strconv.Itoa(target), "-m", "step")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(),
 				"PATH="+wrapDir+":"+os.Getenv("PATH"),
 				"SHALL_KILL_AT="+strconv.Itoa(target),
 			)
-			_ = cmd.Run()
+			// Exit error is expected when interrupted by SIGINT.
+			if runErr := cmd.Run(); runErr != nil {
+				t.Logf("git call #%d interrupted: %v", target, runErr)
+			}
 
 			if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); err == nil {
 				t.Fatalf("git call #%d: .git/index.lock left behind", target)
@@ -192,8 +206,11 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 				t.Fatalf("git call #%d: dirty Shall files left behind: %v (err=%v)", target, dirty, err)
 			}
 			// Check if we already passed the total number of git calls in modify
-			b, _ := os.ReadFile(countFile)
-			totalCalls, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+			b := mustReadFile(t, countFile)
+			totalCalls, err := strconv.Atoi(strings.TrimSpace(string(b)))
+			if err != nil {
+				t.Fatalf("parse call count %q: %v", string(b), err)
+			}
 			if target > totalCalls {
 				break
 			}
@@ -212,21 +229,21 @@ func TestWeaklyTestedPathsCoverage(t *testing.T) {
 		"--text", "Base text", "--formal", "x > 0", "--formal-language", "tla",
 		"--rationale", "Important", "--x-note", "v1", "-m", "add 1", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n1), &r1)
+	mustUnmarshal(t, []byte(n1), &r1)
 	id1 := r1.Changed[0].ID
 	_, show1, _ := runCLI(t, dir, "", "show", id1, "--json")
 	var s1 struct{ Requirement struct{ Version string } }
-	_ = json.Unmarshal([]byte(show1), &s1)
+	mustUnmarshal(t, []byte(show1), &s1)
 	v1 := s1.Requirement.Version
 
 	_, n2, _ := runCLI(t, dir, "", "new", "--text", "Second", "-m", "add 2", "--json")
 	var r2 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n2), &r2)
+	mustUnmarshal(t, []byte(n2), &r2)
 	id2 := r2.Changed[0].ID
 
 	// Attach and detach via plumbing apply + link/unlink in batch
 	attFile := filepath.Join(t.TempDir(), "spec.txt")
-	_ = os.WriteFile(attFile, []byte("attachment body"), 0644)
+	mustWriteFile(t, attFile, []byte("attachment body"), 0644)
 	batch := strings.Join([]string{
 		"attach " + id1 + " " + attFile + " --content --description \"binding spec\"",
 		"link " + id2 + " refines " + id1,

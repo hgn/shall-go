@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +46,7 @@ func TestLogRules(t *testing.T) {
 	var r1 struct {
 		Changed []struct{ ID, To string }
 	}
-	_ = json.Unmarshal([]byte(out), &r1)
+	mustUnmarshal(t, []byte(out), &r1)
 	idA, ver1 := r1.Changed[0].ID, r1.Changed[0].To
 
 	// Read log.toml directly to inspect first entry (sqzrvnxgznjszhhz:f5667aeb7a1353d6193bfe755273c798d33bb672e149c20355dd961df2e6c886, wrxzpvpsjnsrsmkj:9808f2c335a468cc51d04ebdba63bade14f3e5a908633679131bd951685942e5, trrmmwxqxgwynvkv:21ec56871405cf2fdf47adf7c041cb76018bed4abbadeaf5cbc16c2cf9d580bc, xspnyqysxrngrxpk:bc8b3fbee08b2992189f32cd6ebf357469199b371c16a1a347ebfeb0f6587e7f, ysmzkmxjwnjhmxyr:a052066b4f3668b0afc95f504dbbbecb650c06cf6843824c5ecdc47eea680c64, gywysjrszsrrkwrw:daf00409be9264d92b92bc521eb8219fa45df394bc87d01f2d74afc093b3f290)
@@ -77,8 +76,8 @@ func TestLogRules(t *testing.T) {
 	if code, _, _ := runCLI(t, dir, "", "modify", idA, "--text", "Req A", "-m", "noop", "--json"); code != 0 {
 		t.Fatalf("noop modify failed")
 	}
-	b2, _ := os.ReadFile(logPath)
-	entries2, _ := core.ParseLog(b2)
+	b2 := mustReadFile(t, logPath)
+	entries2 := mustParseLog(t, b2)
 	if len(entries2) != 1 {
 		t.Fatalf("noop modify added log entry: got %d", len(entries2))
 	}
@@ -88,8 +87,8 @@ func TestLogRules(t *testing.T) {
 	if code, out, errOut := runCLI(t, dir, "", "modify", idA, "--rationale", "because", "-m", "add rationale", "--json"); code != 0 {
 		t.Fatalf("modify failed: %d %s %s", code, out, errOut)
 	}
-	b3, _ := os.ReadFile(logPath)
-	entries3, _ := core.ParseLog(b3)
+	b3 := mustReadFile(t, logPath)
+	entries3 := mustParseLog(t, b3)
 	if len(entries3) != 2 || entries3[0].ID != e0.ID {
 		t.Fatalf("expected 2 entries preserving first: %+v", entries3)
 	}
@@ -103,33 +102,33 @@ func TestLogRules(t *testing.T) {
 	var rB struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outB), &rB)
+	mustUnmarshal(t, []byte(outB), &rB)
 	idB := rB.Changed[0].ID
 	runCLI(t, dir, "", "link", idA, "refines", idB, "-m", "link")
-	b4, _ := os.ReadFile(logPath)
-	entries4, _ := core.ParseLog(b4)
+	b4 := mustReadFile(t, logPath)
+	entries4 := mustParseLog(t, b4)
 	if len(entries4[2].LinkAdd) != 1 || entries4[2].LinkAdd[0] != "refines "+idB {
 		t.Errorf("unexpected link-add: %+v", entries4[2].LinkAdd)
 	}
 	runCLI(t, dir, "", "unlink", idA, "refines", idB, "-m", "unlink")
-	b5, _ := os.ReadFile(logPath)
-	entries5, _ := core.ParseLog(b5)
+	b5 := mustReadFile(t, logPath)
+	entries5 := mustParseLog(t, b5)
 	if len(entries5[3].LinkRemove) != 1 || entries5[3].LinkRemove[0] != "refines "+idB {
 		t.Errorf("unexpected link-remove: %+v", entries5[3].LinkRemove)
 	}
 
 	// Illustration attach/detach records complete new attachment list in set (ztztvwgpnkjjnmrg:5692c790685e17be28d53fe9d9343aaa5536fde53d42c6d66c7bb3b976d46463)
 	att := filepath.Join(t.TempDir(), "pic.txt")
-	_ = os.WriteFile(att, []byte("pic\n"), 0644)
+	mustWriteFile(t, att, []byte("pic\n"), 0644)
 	runCLI(t, dir, "", "attach", idA, att, "--description", "pic", "-m", "att")
-	b6, _ := os.ReadFile(logPath)
-	entries6, _ := core.ParseLog(b6)
+	b6 := mustReadFile(t, logPath)
+	entries6 := mustParseLog(t, b6)
 	if _, ok := entries6[4].Set["attachment"]; !ok {
 		t.Errorf("attach entry missing set.attachment: %+v", entries6[4].Set)
 	}
 	runCLI(t, dir, "", "detach", idA, "pic", "-m", "det")
-	b7, _ := os.ReadFile(logPath)
-	entries7, _ := core.ParseLog(b7)
+	b7 := mustReadFile(t, logPath)
+	entries7 := mustParseLog(t, b7)
 	if atts, ok := entries7[5].Set["attachment"]; !ok || len(atts.([]core.Attachment)) != 0 {
 		t.Errorf("detach entry should set empty attachment list: %+v", entries7[5].Set)
 	}
@@ -144,7 +143,10 @@ func TestLogRules(t *testing.T) {
 		Message:    "bad remove",
 		LinkRemove: []string{"refines " + idB},
 	}
-	badRemove.ID, _ = badRemove.ComputeID()
+	badRemove.ID, err = badRemove.ComputeID()
+	if err != nil {
+		t.Fatalf("ComputeID: %v", err)
+	}
 	badEntries = append(badEntries, badRemove)
 	if _, err := core.ReplayAllEntries(badEntries); err == nil {
 		t.Errorf("expected replay error when removing non-existent link")
@@ -162,12 +164,12 @@ func TestMergeLogEntryPrevAndOrder(t *testing.T) {
 	var rA struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA := rA.Changed[0].ID
 
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 
 	runCLI(t, dir, "", "plumbing", "branch", "side")
 	runCLI(t, dir, "", "modify", idA, "--text", "Side", "--rationale", "side-r", "-m", "side mod")
@@ -180,7 +182,7 @@ func TestMergeLogEntryPrevAndOrder(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("merge failed: %d %s %s", code, out, errOut)
 	}
-	b, _ := os.ReadFile(filepath.Join(dir, "requirements", idA, "log.toml"))
+	b := mustReadFile(t, filepath.Join(dir, "requirements", idA, "log.toml"))
 	entries, err := core.ParseLog(b)
 	if err != nil || len(entries) != 4 {
 		t.Fatalf("expected 4 log entries after merge, got %d err=%v", len(entries), err)

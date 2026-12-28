@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -25,7 +24,7 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 	// 1. Push failure keeps finished merge locally, next sync sends it (hjqmsktynsymtpwm, pqstrnpryqytnsrp)
 	t.Run("push-failure-keeps-merge-and-next-sync-sends", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
-		_, _ = gitx.Run("", nil, "init", "--bare", bare)
+		mustGit(t, "", "init", "--bare", bare)
 
 		dirA := initTestRepo(t)
 		runCLI(t, dirA, "", "new", "--text", "Base", "-m", "base")
@@ -33,24 +32,24 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 
 		dirB := filepath.Join(t.TempDir(), "cloneB")
 		runCLI(t, t.TempDir(), "", "clone", bare, dirB)
-		_, _ = gitx.Run(dirB, nil, "config", "user.name", "B")
-		_, _ = gitx.Run(dirB, nil, "config", "user.email", "b@example.com")
+		mustGit(t, dirB, "config", "user.name", "B")
+		mustGit(t, dirB, "config", "user.email", "b@example.com")
 		runCLI(t, dirB, "", "new", "--text", "From B", "-m", "b")
 		runCLI(t, dirB, "", "sync")
 
 		runCLI(t, dirA, "", "new", "--text", "From A", "-m", "a")
-		headBefore, _ := gitx.HeadCommit(dirA)
+		headBefore := mustHeadCommit(t, dirA)
 
 		// Install a pre-receive hook on bare that rejects push
 		hookPath := filepath.Join(bare, "hooks", "pre-receive")
-		_ = os.WriteFile(hookPath, []byte("#!/bin/sh\necho 'rejecting push' >&2\nexit 1\n"), 0755)
+		mustWriteFile(t, hookPath, []byte("#!/bin/sh\necho 'rejecting push' >&2\nexit 1\n"), 0755)
 
 		code, out, _ := runCLI(t, dirA, "", "sync", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 when push is rejected, got %d: %s", code, out)
 		}
 		// Merge commit MUST be kept locally on dirA
-		headAfter, _ := gitx.HeadCommit(dirA)
+		headAfter := mustHeadCommit(t, dirA)
 		if headAfter == headBefore {
 			t.Fatalf("finished merge was not kept locally after push failure")
 		}
@@ -60,7 +59,7 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 		}
 
 		// Remove hook and sync again -> sends the kept merge
-		_ = os.Remove(hookPath)
+		mustRemove(t, hookPath)
 		code, out, errOut := runCLI(t, dirA, "", "sync", "--json")
 		if code != 0 {
 			t.Fatalf("second sync failed: %d %s %s", code, out, errOut)
@@ -73,20 +72,20 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 	// 2. Origin changes before push -> sync retries and succeeds (kxghnyxtnytgrwyn)
 	t.Run("origin-changes-before-push-retries", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
-		_, _ = gitx.Run("", nil, "init", "--bare", bare)
+		mustGit(t, "", "init", "--bare", bare)
 
 		dirA := initTestRepo(t)
 		runCLI(t, dirA, "", "new", "--text", "Base", "-m", "base")
 		runCLI(t, dirA, "", "sync", bare)
 		_, brOut, _ := runCLI(t, dirA, "", "plumbing", "branch", "--json")
 		var br struct{ Current string }
-		_ = json.Unmarshal([]byte(brOut), &br)
+		mustUnmarshal(t, []byte(brOut), &br)
 
 		// Clone C makes a commit and pushes to a staging ref in bare so pre-receive can fast-forward branch once
 		dirC := filepath.Join(t.TempDir(), "cloneC")
 		runCLI(t, t.TempDir(), "", "clone", bare, dirC)
-		_, _ = gitx.Run(dirC, nil, "config", "user.name", "C")
-		_, _ = gitx.Run(dirC, nil, "config", "user.email", "c@example.com")
+		mustGit(t, dirC, "config", "user.name", "C")
+		mustGit(t, dirC, "config", "user.email", "c@example.com")
 		if code, out, errOut := runCLI(t, dirC, "", "new", "--text", "From C", "-m", "c", "--json"); code != 0 {
 			t.Fatalf("new C failed: %d %s %s", code, out, errOut)
 		}
@@ -133,21 +132,21 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 	//    if one changes a requirement in conflict, sync fails and discards decisions (gqjszpqzsszpswxq)
 	t.Run("concurrent-write-during-interactive-sync", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
-		_, _ = gitx.Run("", nil, "init", "--bare", bare)
+		mustGit(t, "", "init", "--bare", bare)
 
 		dirA := initTestRepo(t)
 		_, newOut, _ := runCLI(t, dirA, "", "new", "--text", "Base", "-m", "base", "--json")
 		var r struct {
 			Changed []struct{ ID string }
 		}
-		_ = json.Unmarshal([]byte(newOut), &r)
+		mustUnmarshal(t, []byte(newOut), &r)
 		id := r.Changed[0].ID
 		runCLI(t, dirA, "", "sync", bare)
 
 		dirB := filepath.Join(t.TempDir(), "cloneB")
 		runCLI(t, t.TempDir(), "", "clone", bare, dirB)
-		_, _ = gitx.Run(dirB, nil, "config", "user.name", "B")
-		_, _ = gitx.Run(dirB, nil, "config", "user.email", "b@example.com")
+		mustGit(t, dirB, "config", "user.name", "B")
+		mustGit(t, dirB, "config", "user.email", "b@example.com")
 		runCLI(t, dirB, "", "modify", id, "--text", "Side B", "-m", "b")
 		runCLI(t, dirB, "", "sync")
 
@@ -178,20 +177,28 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 		if !strings.Contains(outBuf.String(), "Choose [m]ine") {
-			_ = pw.Close()
+			if err := pw.Close(); err != nil {
+				t.Errorf("close pipe: %v", err)
+			}
 			t.Fatalf("interactive sync did not prompt in time: out=%q err=%q", outBuf.String(), errBuf.String())
 		}
 
 		// Concurrent write command must NOT block and must succeed
 		cCode, cOut, cErr := runCLI(t, dirA, "", "modify", id, "--text", "Concurrent edit", "-m", "concurrent", "--json")
 		if cCode != 0 {
-			_ = pw.Close()
+			if err := pw.Close(); err != nil {
+				t.Errorf("close pipe: %v", err)
+			}
 			t.Fatalf("concurrent modify failed: %d %s %s", cCode, cOut, cErr)
 		}
 
 		// Now answer the interactive sync prompt
-		_, _ = pw.Write([]byte("m\nmy decision\n"))
-		_ = pw.Close()
+		if _, err := pw.Write([]byte("m\nmy decision\n")); err != nil {
+			t.Fatalf("write prompt reply: %v", err)
+		}
+		if err := pw.Close(); err != nil {
+			t.Fatalf("close pipe: %v", err)
+		}
 
 		syncCode := <-doneCh
 		if syncCode != 2 {
@@ -231,7 +238,7 @@ func TestNewReqIDFormatAndUniqueness(t *testing.T) {
 	var pr struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(pOut), &pr)
+	mustUnmarshal(t, []byte(pOut), &pr)
 	partnerID := pr.Changed[0].ID
 	if !core.IsValidReqID(partnerID) {
 		t.Fatalf("partner req ID %q is not a valid 16-letter ID", partnerID)
@@ -248,7 +255,7 @@ func TestNewReqIDFormatAndUniqueness(t *testing.T) {
 		var r struct {
 			Changed []struct{ ID string }
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		id := r.Changed[0].ID
 		if !core.IsValidReqID(id) {
 			t.Fatalf("generated ID %q is not valid 16-letter ID", id)

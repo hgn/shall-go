@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +32,7 @@ func TestClarificationsD69E(t *testing.T) {
 	// 2. ptjrhvztzjxtrynx: default merge commit message for plumbing merge starts with "plumbing merge <branch>"
 	t.Run("plumbing-merge-default-commit-message", func(t *testing.T) {
 		dir := initTestRepo(t)
-		origBranch, _ := gitx.CurrentBranch(dir)
+		origBranch := mustCurrentBranch(t, dir)
 		runCLI(t, dir, "", "new", "--text", "Base req", "-m", "base")
 		runCLI(t, dir, "", "plumbing", "branch", "side")
 		runCLI(t, dir, "", "new", "--text", "Side req", "-m", "side")
@@ -64,10 +63,10 @@ func TestClarificationsD69E(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("init w1: %d %s %s", code, out, errOut)
 		}
-		origBranch, _ := gitx.CurrentBranch(w1)
+		origBranch := mustCurrentBranch(t, w1)
 		runCLI(t, w1, "", "new", "--text", "Initial", "-m", "init")
-		_, _ = gitx.Run(w1, nil, "remote", "add", "origin", bare)
-		_, _ = gitx.Run(w1, nil, "push", "-u", "origin", origBranch)
+		mustGit(t, w1, "remote", "add", "origin", bare)
+		mustGit(t, w1, "push", "-u", "origin", origBranch)
 
 		w2 := filepath.Join(t.TempDir(), "w2")
 		code, out, errOut = runCLI(t, filepath.Dir(w2), "", "clone", bare, w2, "--json")
@@ -78,7 +77,7 @@ func TestClarificationsD69E(t *testing.T) {
 		// Create a new branch in w1 and push it to origin
 		runCLI(t, w1, "", "plumbing", "branch", "remote-feat")
 		runCLI(t, w1, "", "new", "--text", "From remote feature", "-m", "feat")
-		_, _ = gitx.Run(w1, nil, "push", "origin", "remote-feat")
+		mustGit(t, w1, "push", "origin", "remote-feat")
 
 		// Fetch using plain Git (NOT shall) in w2
 		if _, err := gitx.Run(w2, nil, "fetch", "origin"); err != nil {
@@ -99,7 +98,7 @@ func TestClarificationsD69E(t *testing.T) {
 	// 4. rjvkpwzpzzrrvvvy: shall init in existing Shall repo renews outdated Git hooks without changing files or committing
 	t.Run("init-in-existing-repo-renews-outdated-hooks", func(t *testing.T) {
 		dir := initTestRepo(t)
-		headBefore, _ := gitx.HeadCommit(dir)
+		headBefore := mustHeadCommit(t, dir)
 		hookPath := filepath.Join(dir, ".git", "hooks", "pre-commit")
 		// Write an outdated shall hook (exact earlier version without "terms")
 		oldHook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
@@ -111,7 +110,7 @@ func TestClarificationsD69E(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("init in existing repo failed: %d %s %s", code, out, errOut)
 		}
-		headAfter, _ := gitx.HeadCommit(dir)
+		headAfter := mustHeadCommit(t, dir)
 		if headAfter != headBefore {
 			t.Errorf("init in existing repo must not create a commit: before=%s after=%s", headBefore, headAfter)
 		}
@@ -133,7 +132,7 @@ func TestClarificationsD69E(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(newOut), &nr)
+		mustUnmarshal(t, []byte(newOut), &nr)
 		id := nr.Changed[0].ID
 		_, showOut, _ := runCLI(t, dir, "", "show", id, "--json")
 		var sr struct {
@@ -141,7 +140,7 @@ func TestClarificationsD69E(t *testing.T) {
 				Version string `json:"version"`
 			} `json:"requirement"`
 		}
-		_ = json.Unmarshal([]byte(showOut), &sr)
+		mustUnmarshal(t, []byte(showOut), &sr)
 		ver := sr.Requirement.Version
 
 		code, snapOut, errOut := runCLI(t, dir, "", "snapshot", "new", "--name", "rel-1", "-m", "snap", "--json")
@@ -150,7 +149,7 @@ func TestClarificationsD69E(t *testing.T) {
 		}
 
 		// Delete snapshots/ from working tree (uncommitted) — commands must still find rel-1 in HEAD
-		_ = os.RemoveAll(filepath.Join(dir, "snapshots"))
+		mustRemoveAll(t, filepath.Join(dir, "snapshots"))
 
 		code, out, errOut := runCLI(t, dir, "", "list", "--snapshot", "rel-1", "--json")
 		if code != 0 {
@@ -180,10 +179,10 @@ func TestClarificationsD69E(t *testing.T) {
 		// Corrupt the partner's term file with an unknown key and commit with --no-verify
 		h := core.TermHash("PartnerTerm")
 		pTermPath := filepath.Join(partner, "terms", h+".toml")
-		orig, _ := os.ReadFile(pTermPath)
-		_ = os.WriteFile(pTermPath, append(orig, []byte("\nunknown_key = \"bad\"\n")...), 0644)
-		_, _ = gitx.Run(partner, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(partner, nil, "commit", "--no-verify", "-m", "corrupt partner term")
+		orig := mustReadFile(t, pTermPath)
+		mustWriteFile(t, pTermPath, append(orig, []byte("\nunknown_key = \"bad\"\n")...), 0644)
+		mustGit(t, partner, "add", "-A", "--", "terms")
+		mustGit(t, partner, "commit", "--no-verify", "-m", "corrupt partner term")
 		mainRepo := initTestRepo(t)
 		code, out, errOut := runCLI(t, mainRepo, "", "remote", "add", "partner", partner, "-m", "add partner", "--json")
 		if code != 0 {

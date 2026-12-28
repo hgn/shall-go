@@ -2,14 +2,11 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -29,7 +26,7 @@ func TestMergeCycleFailureCleansUpAndReportsErrors(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 
@@ -44,7 +41,7 @@ func TestMergeCycleFailureCleansUpAndReportsErrors(t *testing.T) {
 	var br struct {
 		Current string `json:"current"`
 	}
-	_ = json.Unmarshal([]byte(out), &br)
+	mustUnmarshal(t, []byte(out), &br)
 	mainBranch := br.Current
 
 	code, out, _ = runCLI(t, dir, "", "plumbing", "branch", "side", "--json")
@@ -108,7 +105,7 @@ func runCLIInteractive(t *testing.T, dir string, stdin string, args ...string) (
 // - xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33
 func TestConflictEditorFieldsRetryAndKeepTempFile(t *testing.T) {
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
 
 	copyA := initTestRepo(t)
 	runCLI(t, copyA, "", "field", "add", "x-owner", "--type", "string", "--default", "none")
@@ -120,7 +117,7 @@ func TestConflictEditorFieldsRetryAndKeepTempFile(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 
@@ -134,7 +131,7 @@ func TestConflictEditorFieldsRetryAndKeepTempFile(t *testing.T) {
 
 	// Side A: set x-owner=alice, add link to targetID, attach illustration "fig-a"
 	attA := filepath.Join(t.TempDir(), "fig-a.txt")
-	_ = os.WriteFile(attA, []byte("diagram A"), 0644)
+	mustWriteFile(t, attA, []byte("diagram A"), 0644)
 	runCLI(t, copyA, "", "modify", sharedID, "--x-owner", "alice", "-m", "owner alice")
 	runCLI(t, copyA, "", "link", sharedID, "refines", targetID, "-m", "link A")
 	runCLI(t, copyA, "", "attach", sharedID, attA, "--description", "Diagram A", "-m", "attach A")
@@ -142,7 +139,7 @@ func TestConflictEditorFieldsRetryAndKeepTempFile(t *testing.T) {
 
 	// Side B: set x-owner=bob, attach illustration "fig-b"
 	attB := filepath.Join(t.TempDir(), "fig-b.txt")
-	_ = os.WriteFile(attB, []byte("diagram B"), 0644)
+	mustWriteFile(t, attB, []byte("diagram B"), 0644)
 	runCLI(t, copyB, "", "modify", sharedID, "--x-owner", "bob", "-m", "owner bob")
 	runCLI(t, copyB, "", "attach", sharedID, attB, "--description", "Diagram B", "-m", "attach B")
 
@@ -165,7 +162,7 @@ else
 fi
 exit 0
 `
-	_ = os.WriteFile(edScript, []byte(script), 0755)
+	mustWriteFile(t, edScript, []byte(script), 0755)
 	t.Setenv("GIT_EDITOR", edScript)
 	t.Setenv("SHALL_AGENT", "")
 
@@ -241,7 +238,7 @@ func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &newR)
+	mustUnmarshal(t, []byte(out), &newR)
 	id := newR.Changed[0].ID
 
 	// Inject an unknown key into requirement.toml
@@ -280,7 +277,7 @@ func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 func TestSyncMineWithoutConflictFails(t *testing.T) {
 	t.Parallel()
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
 
 	dir := initTestRepo(t)
 	_, out, _ := runCLI(t, dir, "", "new", "--text", "Req 1", "-m", "add", "--json")
@@ -289,7 +286,7 @@ func TestSyncMineWithoutConflictFails(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &r)
+	mustUnmarshal(t, []byte(out), &r)
 	id := r.Changed[0].ID
 
 	// Push initial commit to origin
@@ -314,7 +311,7 @@ func TestSyncMineWithoutConflictFails(t *testing.T) {
 func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
 	t.Parallel()
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
 
 	copyA := initTestRepo(t)
 	newID := func(dir, text string) string {
@@ -324,7 +321,7 @@ func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 	idA := newID(copyA, "Goal A")
@@ -355,7 +352,7 @@ func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
 	var br struct {
 		Current string `json:"current"`
 	}
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 	runCLI(t, copyA, "", "plumbing", "branch", "feat")
 	runCLI(t, copyA, "", "modify", idA, "--text", "Goal A changed again", "-m", "update A 2")
 	runCLI(t, copyA, "", "plumbing", "branch", br.Current)
@@ -381,7 +378,7 @@ func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &r)
+	mustUnmarshal(t, []byte(out), &r)
 	id := r.Changed[0].ID
 
 	runCLI(t, dir, "", "snapshot", "new", "--name", "s1")
@@ -392,7 +389,7 @@ func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
 			To string `json:"to"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &m)
+	mustUnmarshal(t, []byte(out), &m)
 	v2 := m.Changed[0].To
 
 	// v2 did not exist in snapshot s1 -> MUST be reported as "unknown", NOT "changed"

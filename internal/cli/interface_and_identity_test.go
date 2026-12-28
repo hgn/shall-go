@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,7 +49,7 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 		t.Fatalf("new with all options failed: %d %s %s", code, out, errOut)
 	}
 	var nr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(out), &nr)
+	mustUnmarshal(t, []byte(out), &nr)
 	id := nr.Changed[0].ID
 
 	// Using '-' twice in one command must fail with exit 2 (txnmskzh, vsvxkwvr)
@@ -60,7 +59,7 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 
 	// Works from any subdirectory inside working tree (jrqwxgtr)
 	subDir := filepath.Join(dir, "nested", "subdir")
-	_ = os.MkdirAll(subDir, 0755)
+	mustMkdirAll(t, subDir, 0755)
 	// Shortened ID prefix >= 4 chars works; < 4 fails; options after positional arg work (yjzrnjwj, jnvnmshz, hpkyzxxx)
 	code, showOut, errOut := runCLI(t, subDir, "", "show", id[:4], "--full", "--json")
 	if code != 0 || !strings.Contains(showOut, "Text from stdin") {
@@ -83,7 +82,7 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 	// Exit 0 with notices (xyyxstmw), exit 1 when check finds errors or outdated reports anchors (qnsgjgpw)
 	_, n2, _ := runCLI(t, dir, "", "new", "--text", "Target", "-m", "add 2", "--json")
 	var r2 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n2), &r2)
+	mustUnmarshal(t, []byte(n2), &r2)
 	id2 := r2.Changed[0].ID
 	runCLI(t, dir, "", "modify", id2, "--status", "rejected", "-m", "reject 2")
 	runCLI(t, dir, "", "link", id, "refines", id2, "-m", "link to rejected")
@@ -102,11 +101,11 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 	if ambID == id {
 		ambID = id[:4] + "hhhhhhhhhhhh"
 	}
-	_ = os.MkdirAll(filepath.Join(dir, "requirements", ambID), 0755)
-	origToml, _ := os.ReadFile(filepath.Join(dir, "requirements", id, "requirement.toml"))
-	origLog, _ := os.ReadFile(filepath.Join(dir, "requirements", id, "log.toml"))
-	_ = os.WriteFile(filepath.Join(dir, "requirements", ambID, "requirement.toml"), []byte(strings.ReplaceAll(string(origToml), id, ambID)), 0644)
-	_ = os.WriteFile(filepath.Join(dir, "requirements", ambID, "log.toml"), origLog, 0644)
+	mustMkdirAll(t, filepath.Join(dir, "requirements", ambID), 0755)
+	origToml := mustReadFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"))
+	origLog := mustReadFile(t, filepath.Join(dir, "requirements", id, "log.toml"))
+	mustWriteFile(t, filepath.Join(dir, "requirements", ambID, "requirement.toml"), []byte(strings.ReplaceAll(string(origToml), id, ambID)), 0644)
+	mustWriteFile(t, filepath.Join(dir, "requirements", ambID, "log.toml"), origLog, 0644)
 	code, ambOut, _ := runCLI(t, dir, "", "show", id[:4], "--json")
 	if code != 2 || !strings.Contains(ambOut, id) || !strings.Contains(ambOut, ambID) {
 		t.Errorf("ambiguous prefix must fail with exit 2 and list both candidates %s and %s, got %d: %s", id, ambID, code, ambOut)
@@ -125,21 +124,21 @@ func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
 	runCLI(t, partner, "", "new", "--text", "Partner v1", "-m", "p1")
 
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	mustGit(t, "", "init", "--bare", bare)
 	w1 := filepath.Join(t.TempDir(), "w1")
 	runCLI(t, filepath.Dir(w1), "", "init", w1)
-	origBranch, _ := gitx.CurrentBranch(w1)
+	origBranch := mustCurrentBranch(t, w1)
 	runCLI(t, w1, "", "remote", "add", "p", partner, "-m", "add partner")
 	runCLI(t, w1, "", "snapshot", "new", "--name", "s1", "-m", "snap s1")
 	runCLI(t, partner, "", "new", "--text", "Partner v2", "-m", "p2")
 	runCLI(t, w1, "", "remote", "update", "p", "-m", "update partner")
-	_, _ = gitx.Run(w1, nil, "remote", "add", "origin", bare)
-	_, _ = gitx.Run(w1, nil, "push", "-u", "origin", origBranch)
+	mustGit(t, w1, "remote", "add", "origin", bare)
+	mustGit(t, w1, "push", "-u", "origin", origBranch)
 
 	w2 := filepath.Join(t.TempDir(), "w2")
 	runCLI(t, filepath.Dir(w2), "", "clone", bare, w2)
 	// Remove partner cache in w2 and run sync -> must re-fetch partner commits including snapshot s1's commit
-	_ = os.RemoveAll(filepath.Join(w2, ".git", "shall", "partners"))
+	mustRemoveAll(t, filepath.Join(w2, ".git", "shall", "partners"))
 	code, syncOut, errOut := runCLI(t, w2, "", "sync", "--json")
 	if code != 0 {
 		t.Fatalf("sync in w2 failed: %d %s %s", code, syncOut, errOut)
@@ -152,7 +151,7 @@ func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
 	// 2. pzprgqgz: sync never overwrites anything at origin (fast-forward only; diverged origin is merged first)
 	_, nOut, _ := runCLI(t, w1, "", "new", "--text", "Shared req", "-m", "add shared", "--json")
 	var nr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(nOut), &nr)
+	mustUnmarshal(t, []byte(nOut), &nr)
 	sharedID := nr.Changed[0].ID
 	runCLI(t, w1, "", "sync")
 	runCLI(t, w2, "", "sync")
@@ -160,7 +159,7 @@ func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
 	// Diverge on the same requirement in w1 and w2
 	runCLI(t, w1, "", "modify", sharedID, "--text", "Origin side", "-m", "w1 edit")
 	runCLI(t, w1, "", "sync")
-	originHeadBefore, _ := gitx.Run(bare, nil, "rev-parse", "refs/heads/"+origBranch)
+	originHeadBefore := mustGit(t, bare, "rev-parse", "refs/heads/"+origBranch)
 
 	runCLI(t, w2, "", "modify", sharedID, "--text", "Local side", "-m", "w2 edit")
 
@@ -169,19 +168,19 @@ func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("expected conflict exit 1, got %d", code)
 	}
-	originHeadAfter, _ := gitx.Run(bare, nil, "rev-parse", "refs/heads/"+origBranch)
+	originHeadAfter := mustGit(t, bare, "rev-parse", "refs/heads/"+origBranch)
 	if strings.TrimSpace(originHeadAfter) != strings.TrimSpace(originHeadBefore) {
 		t.Errorf("sync must never overwrite origin on conflict")
 	}
 
 	// 3. pswqwyyh & whjhhgwp: interactive terminal sync asks per conflict (quit changes nothing; mine + message resolves)
-	w2HeadBefore, _ := gitx.HeadCommit(w2)
+	w2HeadBefore := mustHeadCommit(t, w2)
 	// Quit ('q') changes nothing
 	code, _, _ = runCLIInteractive(t, w2, "q\n", "sync")
 	if code != 1 {
 		t.Errorf("quit during interactive sync should exit 1, got %d", code)
 	}
-	w2HeadAfterQuit, _ := gitx.HeadCommit(w2)
+	w2HeadAfterQuit := mustHeadCommit(t, w2)
 	if w2HeadAfterQuit != w2HeadBefore {
 		t.Errorf("quit during interactive sync must not change HEAD")
 	}
@@ -192,7 +191,7 @@ func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
 		t.Fatalf("interactive sync with 'm' + message failed: %d %s %s", code, out, errOut)
 	}
 	// Verify origin now descends from originHeadBefore (never overwritten / force-pushed)
-	originHeadFinal, _ := gitx.Run(bare, nil, "rev-parse", "refs/heads/"+origBranch)
+	originHeadFinal := mustGit(t, bare, "rev-parse", "refs/heads/"+origBranch)
 	if _, err := gitx.Run(bare, nil, "merge-base", "--is-ancestor", strings.TrimSpace(originHeadBefore), strings.TrimSpace(originHeadFinal)); err != nil {
 		t.Errorf("origin commit was overwritten instead of fast-forwarded: %v", err)
 	}
@@ -215,7 +214,7 @@ func TestIdentityCoverage(t *testing.T) {
 	dir := initTestRepo(t)
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", "V1 text", "-m", "add", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	id := r1.Changed[0].ID
 
 	// Directory is requirements/<full-id> (wpsyntwv)
@@ -226,7 +225,7 @@ func TestIdentityCoverage(t *testing.T) {
 
 	_, show1, _ := runCLI(t, dir, "", "show", id, "--json")
 	var s1 struct{ Requirement struct{ Version string } }
-	_ = json.Unmarshal([]byte(show1), &s1)
+	mustUnmarshal(t, []byte(show1), &s1)
 	v1 := s1.Requirement.Version
 
 	// formal and formal-language must occur together and be non-empty (tprvxnzm)
@@ -241,7 +240,7 @@ func TestIdentityCoverage(t *testing.T) {
 	runCLI(t, dir, "", "modify", id, "--rationale", "Some reason", "--status", "active", "-m", "meta change")
 	_, showMeta, _ := runCLI(t, dir, "", "show", id, "--json")
 	var sMeta struct{ Requirement struct{ Version string } }
-	_ = json.Unmarshal([]byte(showMeta), &sMeta)
+	mustUnmarshal(t, []byte(showMeta), &sMeta)
 	if sMeta.Requirement.Version != v1 {
 		t.Errorf("metadata change must not change version: before=%s after=%s", v1, sMeta.Requirement.Version)
 	}
@@ -269,17 +268,17 @@ func TestIdentityCoverage(t *testing.T) {
 
 	// TOML comments/formatting/key order have no meaning (vtrtqvty)
 	reqTomlPath := filepath.Join(reqDir, "requirement.toml")
-	origToml, _ := os.ReadFile(reqTomlPath)
-	_ = os.WriteFile(reqTomlPath, append([]byte("# a harmless comment\n\n"), origToml...), 0644)
+	origToml := mustReadFile(t, reqTomlPath)
+	mustWriteFile(t, reqTomlPath, append([]byte("# a harmless comment\n\n"), origToml...), 0644)
 	if code, chkOut, _ := runCLI(t, dir, "", "check", "--json"); code != 0 {
 		t.Errorf("TOML comment must not cause check error: %s", chkOut)
 	}
 	// Unknown key in [content] is an error (wwzqgsrp)
-	_ = os.WriteFile(reqTomlPath, append(origToml, []byte("\nbogus_content_key = \"x\"\n")...), 0644)
+	mustWriteFile(t, reqTomlPath, append(origToml, []byte("\nbogus_content_key = \"x\"\n")...), 0644)
 	if code, chkOut, _ := runCLI(t, dir, "", "check", "--json"); code != 1 || !strings.Contains(chkOut, `"format"`) {
 		t.Errorf("unknown key in [content] must produce format error, got %d: %s", code, chkOut)
 	}
-	_ = os.WriteFile(reqTomlPath, origToml, 0644)
+	mustWriteFile(t, reqTomlPath, origToml, 0644)
 
 	// Requirement is never deleted and ID never changes (gyrtgnqk, zvwvyxxw)
 	runCLI(t, dir, "", "modify", id, "--status", "retired", "-m", "retire")
@@ -310,12 +309,12 @@ func TestIdentityCoverage(t *testing.T) {
 // - ywmmxzhqwjyjpkyq:433bccbf099f30e3e52345f646f30f6547ad7eb050aeb64ac7bfe1b87900c180
 func TestInterfaceJSONCoverage(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	mustGit(t, "", "init", "--bare", bare)
 	dir := filepath.Join(t.TempDir(), "w")
 	runCLI(t, filepath.Dir(dir), "", "init", dir)
-	origBranch, _ := gitx.CurrentBranch(dir)
-	_, _ = gitx.Run(dir, nil, "remote", "add", "origin", bare)
-	_, _ = gitx.Run(dir, nil, "push", "-u", "origin", origBranch)
+	origBranch := mustCurrentBranch(t, dir)
+	mustGit(t, dir, "remote", "add", "origin", bare)
+	mustGit(t, dir, "push", "-u", "origin", origBranch)
 
 	runCLI(t, dir, "", "field", "add", "x-tag", "--type", "string", "--default", "def", "-m", "add field")
 
@@ -329,7 +328,7 @@ func TestInterfaceJSONCoverage(t *testing.T) {
 		t.Errorf("expected from:null and sync-needed in new output: %s", newOut)
 	}
 	var nr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(newOut), &nr)
+	mustUnmarshal(t, []byte(newOut), &nr)
 	id1 := nr.Changed[0].ID
 
 	// sync --json has received and sent counts (jwwygsqj)
@@ -351,19 +350,19 @@ func TestInterfaceJSONCoverage(t *testing.T) {
 
 	// Attach file and check size in bytes (jnmkwzqp); link req2 -> req1 and check links/backlinks (rzhnhpyj)
 	attFile := filepath.Join(t.TempDir(), "a.txt")
-	_ = os.WriteFile(attFile, []byte("12345"), 0644)
+	mustWriteFile(t, attFile, []byte("12345"), 0644)
 	runCLI(t, dir, "", "attach", id1, attFile, "--name", "a", "--type", "text/plain", "--description", "5 bytes", "-m", "attach")
 
 	_, n2, _ := runCLI(t, dir, "", "new", "--text", "Req 2", "-m", "add 2", "--json")
 	var r2 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n2), &r2)
+	mustUnmarshal(t, []byte(n2), &r2)
 	id2 := r2.Changed[0].ID
 	runCLI(t, dir, "", "link", id2, "refines", id1, "-m", "link")
 
 	// Rejected requirement counted in list's "ended" (wxphsxnm)
 	_, n3, _ := runCLI(t, dir, "", "new", "--text", "Req 3", "-m", "add 3", "--json")
 	var r3 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n3), &r3)
+	mustUnmarshal(t, []byte(n3), &r3)
 	runCLI(t, dir, "", "modify", r3.Changed[0].ID, "--status", "rejected", "-m", "reject 3")
 
 	// list default: short form without attachment/links/log/versions; ended == 1; omitted skips empty/default/single-version (pkpmkrqk, vkkknzrg, vkjrvjqy, ywmmxzhq, wxphsxnm)
@@ -413,7 +412,7 @@ func TestInterfaceTextCoverage(t *testing.T) {
 	longText := "This is a very long requirement text that definitely exceeds one hundred characters in width so that it gets truncated in the table output."
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", longText, "-m", "add long", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	id1 := r1.Changed[0].ID
 
 	// list text output: heading + 8-char ID:4-char ver + UTC date YYYY-MM-DD HH:MMZ + truncated text (ryktsxtx, xtswmrnt, wznkqkrv, zvvryrsq)

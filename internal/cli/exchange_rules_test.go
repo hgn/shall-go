@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,11 +45,11 @@ func TestExchangeSyncAndConflictRules(t *testing.T) {
 
 	// 2. First sync <url> sets origin (mjwgpvrxjwnjgsjg:d3f5f38d1e7b5c5e7f0e675f2a8f1fe7c742551272d5e36119e64e9b0a960a32)
 	bare1 := filepath.Join(t.TempDir(), "myrepo.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare1)
+	mustGit(t, "", "init", "--bare", bare1)
 	if code, out, errOut := runCLI(t, dirA, "", "sync", bare1, "--json"); code != 0 {
 		t.Fatalf("first sync <url> failed: %d %s %s", code, out, errOut)
 	}
-	if u, _ := gitx.Run(dirA, nil, "remote", "get-url", "origin"); strings.TrimSpace(u) != bare1 {
+	if u := mustGit(t, dirA, "remote", "get-url", "origin"); strings.TrimSpace(u) != bare1 {
 		t.Errorf("origin not set to %s: got %q", bare1, u)
 	}
 
@@ -63,39 +62,39 @@ func TestExchangeSyncAndConflictRules(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dirB, "shall.toml")); err != nil {
 		t.Fatalf("expected clone in %s: %v", dirB, err)
 	}
-	_, _ = gitx.Run(dirB, nil, "config", "user.name", "User B")
-	_, _ = gitx.Run(dirB, nil, "config", "user.email", "b@example.com")
+	mustGit(t, dirB, "config", "user.name", "User B")
+	mustGit(t, dirB, "config", "user.email", "b@example.com")
 
 	// 4. Only one side changed -> fast-forward, no merge commit (hwmttsnhmwzpspqw:4ed3a889b433a2bf5a1ee3784b7257e55f1da1bc061720f33020a4db3380a830)
 	_, out2, _ := runCLI(t, dirB, "", "new", "--text", "R2", "-m", "r2", "--json")
 	var r2 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out2), &r2)
+	mustUnmarshal(t, []byte(out2), &r2)
 	id2 := r2.Changed[0].ID
 	runCLI(t, dirB, "", "sync")
 	if code, out, errOut := runCLI(t, dirA, "", "sync", "--json"); code != 0 {
 		t.Fatalf("ff sync failed: %d %s %s", code, out, errOut)
 	}
-	parents, _ := gitx.Run(dirA, nil, "rev-list", "--parents", "-n", "1", "HEAD")
+	parents := mustGit(t, dirA, "rev-list", "--parents", "-n", "1", "HEAD")
 	if len(strings.Fields(parents)) != 2 {
 		t.Errorf("expected non-merge fast-forward commit, got parents: %s", parents)
 	}
 
 	// 5. Detached HEAD -> sync fails (thqykppyzqvmvhkv:b11a6be76a31e5b701b52c390f5b5d032226e07c8274250df911862d1cb6b616)
-	headHash, _ := gitx.HeadCommit(dirA)
-	_, _ = gitx.Run(dirA, nil, "checkout", "--detach", headHash)
+	headHash := mustHeadCommit(t, dirA)
+	mustGit(t, dirA, "checkout", "--detach", headHash)
 	if code, _, _ := runCLI(t, dirA, "", "sync", "--json"); code != 2 {
 		t.Errorf("expected sync to fail on detached HEAD")
 	}
-	_, _ = gitx.Run(dirA, nil, "checkout", "-")
+	mustGit(t, dirA, "checkout", "-")
 
 	// 6. Conflict on two requirements: partial decision leaves repo unchanged (hyjtsmnkhwzrgntn:75ae3e994b9c392ef464189d2eade769aafe0a56f32ec49858d5a3bed1e03412, jjphwjpggrkzmkyk:c9e907c70bd2e93294eb35342a8dc4f1cc10f43055831ea3ecd7f05542e62f9d, snrqmxpkknyhgrtw:a4cc1504f5a7f1c124082ab6f34ea3360f55980b6ce08889168a713e0140fb42, txsyzvtkxhyqpzqs:3742471d6f73f693d5c75f4a53ef6b4c38b9e1fa71287ffc96522edbea43a32c, wntwqhrvhsvnywhs:bcc0503719f86635c9cea98e797b558bc1b84ce7df984700b4e2ed3a5131109d, qhhrnywzsjzrkzqp:50908df19004abb7d36643785d672c459bfccb6cc5437574081034061ea4c1d1)
 	_, listOut, _ := runCLI(t, dirA, "", "list", "--json")
 	var lr struct {
 		Requirements []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(listOut), &lr)
+	mustUnmarshal(t, []byte(listOut), &lr)
 	id1 := lr.Requirements[0].ID
 	if id1 == id2 {
 		id1 = lr.Requirements[1].ID
@@ -107,17 +106,17 @@ func TestExchangeSyncAndConflictRules(t *testing.T) {
 
 	runCLI(t, dirA, "", "modify", id1, "--text", "A1", "-m", "a1")
 	runCLI(t, dirA, "", "modify", id2, "--text", "A2", "-m", "a2")
-	headBefore, _ := gitx.HeadCommit(dirA)
+	headBefore := mustHeadCommit(t, dirA)
 
 	// Decide only id1 -> exit 1, HEAD unchanged, no conflict markers
 	code, out, _ := runCLI(t, dirA, "", "sync", "--mine", id1, "-m", "partial")
 	if code != 1 {
 		t.Fatalf("expected exit 1 for partial conflict decision, got %d: %s", code, out)
 	}
-	if h, _ := gitx.HeadCommit(dirA); h != headBefore {
+	if h := mustHeadCommit(t, dirA); h != headBefore {
 		t.Errorf("HEAD changed on undecided conflict")
 	}
-	reqBytes, _ := os.ReadFile(filepath.Join(dirA, "requirements", id1, "requirement.toml"))
+	reqBytes := mustReadFile(t, filepath.Join(dirA, "requirements", id1, "requirement.toml"))
 	if strings.Contains(string(reqBytes), "<<<<<<<") {
 		t.Errorf("conflict markers left in requirement.toml")
 	}
@@ -134,18 +133,18 @@ func TestExchangeSyncAndConflictRules(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("expected sync with all decisions to succeed, got %d: %s %s", code, out, errOut)
 	}
-	commitMsg, _ := gitx.Run(dirA, nil, "log", "-1", "--format=%s")
+	commitMsg := mustGit(t, dirA, "log", "-1", "--format=%s")
 	if !strings.HasPrefix(strings.TrimSpace(commitMsg), "resolved both") {
 		t.Errorf("merge commit message = %q, want prefix 'resolved both'", commitMsg)
 	}
 
 	// 8. sync <new-url> replaces origin once exchange succeeds (gktszmytmyzwvrvq:08809a42d45d7fa104f1903627af95c8f3df3618783ca271ea1b23f539fce7fe)
 	bare2 := filepath.Join(t.TempDir(), "bare2.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare2)
+	mustGit(t, "", "init", "--bare", bare2)
 	if code, out, errOut := runCLI(t, dirA, "", "sync", bare2, "--json"); code != 0 {
 		t.Fatalf("sync to new bare2 failed: %d %s %s", code, out, errOut)
 	}
-	if u, _ := gitx.Run(dirA, nil, "remote", "get-url", "origin"); strings.TrimSpace(u) != bare2 {
+	if u := mustGit(t, dirA, "remote", "get-url", "origin"); strings.TrimSpace(u) != bare2 {
 		t.Errorf("origin not replaced with %s: got %q", bare2, u)
 	}
 }
@@ -170,7 +169,7 @@ func TestExchangeMergeDeclarationsSnapshotsAndPartners(t *testing.T) {
 
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 
 	// 1. Removed declaration stays if merged requirements need it (hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e);
 	//    both sides' snapshots kept and same snapshot name yields snapshot-name notice (wgpwyjqhvvjykgty:3a7b6cbf414a9c885318afe977b9f7b62a9193540ef2ec3c9ffc0671a4268b4e);
@@ -210,16 +209,16 @@ func TestExchangeMergeDeclarationsSnapshotsAndPartners(t *testing.T) {
 	// 3. Partner moved on both sides (one descends from the other) -> merge takes later one (hhwhmxpvvshghmrk:a834bc8d751a0ccaa2b10d03e0626bef9f81c9b429d2e738a20de6639e45c2fd)
 	partner := initTestRepo(t)
 	runCLI(t, partner, "", "new", "--text", "P1", "-m", "p1")
-	c1, _ := gitx.HeadCommit(partner)
+	c1 := mustHeadCommit(t, partner)
 	runCLI(t, partner, "", "new", "--text", "P2", "-m", "p2")
-	c2, _ := gitx.HeadCommit(partner)
+	c2 := mustHeadCommit(t, partner)
 
 	dirP := initTestRepo(t)
 	runCLI(t, dirP, "", "remote", "add", "up", partner)
 	runCLI(t, dirP, "", "remote", "update", "up", c1)
 	_, brPOut, _ := runCLI(t, dirP, "", "plumbing", "branch", "--json")
 	var brP struct{ Current string }
-	_ = json.Unmarshal([]byte(brPOut), &brP)
+	mustUnmarshal(t, []byte(brPOut), &brP)
 
 	runCLI(t, dirP, "", "plumbing", "branch", "side-p")
 	runCLI(t, dirP, "", "remote", "update", "up", c2)
@@ -235,13 +234,13 @@ func TestExchangeMergeDeclarationsSnapshotsAndPartners(t *testing.T) {
 
 	// 4. Unreachable partner and rewritten partner during sync: sync reports notice, keeps recorded commit, continues (kjjxmgpqyjrkhjms:df847c7a02a14f2309762eb0f701edb04668a6b6b19b79e19b1b1ea88574b53b, qtqtsysrqrjmxxwk:cddfd3636341df203947d3efffaf7cab2875e453c370e6434d45fccaa682c7fe, wnjmrwjhjvgtzmjk:81fb2377a9aa6e7a531ffaac00fd3dfd38a89c66b40d06d150f3467050da9233, wjkkygxynzvppttj:75a08438d8bc199e09720c238aaaa72b566120eeb1b262a081f2c521d87b86b7)
 	bareP := filepath.Join(t.TempDir(), "bareP.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bareP)
+	mustGit(t, "", "init", "--bare", bareP)
 	runCLI(t, dirP, "", "sync", bareP)
 
 	// Add a partner that we will make unreachable
 	ghostPartner := initTestRepo(t)
 	runCLI(t, dirP, "", "remote", "add", "ghost", ghostPartner)
-	_ = os.RemoveAll(ghostPartner)
+	mustRemoveAll(t, ghostPartner)
 
 	// Rewrite partner `up` with an unrelated commit
 	otherPartner := initTestRepo(t)

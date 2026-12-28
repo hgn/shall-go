@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,7 +34,7 @@ func TestReadCommandsCoverage(t *testing.T) {
 	runCLI(t, dir, "", "label", "add", "hlr")
 	runCLI(t, dir, "", "label", "add", "sec")
 
-	newReq := func(extra ...string) (string, string) {
+	newReq := func(extra ...string) string {
 		args := append([]string{"new"}, extra...)
 		args = append(args, "-m", "add", "--json")
 		code, out, errOut := runCLI(t, dir, "", args...)
@@ -45,18 +44,20 @@ func TestReadCommandsCoverage(t *testing.T) {
 		var r struct {
 			Changed []struct{ ID, To string }
 		}
-		_ = json.Unmarshal([]byte(out), &r)
-		return r.Changed[0].ID, r.Changed[0].To
+		if err := json.Unmarshal([]byte(out), &r); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return r.Changed[0].ID
 	}
 
-	idGui, v1 := newReq("--text", "GUI root", "--group", "gui", "--labels", "hlr,sec", "--status", "active")
-	idLeft, _ := newReq("--text", "GUI left", "--group", "gui:left", "--labels", "hlr")
-	idNone, _ := newReq("--text", "No group", "--labels", "sec")
-	idRet, _ := newReq("--text", "Retired", "--status", "retired")
+	idGui := newReq("--text", "GUI root", "--group", "gui", "--labels", "hlr,sec", "--status", "active")
+	idLeft := newReq("--text", "GUI left", "--group", "gui:left", "--labels", "hlr")
+	idNone := newReq("--text", "No group", "--labels", "sec")
+	idRet := newReq("--text", "Retired", "--status", "retired")
 
 	// Attach content attachment in v1, then modify text & attach illustration with same name (pxprqxqjzywphnwy:039476b2e82c66c7df764162fcb2b1fee009c24f678cf906b8ec2bfe561a9dd3, tjhrngnvzjkyjmwv:d7b9c7bc3a734d9629273a1eb5e94b347a1c32034da30652a9f898f00b5e858b, wkpythxvvhqwrkng:9455bd2605fc96a19f0a417afcf0f467254347bcd54b424466b5c29c23790ede)
 	att1 := filepath.Join(t.TempDir(), "spec.txt")
-	_ = os.WriteFile(att1, []byte("old-binding-bytes"), 0644)
+	mustWriteFile(t, att1, []byte("old-binding-bytes"), 0644)
 	runCLI(t, dir, "", "attach", idGui, att1, "--content", "--name", "spec", "--description", "v1 spec", "-m", "att1")
 	_, showV1, _ := runCLI(t, dir, "", "show", idGui, "--json")
 	var sv1 struct {
@@ -64,7 +65,7 @@ func TestReadCommandsCoverage(t *testing.T) {
 			Version string `json:"version"`
 		} `json:"requirement"`
 	}
-	_ = json.Unmarshal([]byte(showV1), &sv1)
+	mustUnmarshal(t, []byte(showV1), &sv1)
 	vWithAtt := sv1.Requirement.Version
 
 	runCLI(t, dir, "", "snapshot", "new", "--name", "s1")
@@ -72,9 +73,8 @@ func TestReadCommandsCoverage(t *testing.T) {
 	// Modify text & rationale and attach current illustration with same name "spec"
 	runCLI(t, dir, "", "modify", idGui, "--text", "GUI root v2", "--rationale", "updated rationale", "-m", "v2")
 	att2 := filepath.Join(t.TempDir(), "spec2.txt")
-	_ = os.WriteFile(att2, []byte("new-illus-bytes"), 0644)
+	mustWriteFile(t, att2, []byte("new-illus-bytes"), 0644)
 	runCLI(t, dir, "", "attach", idGui, att2, "--name", "spec", "--description", "cur illus", "-m", "att2")
-	_ = v1
 
 	// show old anchor: current=false, old content, current rationale (hqtkkkqrwyrpmhrj:ad2b36fdbefd2e4457d932537546f5090ca420cce6bada5cfb3893c0605ec968), and content attachment wins on same name (pxprqxqjzywphnwy:039476b2e82c66c7df764162fcb2b1fee009c24f678cf906b8ec2bfe561a9dd3)
 	code, oldShow, _ := runCLI(t, dir, "", "show", idGui+":"+vWithAtt, "--full", "--json")
@@ -91,7 +91,7 @@ func TestReadCommandsCoverage(t *testing.T) {
 	var lr struct {
 		Requirements []struct{ ID string } `json:"requirements"`
 	}
-	_ = json.Unmarshal([]byte(listOut), &lr)
+	mustUnmarshal(t, []byte(listOut), &lr)
 	if len(lr.Requirements) != 3 || lr.Requirements[0].ID != idGui || lr.Requirements[1].ID != idLeft || lr.Requirements[2].ID != idNone {
 		t.Errorf("unexpected list order: %+v (want %s, %s, %s)", lr.Requirements, idGui, idLeft, idNone)
 	}
@@ -124,7 +124,7 @@ func TestReadCommandsCoverage(t *testing.T) {
 	}
 
 	// show --snapshot s1 --attachment spec works; show --snapshot s1 on newer req fails (xqqzpvtvwxtwyphk:fecb171beca281b7c1b04c4fdc532a65c9e3ed1e4ee55053df6433f57eef09f8, rnzrzrpsxskwnhpn:724c150fdd01d870e20341620a06e5ea9d13e48eadf2ecb84f7990b36537f937)
-	idPostSnap, _ := newReq("--text", "After snap")
+	idPostSnap := newReq("--text", "After snap")
 	if code, _, _ := runCLI(t, dir, "", "show", idPostSnap, "--snapshot", "s1", "--json"); code != 2 {
 		t.Errorf("expected exit 2 showing post-snapshot req at s1")
 	}
@@ -169,7 +169,7 @@ func TestFieldsCoverage(t *testing.T) {
 	var r1 struct {
 		Changed []struct{ ID, To string }
 	}
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	idEarly, verEarly := r1.Changed[0].ID, r1.Changed[0].To
 
 	// Default status is draft; every status transition is allowed (gkxzmphnmwjsyhpy:52f30f37c9289cddcdacd5d0dbd3a0cf50671aa973b73bace42a815a91cd3479, hgmmktpswkpvvthk:1bf7cc6ce9c6ba492fd88f816a903046fa48b77205b669176b413c034e42bb7c, hrrnpkynwvjjyywt:3fad4e5df6d0577de309bf2696aad40eb6794cfd76ede2dbdbab3376955f439a, ywktvtmqjrkvjxmj:77d9a06cf22203046b58ff9c7d4d3292bdf701fab8e5649f99e3218accd2deb2)
@@ -201,7 +201,7 @@ func TestFieldsCoverage(t *testing.T) {
 	var r2 struct {
 		Changed []struct{ ID, To string }
 	}
-	_ = json.Unmarshal([]byte(out2), &r2)
+	mustUnmarshal(t, []byte(out2), &r2)
 	idLate, verLate1 := r2.Changed[0].ID, r2.Changed[0].To
 
 	// Changing content custom field x-prio changes version (qvjnhntjwjkmkzrp:f45a8c7cf30da07da751eefff8bef73ee1d51419342b6956ac33cc2a558f5d06)
@@ -239,7 +239,7 @@ func TestLinksCoverage(t *testing.T) {
 		var r struct {
 			Changed []struct{ ID string }
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 	idA := newID("A")
@@ -255,7 +255,7 @@ func TestLinksCoverage(t *testing.T) {
 		t.Errorf("expected no-op on duplicate link: %d %s", code, out)
 	}
 	// Backlinks computed on B, not stored in B's requirement.toml (txtrjyjvymwmmrgw:6eec0237791ce83cff17aa3965d078b3fb7c5de1f7b45e5bc1134b438dba2d08)
-	bFile, _ := os.ReadFile(filepath.Join(dir, "requirements", idB, "requirement.toml"))
+	bFile := mustReadFile(t, filepath.Join(dir, "requirements", idB, "requirement.toml"))
 	if strings.Contains(string(bFile), idA) {
 		t.Errorf("backlink should not be stored in target requirement.toml")
 	}

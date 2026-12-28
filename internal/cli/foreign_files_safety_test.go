@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,7 +93,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID
 	}
 
@@ -107,21 +106,21 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 		_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 		var br struct{ Current string }
-		_ = json.Unmarshal([]byte(brOut), &br)
+		mustUnmarshal(t, []byte(brOut), &br)
 
 		runCLI(t, dir, "", "plumbing", "branch", "side")
 		runCLI(t, dir, "", "link", idY, "depends-on", idX, "-m", "Y->X")
 		runCLI(t, dir, "", "plumbing", "branch", br.Current)
 		runCLI(t, dir, "", "link", idX, "depends-on", idY, "-m", "X->Y")
 
-		headBefore, _ := gitx.HeadCommit(dir)
+		headBefore := mustHeadCommit(t, dir)
 		dirtyForeignFiles(t, dir)
 
 		code, out, _ := runCLI(t, dir, "", "plumbing", "merge", "side", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 on cycle merge, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(dir)
+		headAfter := mustHeadCommit(t, dir)
 		if headAfter != headBefore {
 			t.Errorf("HEAD changed on failed merge: %s -> %s", headBefore, headAfter)
 		}
@@ -140,7 +139,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 		_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 		var br struct{ Current string }
-		_ = json.Unmarshal([]byte(brOut), &br)
+		mustUnmarshal(t, []byte(brOut), &br)
 
 		runCLI(t, dir, "", "plumbing", "branch", "side")
 		if err := os.WriteFile(filepath.Join(dir, "other.txt"), []byte("side version\n"), 0644); err != nil {
@@ -156,14 +155,14 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		mustGit(t, dir, "add", "other.txt")
 		mustGit(t, dir, "commit", "-m", "main other.txt")
 
-		headBefore, _ := gitx.HeadCommit(dir)
+		headBefore := mustHeadCommit(t, dir)
 		dirtyForeignFiles(t, dir)
 
 		code, out, _ := runCLI(t, dir, "", "plumbing", "merge", "side", "--json")
 		if code != 2 || !strings.Contains(out, "other.txt") {
 			t.Fatalf("expected exit 2 naming other.txt, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(dir)
+		headAfter := mustHeadCommit(t, dir)
 		if headAfter != headBefore {
 			t.Errorf("HEAD changed on failed merge: %s -> %s", headBefore, headAfter)
 		}
@@ -182,7 +181,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 		_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 		var br struct{ Current string }
-		_ = json.Unmarshal([]byte(brOut), &br)
+		mustUnmarshal(t, []byte(brOut), &br)
 
 		// On side, tamper-rewrite idX by deleting the second log entry and resetting it to v1
 		// (valid snapshot state on its own, but missing a log entry from base -> unsound in history!)
@@ -197,14 +196,14 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		// Add an unrelated requirement on main so it's a 3-way merge
 		newID(t, dir, "Y")
 
-		headBefore, _ := gitx.HeadCommit(dir)
+		headBefore := mustHeadCommit(t, dir)
 		dirtyForeignFiles(t, dir)
 
 		code, out, _ := runCLI(t, dir, "", "plumbing", "merge", "side", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 on unsound merge, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(dir)
+		headAfter := mustHeadCommit(t, dir)
 		if headAfter != headBefore {
 			t.Errorf("HEAD changed on failed merge: %s -> %s", headBefore, headAfter)
 		}
@@ -223,7 +222,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		mustGit(t, dirA, "remote", "add", "origin", bare)
 		_, brOut, _ := runCLI(t, dirA, "", "plumbing", "branch", "--json")
 		var br struct{ Current string }
-		_ = json.Unmarshal([]byte(brOut), &br)
+		mustUnmarshal(t, []byte(brOut), &br)
 		mustGit(t, dirA, "push", "-u", "origin", br.Current)
 
 		dirB := filepath.Join(t.TempDir(), "cloneB")
@@ -245,14 +244,14 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		if code, out, errOut := runCLI(t, dirA, "", "link", idX, "depends-on", idY, "-m", "X->Y", "--json"); code != 0 {
 			t.Fatalf("link A failed: %d %s %s", code, out, errOut)
 		}
-		headBefore, _ := gitx.HeadCommit(dirA)
+		headBefore := mustHeadCommit(t, dirA)
 		dirtyForeignFiles(t, dirA)
 
 		code, out, _ := runCLI(t, dirA, "", "sync", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 on sync link-cycle, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(dirA)
+		headAfter := mustHeadCommit(t, dirA)
 		if headAfter != headBefore {
 			t.Errorf("HEAD changed on failed sync: %s -> %s", headBefore, headAfter)
 		}
@@ -267,7 +266,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 		_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 		var br struct{ Current string }
-		_ = json.Unmarshal([]byte(brOut), &br)
+		mustUnmarshal(t, []byte(brOut), &br)
 
 		runCLI(t, dir, "", "plumbing", "branch", "side")
 		newID(t, dir, "SideReq")

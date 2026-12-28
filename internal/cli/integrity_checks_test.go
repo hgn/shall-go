@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,7 +30,7 @@ func TestIntegrityChecksAndCoreGuarantees(t *testing.T) {
 	var rA struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA := rA.Changed[0].ID
 
 	// Status never changes as a side effect of another change (mjqvzxxkxyyhpgrk:45ade518c6591b6aad4fa48ad9f7dc4dbb816c46294dae45e39eb54dfb0f2a2d)
@@ -46,7 +44,7 @@ func TestIntegrityChecksAndCoreGuarantees(t *testing.T) {
 	// Duplicate snapshot name (via merge of two branches) produces notice snapshot-name (not an error, hvpnvhnyzsyvnkwn:186e3afe796c37b426eb951065cdbae3a54faf0175b207009860e20c2ba80529, swjmkqrshjjtkhgp:f81cfb136abb478abb29bc92f820513c225ac9490448ec7afb97259e6356b507)
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 	runCLI(t, dir, "", "plumbing", "branch", "snap-side")
 	runCLI(t, dir, "", "snapshot", "new", "--name", "dup")
 	runCLI(t, dir, "", "plumbing", "branch", br.Current)
@@ -66,13 +64,13 @@ func TestIntegrityChecksAndCoreGuarantees(t *testing.T) {
 	}
 
 	// Direct git commit on Shall file is blocked by hook (hrqntysgmvpqmjwt:9dee7a4f0fb3cfc86220b3eec3a4a650d2e44a590fecb6309d30a448af4e20dd)
-	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("tampered\n"), 0644)
-	_, _ = gitx.Run(dir, nil, "add", "shall.toml")
+	mustWriteFile(t, filepath.Join(dir, "shall.toml"), []byte("tampered\n"), 0644)
+	mustGit(t, dir, "add", "shall.toml")
 	if _, err := gitx.Run(dir, nil, "commit", "-m", "direct git commit"); err == nil {
 		t.Errorf("direct git commit of Shall file should have been blocked by pre-commit hook")
 	}
 	// Bypassing hook with --no-verify is detected by check (pqnphtwxrwvpztny:b444cd4660e08ce90545a16303f745b25c0f177dd0f5c769df7703c2eb4648d9, sqhmrtjjszsnzjgs:8b322676cd053f41f5fc49374375059bff74d1f760f967be6443244ae2007f69) and repaired by recover (twwszyyjxrjrqtjr:c2b081788c2dc497d21436d9726bdac9835e6b33e7272f11a4be3f5a4238fbe9)
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "bypass")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "bypass")
 	if code, out, _ := runCLI(t, dir, "", "check", "--json"); code != 1 || !strings.Contains(out, `"code":"format"`) {
 		t.Errorf("expected format error after tamper, got %d: %s", code, out)
 	}
@@ -86,13 +84,13 @@ func TestIntegrityChecksAndCoreGuarantees(t *testing.T) {
 	var rp struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(pOut), &rp)
+	mustUnmarshal(t, []byte(pOut), &rp)
 	sharedID := rp.Changed[0].ID
 
 	p2 := filepath.Join(t.TempDir(), "p2")
 	runCLI(t, t.TempDir(), "", "clone", p1, p2)
-	_, _ = gitx.Run(p2, nil, "config", "user.name", "P2")
-	_, _ = gitx.Run(p2, nil, "config", "user.email", "p2@example.com")
+	mustGit(t, p2, "config", "user.name", "P2")
+	mustGit(t, p2, "config", "user.email", "p2@example.com")
 	runCLI(t, p2, "", "modify", sharedID, "--text", "Shared v2", "-m", "s2")
 
 	runCLI(t, dir, "", "remote", "add", "p1", p1)
@@ -124,14 +122,14 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	// 1. Pre-shall commits are ignored (gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4)
 	dir := initTestRepo(t)
 	// Create an orphan pre-shall commit and merge it as a second parent of a valid Shall commit
-	preTree, _ := gitx.Run(dir, nil, "hash-object", "-t", "tree", "/dev/null")
+	preTree := mustGit(t, dir, "hash-object", "-t", "tree", "/dev/null")
 	preCommit, err := gitx.Run(dir, nil, "commit-tree", strings.TrimSpace(preTree), "-m", "pre-shall")
 	if err != nil {
 		t.Fatalf("commit-tree pre-shall: %v", err)
 	}
 	preCommit = strings.TrimSpace(preCommit)
-	curHead, _ := gitx.HeadCommit(dir)
-	curTree, _ := gitx.Run(dir, nil, "rev-parse", curHead+"^{tree}")
+	curHead := mustHeadCommit(t, dir)
+	curTree := mustGit(t, dir, "rev-parse", curHead+"^{tree}")
 	mergedHead, err := gitx.Run(dir, []string{"SHALL_COMMIT=1"}, "commit-tree", strings.TrimSpace(curTree), "-p", curHead, "-p", preCommit, "-m", "join pre-shall")
 	if err != nil {
 		t.Fatalf("commit-tree join: %v", err)
@@ -147,16 +145,16 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	//    and read-only check never auto-repairs (hjgwkvvpxpykgzws:82f4b348e6c36005ff2db12b0677b8d0ca1cdda3a7fd83e902766ee3f043ae99),
 	//    and recover names taken-back commits while keeping them in Git history (sjjmtgywpptjnjth:c5d47fe3f253c585d7c219f555abc9b192b987dca1595f7ae090acc169ffa5d9, ntsgqqyxtkxkvnym:011633fb0635010f17417ce289e2fa69df2cea724db43b7bc8879ecf3a341308)
 	runCLI(t, dir, "", "new", "--text", "Keep", "-m", "keep")
-	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("bad = [\n"), 0644)
-	_, _ = gitx.Run(dir, nil, "add", "shall.toml")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "bad")
-	badCommit, _ := gitx.HeadCommit(dir)
+	mustWriteFile(t, filepath.Join(dir, "shall.toml"), []byte("bad = [\n"), 0644)
+	mustGit(t, dir, "add", "shall.toml")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "bad")
+	badCommit := mustHeadCommit(t, dir)
 
 	// check reports error and does not repair
 	if code, _, _ := runCLI(t, dir, "", "check", "--json"); code != 1 {
 		t.Fatalf("expected exit 1 from check")
 	}
-	if headNow, _ := gitx.HeadCommit(dir); headNow != badCommit {
+	if headNow := mustHeadCommit(t, dir); headNow != badCommit {
 		t.Errorf("check modified HEAD")
 	}
 	code, recOut, _ := runCLI(t, dir, "", "recover", "--json")
@@ -182,9 +180,9 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	}
 
 	// 4. Unknown spec-version in HEAD causes recover to fail (yznnkxttmhsmwqrs:f19ae409a7660fd145595669f3de8a558476e7ef2c0113566b6fd93254e070b4)
-	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("spec-version = \"999\"\n"), 0644)
-	_, _ = gitx.Run(dir, nil, "add", "shall.toml")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "future spec")
+	mustWriteFile(t, filepath.Join(dir, "shall.toml"), []byte("spec-version = \"999\"\n"), 0644)
+	mustGit(t, dir, "add", "shall.toml")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "future spec")
 	if code, _, _ := runCLI(t, dir, "", "recover", "--json"); code != 2 {
 		t.Errorf("expected recover to fail on unknown spec-version in HEAD, got %d", code)
 	}
@@ -195,16 +193,16 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	var r1 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out1), &r1)
-	goodHead, _ := gitx.HeadCommit(dir2)
+	mustUnmarshal(t, []byte(out1), &r1)
+	goodHead := mustHeadCommit(t, dir2)
 	// Tamper delete R1 in a commit
-	_ = os.RemoveAll(filepath.Join(dir2, "requirements", r1.Changed[0].ID))
-	_ = os.WriteFile(filepath.Join(dir2, "shall.index"), []byte{}, 0644)
-	_, _ = gitx.Run(dir2, nil, "add", "-A")
-	_, _ = gitx.Run(dir2, nil, "commit", "--no-verify", "-m", "delete R1")
-	badHead, _ := gitx.HeadCommit(dir2)
+	mustRemoveAll(t, filepath.Join(dir2, "requirements", r1.Changed[0].ID))
+	mustWriteFile(t, filepath.Join(dir2, "shall.index"), []byte{}, 0644)
+	mustGit(t, dir2, "add", "-A")
+	mustGit(t, dir2, "commit", "--no-verify", "-m", "delete R1")
+	badHead := mustHeadCommit(t, dir2)
 	// Try to hide badHead using git replace badHead goodHead
-	_, _ = gitx.Run(dir2, nil, "replace", badHead, goodHead)
+	mustGit(t, dir2, "replace", badHead, goodHead)
 	if code, out, _ := runCLI(t, dir2, "", "check", "--history", "--json"); code != 1 || !strings.Contains(out, `"code":"history"`) {
 		t.Errorf("check --history must ignore git replace objects and detect missing req: %d %s", code, out)
 	}
@@ -214,10 +212,10 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	dir3 := initTestRepo(t)
 	runCLI(t, dir3, "", "remote", "add", "up", partner)
 	// Delete partner fetch ref so remote-missing triggers
-	refsOut, _ := gitx.Run(dir3, nil, "for-each-ref", "--format=%(refname)", "refs/shall/")
+	refsOut := mustGit(t, dir3, "for-each-ref", "--format=%(refname)", "refs/shall/")
 	for _, ref := range strings.Split(strings.TrimSpace(refsOut), "\n") {
 		if ref != "" {
-			_, _ = gitx.Run(dir3, nil, "update-ref", "-d", ref)
+			mustGit(t, dir3, "update-ref", "-d", ref)
 		}
 	}
 	// Repository has remote-missing only -> recover is a no-op (commit: null)

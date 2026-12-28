@@ -18,19 +18,19 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 	t.Parallel()
 	t.Run("local-deleted-term-not-sent", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
-		_, _ = gitx.Run("", nil, "init", "--bare", bare)
+		mustGit(t, "", "init", "--bare", bare)
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Widget", "--description", "A widget.", "-m", "add widget")
 		if code, out, errOut := runCLI(t, dir, "", "sync", bare, "--json"); code != 0 {
 			t.Fatalf("initial sync failed: %d %s %s", code, out, errOut)
 		}
-		originBefore, _ := gitx.Run(bare, nil, "rev-parse", "HEAD")
+		originBefore := mustGit(t, bare, "rev-parse", "HEAD")
 
 		// Locally delete the term file and commit with --no-verify (valid on its own, unsound in history!)
 		h := core.TermHash("Widget")
-		_ = os.Remove(filepath.Join(dir, "terms", h+".toml"))
-		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "delete widget")
+		mustRemove(t, filepath.Join(dir, "terms", h+".toml"))
+		mustGit(t, dir, "add", "-A", "--", "terms")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "delete widget")
 
 		code, out, _ := runCLI(t, dir, "", "sync", "--json")
 		if code != 2 {
@@ -39,7 +39,7 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 		if !strings.Contains(out, `"code":"history"`) || !strings.Contains(out, `"Widget"`) {
 			t.Errorf("expected history error naming Widget, got: %s", out)
 		}
-		originAfter, _ := gitx.Run(bare, nil, "rev-parse", "HEAD")
+		originAfter := mustGit(t, bare, "rev-parse", "HEAD")
 		if strings.TrimSpace(originAfter) != strings.TrimSpace(originBefore) {
 			t.Errorf("origin was updated despite missing term!")
 		}
@@ -47,19 +47,19 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 
 	t.Run("local-dropped-term-log-entry-not-sent", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
-		_, _ = gitx.Run("", nil, "init", "--bare", bare)
+		mustGit(t, "", "init", "--bare", bare)
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Gadget", "--description", "v1.", "-m", "v1")
 		runCLI(t, dir, "", "term", "modify", "Gadget", "--description", "v2.", "-m", "v2")
 		if code, out, errOut := runCLI(t, dir, "", "sync", bare, "--json"); code != 0 {
 			t.Fatalf("initial sync failed: %d %s %s", code, out, errOut)
 		}
-		originBefore, _ := gitx.Run(bare, nil, "rev-parse", "HEAD")
+		originBefore := mustGit(t, bare, "rev-parse", "HEAD")
 
 		// Locally revert term file to v1 (dropping the v2 log entry, valid on its own, unsound in history!)
 		h := core.TermHash("Gadget")
-		_, _ = gitx.Run(dir, nil, "checkout", "HEAD~1", "--", "terms/"+h+".toml")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "drop v2 term log entry")
+		mustGit(t, dir, "checkout", "HEAD~1", "--", "terms/"+h+".toml")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "drop v2 term log entry")
 
 		code, out, _ := runCLI(t, dir, "", "sync", "--json")
 		if code != 2 {
@@ -68,7 +68,7 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 		if !strings.Contains(out, `"code":"history"`) || !strings.Contains(out, `"Gadget"`) {
 			t.Errorf("expected history error naming Gadget, got: %s", out)
 		}
-		originAfter, _ := gitx.Run(bare, nil, "rev-parse", "HEAD")
+		originAfter := mustGit(t, bare, "rev-parse", "HEAD")
 		if strings.TrimSpace(originAfter) != strings.TrimSpace(originBefore) {
 			t.Errorf("origin was updated despite dropped term log entry!")
 		}
@@ -76,29 +76,29 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 
 	t.Run("remote-deleted-term-not-taken-over", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
-		_, _ = gitx.Run("", nil, "init", "--bare", bare)
+		mustGit(t, "", "init", "--bare", bare)
 		dirA := initTestRepo(t)
 		runCLI(t, dirA, "", "term", "add", "Gizmo", "--description", "A gizmo.", "-m", "add gizmo")
 		runCLI(t, dirA, "", "sync", bare)
 
 		dirB := filepath.Join(t.TempDir(), "cloneB")
 		runCLI(t, t.TempDir(), "", "clone", bare, dirB)
-		_, _ = gitx.Run(dirB, nil, "config", "user.name", "B")
-		_, _ = gitx.Run(dirB, nil, "config", "user.email", "b@example.com")
+		mustGit(t, dirB, "config", "user.name", "B")
+		mustGit(t, dirB, "config", "user.email", "b@example.com")
 
 		// B tampers and pushes directly via git to bare
 		h := core.TermHash("Gizmo")
-		_ = os.Remove(filepath.Join(dirB, "terms", h+".toml"))
-		_, _ = gitx.Run(dirB, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(dirB, nil, "commit", "--no-verify", "-m", "delete gizmo")
-		_, _ = gitx.Run(dirB, nil, "push", "origin", "HEAD")
+		mustRemove(t, filepath.Join(dirB, "terms", h+".toml"))
+		mustGit(t, dirB, "add", "-A", "--", "terms")
+		mustGit(t, dirB, "commit", "--no-verify", "-m", "delete gizmo")
+		mustGit(t, dirB, "push", "origin", "HEAD")
 
-		headBefore, _ := gitx.HeadCommit(dirA)
+		headBefore := mustHeadCommit(t, dirA)
 		code, out, _ := runCLI(t, dirA, "", "sync", "--json")
 		if code != 2 {
 			t.Fatalf("expected exit 2 refusing remote missing term, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(dirA)
+		headAfter := mustHeadCommit(t, dirA)
 		if headAfter != headBefore {
 			t.Errorf("dirA HEAD changed on unsound remote sync")
 		}
@@ -116,7 +116,7 @@ func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
 	var r struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out), &r)
+	mustUnmarshal(t, []byte(out), &r)
 	id := r.Changed[0].ID
 
 	cases := []struct {
@@ -154,12 +154,12 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 	runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "--abbreviation", "A", "-m", "add")
 	h := core.TermHash("Alpha")
 	p := filepath.Join(dir, "terms", h+".toml")
-	orig, _ := os.ReadFile(p)
+	orig := mustReadFile(t, p)
 
 	// 1. Unknown key in term file -> format finding MUST include terms:["Alpha"]
 	t.Run("unknown-key", func(t *testing.T) {
-		_ = os.WriteFile(p, append(append([]byte(nil), orig...), []byte("\nextra = 1\n")...), 0644)
-		defer os.WriteFile(p, orig, 0644)
+		mustWriteFile(t, p, append(append([]byte(nil), orig...), []byte("\nextra = 1\n")...), 0644)
+		defer func() { mustWriteFile(t, p, orig, 0644) }()
 		code, out, _ := runCLI(t, dir, "", "check", "--json")
 		if code != 1 || !strings.Contains(out, `"terms":["Alpha"]`) {
 			t.Errorf("expected terms:[\"Alpha\"] for unknown key, got %d: %s", code, out)
@@ -169,8 +169,8 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 	// 2. Wrong status in term file -> format finding MUST include terms:["Alpha"]
 	t.Run("wrong-status", func(t *testing.T) {
 		bad := strings.Replace(string(orig), `status = "active"`, `status = "bogus"`, 1)
-		_ = os.WriteFile(p, []byte(bad), 0644)
-		defer os.WriteFile(p, orig, 0644)
+		mustWriteFile(t, p, []byte(bad), 0644)
+		defer func() { mustWriteFile(t, p, orig, 0644) }()
 		code, out, _ := runCLI(t, dir, "", "check", "--json")
 		if code != 1 || !strings.Contains(out, `"terms":["Alpha"]`) {
 			t.Errorf("expected terms:[\"Alpha\"] for wrong status, got %d: %s", code, out)
@@ -180,8 +180,8 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 	// 3. No log in term file -> format finding MUST include terms:["Alpha"]
 	t.Run("no-log", func(t *testing.T) {
 		idx := strings.Index(string(orig), "[[entry]]")
-		_ = os.WriteFile(p, orig[:idx], 0644)
-		defer os.WriteFile(p, orig, 0644)
+		mustWriteFile(t, p, orig[:idx], 0644)
+		defer func() { mustWriteFile(t, p, orig, 0644) }()
 		code, out, _ := runCLI(t, dir, "", "check", "--json")
 		if code != 1 || !strings.Contains(out, `"terms":["Alpha"]`) {
 			t.Errorf("expected terms:[\"Alpha\"] for missing log, got %d: %s", code, out)
@@ -209,9 +209,9 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "-m", "add")
 		h := core.TermHash("Alpha")
 		p := filepath.Join(dir, "terms", h+".toml")
-		_ = os.WriteFile(p, []byte("invalid [ toml ===\n"), 0644)
-		_, _ = gitx.Run(dir, nil, "add", p)
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "break term")
+		mustWriteFile(t, p, []byte("invalid [ toml ===\n"), 0644)
+		mustGit(t, dir, "add", p)
+		mustGit(t, dir, "commit", "--no-verify", "-m", "break term")
 
 		code, out, _ := runCLI(t, dir, "", "check", "--history", "--json")
 		if code != 1 {
@@ -231,12 +231,12 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 		var r struct {
 			Changed []struct{ ID string }
 		}
-		_ = json.Unmarshal([]byte(newOut), &r)
+		mustUnmarshal(t, []byte(newOut), &r)
 		id := r.Changed[0].ID
 		lp := filepath.Join(dir, "requirements", id, "log.toml")
-		_ = os.WriteFile(lp, []byte("invalid [ toml ===\n"), 0644)
-		_, _ = gitx.Run(dir, nil, "add", lp)
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "break log")
+		mustWriteFile(t, lp, []byte("invalid [ toml ===\n"), 0644)
+		mustGit(t, dir, "add", lp)
+		mustGit(t, dir, "commit", "--no-verify", "-m", "break log")
 
 		code, out, _ := runCLI(t, dir, "", "check", "--history", "--json")
 		if code != 1 {
@@ -256,19 +256,19 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
 	t.Parallel()
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	mustGit(t, "", "init", "--bare", bare)
 	dir := initTestRepo(t)
 	_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Base", "-m", "base", "--json")
 	var r struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(newOut), &r)
+	mustUnmarshal(t, []byte(newOut), &r)
 	id := r.Changed[0].ID
 	runCLI(t, dir, "", "sync", bare)
 
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 
 	runCLI(t, dir, "", "plumbing", "branch", "side")
 	runCLI(t, dir, "", "modify", id, "--text", "Side", "-m", "side")
@@ -317,10 +317,10 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 		var r struct {
 			Changed []struct{ ID string }
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		id := r.Changed[0].ID
 
-		_ = os.WriteFile(filepath.Join(dir, "requirements", id, "requirement.toml"), []byte("invalid [ toml ===\n"), 0644)
+		mustWriteFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"), []byte("invalid [ toml ===\n"), 0644)
 
 		code, listOut, errOut := runCLI(t, dir, "", "list", "--json")
 		if code != 0 {
@@ -339,9 +339,9 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 		h := core.TermHash("Alpha")
 		oldPath := filepath.Join(dir, "terms", h+".toml")
 		wrongPath := filepath.Join(dir, "terms", strings.Repeat("b", 64)+".toml")
-		_ = os.Rename(oldPath, wrongPath)
-		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "wrong term filename")
+		mustRename(t, oldPath, wrongPath)
+		mustGit(t, dir, "add", "-A", "--", "terms")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "wrong term filename")
 
 		code, out, _ := runCLI(t, dir, "", "check", "--history", "--json")
 		if code != 1 {
@@ -362,7 +362,7 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 		var r struct {
 			Changed []struct{ ID string }
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		id := r.Changed[0].ID
 
 		code, modOut, _ := runCLI(t, dir, "", "modify", id, "--formal-language", "", "-m", "clear lang", "--json")
@@ -385,14 +385,14 @@ func TestConflictSideOmittedBacklinks(t *testing.T) {
 	var rA struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA := rA.Changed[0].ID
 
 	_, outB, _ := runCLI(t, dir, "", "new", "--text", "Source requirement", "-m", "add source", "--json")
 	var rB struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outB), &rB)
+	mustUnmarshal(t, []byte(outB), &rB)
 	idB := rB.Changed[0].ID
 
 	// Link B -> A so A has a backlink from B
@@ -402,7 +402,7 @@ func TestConflictSideOmittedBacklinks(t *testing.T) {
 	}
 
 	// Create branch 'other' and modify A on both branches to cause a conflict
-	origBranch, _ := gitx.CurrentBranch(dir)
+	origBranch := mustCurrentBranch(t, dir)
 	runCLI(t, dir, "", "plumbing", "branch", "other")
 	runCLI(t, dir, "", "modify", idA, "--text", "Theirs version of A", "-m", "theirs edit")
 	runCLI(t, dir, "", "plumbing", "branch", origBranch)
@@ -456,9 +456,9 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First term.", "-m", "add alpha")
 		h := core.TermHash("Alpha")
 		termPath := filepath.Join(dir, "terms", h+".toml")
-		_ = os.Remove(termPath)
-		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "delete alpha")
+		mustRemove(t, termPath)
+		mustGit(t, dir, "add", "-A", "--", "terms")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "delete alpha")
 
 		code, recOut, errOut := runCLI(t, dir, "", "recover", "--history", "-m", "restore alpha", "--json")
 		if code != 0 {
@@ -476,7 +476,7 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 				Terms []string `json:"terms"`
 			} `json:"notices"`
 		}
-		_ = json.Unmarshal([]byte(chkOut), &res)
+		mustUnmarshal(t, []byte(chkOut), &res)
 		found := false
 		for _, n := range res.Notices {
 			if n.Code == "history-repaired" {
@@ -496,16 +496,16 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 		runCLI(t, dir, "", "term", "add", "Beta", "--description", "Second term.", "-m", "add beta")
 		h := core.TermHash("Beta")
 		termPath := filepath.Join(dir, "terms", h+".toml")
-		orig, _ := os.ReadFile(termPath)
+		orig := mustReadFile(t, termPath)
 		// Corrupt term file with an unknown key
-		_ = os.WriteFile(termPath, append(orig, []byte("\nextra = \"bad\"\n")...), 0644)
-		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "corrupt beta")
+		mustWriteFile(t, termPath, append(orig, []byte("\nextra = \"bad\"\n")...), 0644)
+		mustGit(t, dir, "add", "-A", "--", "terms")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "corrupt beta")
 
 		// Repair by restoring original content
-		_ = os.WriteFile(termPath, orig, 0644)
-		_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
-		_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "repair beta")
+		mustWriteFile(t, termPath, orig, 0644)
+		mustGit(t, dir, "add", "-A", "--", "terms")
+		mustGit(t, dir, "commit", "--no-verify", "-m", "repair beta")
 
 		code, chkOut, errOut := runCLI(t, dir, "", "check", "--history", "--json")
 		if code != 0 {
@@ -518,7 +518,7 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 				Terms []string `json:"terms"`
 			} `json:"notices"`
 		}
-		_ = json.Unmarshal([]byte(chkOut), &res)
+		mustUnmarshal(t, []byte(chkOut), &res)
 		found := false
 		for _, n := range res.Notices {
 			if n.Code == "history-repaired" {
@@ -541,12 +541,12 @@ func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Target req", "-m", "add A", "--json")
 	var rA struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA := rA.Changed[0].ID
 
 	_, outB, _ := runCLI(t, dir, "", "new", "--text", "Source req", "-m", "add B", "--json")
 	var rB struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(outB), &rB)
+	mustUnmarshal(t, []byte(outB), &rB)
 	idB := rB.Changed[0].ID
 
 	runCLI(t, dir, "", "link", idB, "refines", idA, "-m", "link B->A")
@@ -567,7 +567,7 @@ func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
 			IDs  []string `json:"ids"`
 		} `json:"errors"`
 	}
-	_ = json.Unmarshal([]byte(chkOut), &res)
+	mustUnmarshal(t, []byte(chkOut), &res)
 	if len(res.Errors) != 1 || res.Errors[0].Code != "format" {
 		t.Errorf("expected exactly 1 format error (no index or link-target), got: %s", chkOut)
 	}
@@ -581,14 +581,14 @@ func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Will be deleted then recovered", "-m", "add A", "--json")
 	var rA struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA := rA.Changed[0].ID
 
 	// Delete requirement A and its index line, commit with --no-verify
-	_ = os.RemoveAll(filepath.Join(dir, "requirements", idA))
-	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte{}, 0644)
-	_, _ = gitx.Run(dir, nil, "add", "-A", "--", "requirements", "shall.index")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "delete req A")
+	mustRemoveAll(t, filepath.Join(dir, "requirements", idA))
+	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte{}, 0644)
+	mustGit(t, dir, "add", "-A", "--", "requirements", "shall.index")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "delete req A")
 
 	// Recover --history restores A
 	code, recOut, errOut := runCLI(t, dir, "", "recover", "--history", "-m", "restore A", "--json")
@@ -607,7 +607,7 @@ func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
 			IDs  []string `json:"ids"`
 		} `json:"notices"`
 	}
-	_ = json.Unmarshal([]byte(chkOut), &res)
+	mustUnmarshal(t, []byte(chkOut), &res)
 	found := false
 	for _, n := range res.Notices {
 		if n.Code == "history-repaired" {
@@ -631,11 +631,11 @@ func TestOutdatedPartnerAnchorsKykpzqnw(t *testing.T) {
 	runCLI(t, base, "", "init", partner)
 	_, pOut, _ := runCLI(t, partner, "", "new", "--text", "Partner v1", "-m", "add", "--json")
 	var pr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(pOut), &pr)
+	mustUnmarshal(t, []byte(pOut), &pr)
 	pid := pr.Changed[0].ID
 	_, showP1, _ := runCLI(t, partner, "", "show", pid, "--json")
 	var sp1 struct{ Requirement struct{ Version string } }
-	_ = json.Unmarshal([]byte(showP1), &sp1)
+	mustUnmarshal(t, []byte(showP1), &sp1)
 	v1 := sp1.Requirement.Version
 
 	mainRepo := filepath.Join(base, "main")
@@ -678,9 +678,9 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 	t.Run("v1-hook-renewed-by-new", func(t *testing.T) {
 		dir := initTestRepo(t)
 		p := filepath.Join(dir, ".git", "hooks", "pre-commit")
-		_ = os.WriteFile(p, []byte(v1Hook), 0755)
+		mustWriteFile(t, p, []byte(v1Hook), 0755)
 		runCLI(t, dir, "", "new", "--text", "Trigger renewal", "-m", "add")
-		got, _ := os.ReadFile(p)
+		got := mustReadFile(t, p)
 		if !strings.Contains(string(got), "SHALL_COMMIT") || !strings.Contains(string(got), "terms") {
 			t.Errorf("expected v1 hook to be renewed to current version, got:\n%s", string(got))
 		}
@@ -690,9 +690,9 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 	t.Run("v2-hook-renewed-by-recover", func(t *testing.T) {
 		dir := initTestRepo(t)
 		p := filepath.Join(dir, ".git", "hooks", "pre-merge-commit")
-		_ = os.WriteFile(p, []byte(v2Hook), 0755)
+		mustWriteFile(t, p, []byte(v2Hook), 0755)
 		runCLI(t, dir, "", "recover")
-		got, _ := os.ReadFile(p)
+		got := mustReadFile(t, p)
 		if !strings.Contains(string(got), "terms") {
 			t.Errorf("expected v2 hook to be renewed by recover, got:\n%s", string(got))
 		}
@@ -702,9 +702,9 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 	t.Run("extended-hook-unchanged", func(t *testing.T) {
 		dir := initTestRepo(t)
 		p := filepath.Join(dir, ".git", "hooks", "pre-commit")
-		_ = os.WriteFile(p, []byte(customHook), 0755)
+		mustWriteFile(t, p, []byte(customHook), 0755)
 		runCLI(t, dir, "", "new", "--text", "Keep custom hook", "-m", "add")
-		got, _ := os.ReadFile(p)
+		got := mustReadFile(t, p)
 		if string(got) != customHook {
 			t.Errorf("extended hook must stay byte-for-byte unchanged, got:\n%s", string(got))
 		}

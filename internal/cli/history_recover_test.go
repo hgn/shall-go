@@ -1,13 +1,9 @@
 package cli
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -34,7 +30,7 @@ func TestHistoryAndRecover(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &newResp)
+	mustUnmarshal(t, []byte(out), &newResp)
 	id := newResp.Changed[0].ID
 
 	// Valid repo: recover is a no-op (svsjwzjgjwwgmjss:a23481a9b1168feb83cf4093ba9828cd546b9e57f7d8a8a26ca81a92b426803a)
@@ -45,12 +41,12 @@ func TestHistoryAndRecover(t *testing.T) {
 	validateJSONSchema(t, "recover", []byte(out))
 
 	// Corrupt repo in a direct git commit (bypassing hook via --no-verify)
-	_ = os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
-	_, _ = gitx.Run(dir, nil, "add", ".gitattributes")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "bad commit")
+	mustWriteFile(t, filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
+	mustGit(t, dir, "add", ".gitattributes")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "bad commit")
 
 	// Also add an uncommitted change
-	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte("corrupt\n"), 0644)
+	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte("corrupt\n"), 0644)
 
 	// Recover without --discard must fail (mhgrrxpwxnjtyxrq:97f4025a3d25ce8071353dc131cc814cbf70f2011677b6b5ba01bb62e145d619)
 	code, out, _ = runCLI(t, dir, "", "recover", "--json")
@@ -82,10 +78,10 @@ func TestHistoryAndRecover(t *testing.T) {
 
 	// Now simulate a history-tampering commit: delete the requirement and clear shall.index
 	// (valid on its own, but NOT sound in history!)
-	_ = os.RemoveAll(filepath.Join(dir, "requirements", id))
-	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte{}, 0644)
-	_, _ = gitx.Run(dir, nil, "add", "-A")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "silently delete requirement")
+	mustRemoveAll(t, filepath.Join(dir, "requirements", id))
+	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte{}, 0644)
+	mustGit(t, dir, "add", "-A")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "silently delete requirement")
 
 	// Regular check passes, but check --history fails with "history" error naming id!
 	code, _, _ = runCLI(t, dir, "", "check", "--json")

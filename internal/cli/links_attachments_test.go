@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +37,7 @@ func TestLinksCyclesAndAffected(t *testing.T) {
 				To string `json:"to"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &resp)
+		mustUnmarshal(t, []byte(out), &resp)
 		return resp.Changed[0].ID, resp.Changed[0].To
 	}
 
@@ -134,7 +133,7 @@ func TestAttachDetachAndShowAttachment(t *testing.T) {
 			To string `json:"to"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &resp)
+	mustUnmarshal(t, []byte(out), &resp)
 	id := resp.Changed[0].ID
 	v1 := resp.Changed[0].To
 

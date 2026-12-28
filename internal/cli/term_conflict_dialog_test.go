@@ -15,19 +15,19 @@ import (
 // - kwgjvkjnmnrkmpmp:e1de6cb5e4bb0177a9b4719842c83a9660a7aa7b5f9e73f0e06a29a7be57010f
 // - qxzgkpmtntgkwqgk:72617d20b56563725b0b69025f6d13c3bb559f7a8116bb5ff360f8f7937df96b
 func TestInteractiveTermConflictDialog(t *testing.T) {
-	setupConflict := func(t *testing.T) (bare, w1, w2 string) {
+	setupConflict := func(t *testing.T) (w2 string) {
 		t.Helper()
 		base := t.TempDir()
-		bare = filepath.Join(base, "origin.git")
+		bare := filepath.Join(base, "origin.git")
 		if _, err := gitx.Run("", nil, "init", "--bare", bare); err != nil {
 			t.Fatalf("init bare: %v", err)
 		}
-		w1 = filepath.Join(base, "w1")
+		w1 := filepath.Join(base, "w1")
 		runCLI(t, base, "", "init", w1)
-		origBranch, _ := gitx.CurrentBranch(w1)
+		origBranch := mustCurrentBranch(t, w1)
 		runCLI(t, w1, "", "term", "add", "Latency", "--description", "Initial meaning.", "-m", "add term")
-		_, _ = gitx.Run(w1, nil, "remote", "add", "origin", bare)
-		_, _ = gitx.Run(w1, nil, "push", "-u", "origin", origBranch)
+		mustGit(t, w1, "remote", "add", "origin", bare)
+		mustGit(t, w1, "push", "-u", "origin", origBranch)
 
 		w2 = filepath.Join(base, "w2")
 		runCLI(t, base, "", "clone", bare, w2)
@@ -36,26 +36,26 @@ func TestInteractiveTermConflictDialog(t *testing.T) {
 		runCLI(t, w1, "", "term", "modify", "Latency", "--description", "Origin meaning.", "-m", "origin edit")
 		runCLI(t, w1, "", "sync")
 		runCLI(t, w2, "", "term", "modify", "Latency", "--description", "Local meaning.", "-m", "local edit")
-		return bare, w1, w2
+		return w2
 	}
 
 	t.Setenv("SHALL_AGENT", "")
 
 	t.Run("quit", func(t *testing.T) {
-		_, _, w2 := setupConflict(t)
-		headBefore, _ := gitx.HeadCommit(w2)
+		w2 := setupConflict(t)
+		headBefore := mustHeadCommit(t, w2)
 		code, out, _ := runCLIInteractive(t, w2, "q\n", "sync")
 		if code != 1 {
 			t.Fatalf("quit on term conflict must exit 1, got %d: %s", code, out)
 		}
-		headAfter, _ := gitx.HeadCommit(w2)
+		headAfter := mustHeadCommit(t, w2)
 		if headAfter != headBefore {
 			t.Errorf("quit must not change HEAD")
 		}
 	})
 
 	t.Run("mine", func(t *testing.T) {
-		_, _, w2 := setupConflict(t)
+		w2 := setupConflict(t)
 		code, out, errOut := runCLIInteractive(t, w2, "m\nkeep local term\n", "sync")
 		if code != 0 {
 			t.Fatalf("mine on term conflict failed: %d %s %s", code, out, errOut)
@@ -67,7 +67,7 @@ func TestInteractiveTermConflictDialog(t *testing.T) {
 	})
 
 	t.Run("theirs", func(t *testing.T) {
-		_, _, w2 := setupConflict(t)
+		w2 := setupConflict(t)
 		code, out, errOut := runCLIInteractive(t, w2, "t\ntake origin term\n", "sync")
 		if code != 0 {
 			t.Fatalf("theirs on term conflict failed: %d %s %s", code, out, errOut)
@@ -79,7 +79,7 @@ func TestInteractiveTermConflictDialog(t *testing.T) {
 	})
 
 	t.Run("edit", func(t *testing.T) {
-		_, _, w2 := setupConflict(t)
+		w2 := setupConflict(t)
 		editorScript := filepath.Join(t.TempDir(), "edit.sh")
 		script := "#!/bin/sh\ncat > \"$1\" <<'EOF'\n# field: description\nCombined meaning from editor.\nEOF\n"
 		if err := os.WriteFile(editorScript, []byte(script), 0755); err != nil {

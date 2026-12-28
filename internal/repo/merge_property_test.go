@@ -21,7 +21,10 @@ func modifyTestReq(t *testing.T, dir, id, newText, msg string, ts time.Time) str
 	oldContent := lr.Req.Content.Clone()
 	updated := lr.Req.Clone()
 	updated.Content.Text = newText
-	newVer, _ := updated.Content.Version()
+	newVer, err := updated.Content.Version()
+	if err != nil {
+		t.Fatalf("Version: %v", err)
+	}
 	e := core.LogEntry{
 		Prev:    []string{lr.HeadID},
 		Version: newVer,
@@ -29,7 +32,10 @@ func modifyTestReq(t *testing.T, dir, id, newText, msg string, ts time.Time) str
 		Author:  tx.Author,
 		Message: msg,
 	}
-	e.ID, _ = e.ComputeID()
+	e.ID, err = e.ComputeID()
+	if err != nil {
+		t.Fatalf("ComputeID: %v", err)
+	}
 	newLog := append(append([]core.LogEntry(nil), lr.Log...), e)
 	if err := tx.WriteRequirementFiles(updated, newLog, &oldContent, oldVer); err != nil {
 		t.Fatalf("WriteRequirementFiles: %v", err)
@@ -48,7 +54,10 @@ func TestMergeProperties(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindRepoRoot: %v", err)
 	}
-	origBranch, _ := gitx.CurrentBranch(dir)
+	origBranch, err := gitx.CurrentBranch(dir)
+	if err != nil {
+		t.Fatalf("CurrentBranch: %v", err)
+	}
 
 	ts := time.Date(2026, 12, 27, 13, 0, 0, 0, time.UTC)
 	idShared := "ghjkmnpqrstvwxyz"

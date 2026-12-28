@@ -3,7 +3,6 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,7 +30,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 	var nr struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(newOut), &nr)
+	mustUnmarshal(t, []byte(newOut), &nr)
 	id := nr.Changed[0].ID
 
 	// Create two files on disk outside requirements/
@@ -40,8 +39,8 @@ func TestAttachmentsCoverage(t *testing.T) {
 	iBytes := []byte("illustration-payload")
 	bFile := filepath.Join(tmp, "b.bin")
 	iFile := filepath.Join(tmp, "i.txt")
-	_ = os.WriteFile(bFile, bBytes, 0644)
-	_ = os.WriteFile(iFile, iBytes, 0644)
+	mustWriteFile(t, bFile, bBytes, 0644)
+	mustWriteFile(t, iFile, iBytes, 0644)
 
 	bSum := sha256.Sum256(bBytes)
 	bHash := hex.EncodeToString(bSum[:])
@@ -53,7 +52,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 	var s0 struct {
 		Requirement struct{ Version string }
 	}
-	_ = json.Unmarshal([]byte(show0), &s0)
+	mustUnmarshal(t, []byte(show0), &s0)
 
 	// Invalid media type (uppercase or parameter) must fail
 	if code, _, _ := runCLI(t, dir, "", "attach", id, iFile, "--name", "bad-type", "--type", "text/plain; charset=utf-8", "--description", "desc", "-m", "add"); code != 2 {
@@ -76,7 +75,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 	var s1 struct {
 		Requirement struct{ Version string }
 	}
-	_ = json.Unmarshal([]byte(show1), &s1)
+	mustUnmarshal(t, []byte(show1), &s1)
 	if s1.Requirement.Version != s0.Requirement.Version {
 		t.Errorf("illustration must not change version: before=%s after=%s", s0.Requirement.Version, s1.Requirement.Version)
 	}
@@ -99,7 +98,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 	var s2 struct {
 		Requirement struct{ Version string }
 	}
-	_ = json.Unmarshal([]byte(show2), &s2)
+	mustUnmarshal(t, []byte(show2), &s2)
 	if s2.Requirement.Version == s1.Requirement.Version {
 		t.Errorf("binding attachment must change version")
 	}
@@ -115,7 +114,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 	}
 
 	// Verify requirement.toml has [[content.attachment]] sorted (a-bind before b-bind) and top-level [[attachment]] for illustration
-	reqTomlBytes, _ := os.ReadFile(filepath.Join(dir, "requirements", id, "requirement.toml"))
+	reqTomlBytes := mustReadFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"))
 	reqToml := string(reqTomlBytes)
 	idxA := strings.Index(reqToml, `name = "a-bind"`)
 	idxB := strings.Index(reqToml, `name = "b-bind"`)
@@ -126,7 +125,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 	// Detach both binding attachments: content.attachment must be omitted (not empty), and files in attachments/ must NOT be removed
 	runCLI(t, dir, "", "detach", id, "a-bind", "-m", "detach a")
 	runCLI(t, dir, "", "detach", id, "b-bind", "-m", "detach b")
-	reqTomlAfter, _ := os.ReadFile(filepath.Join(dir, "requirements", id, "requirement.toml"))
+	reqTomlAfter := mustReadFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"))
 	if strings.Contains(string(reqTomlAfter), "content.attachment") {
 		t.Errorf("empty content.attachment list must be omitted from requirement.toml:\n%s", string(reqTomlAfter))
 	}
@@ -158,7 +157,7 @@ func TestCommandsFilterCoverage(t *testing.T) {
 	var r1 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	id1 := r1.Changed[0].ID
 	runCLI(t, dir, "", "modify", id1, "--status", "active", "-m", "activate")
 
@@ -166,7 +165,7 @@ func TestCommandsFilterCoverage(t *testing.T) {
 	var r2 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out2), &r2)
+	mustUnmarshal(t, []byte(out2), &r2)
 	id2 := r2.Changed[0].ID
 	runCLI(t, dir, "", "modify", id2, "--status", "active", "-m", "activate")
 	runCLI(t, dir, "", "modify", id2, "--status", "retired", "-m", "retire")
@@ -263,7 +262,7 @@ func TestConfigAndIndexCoverage(t *testing.T) {
 	// Declare nested group and label; verify shall.toml representation (rhvwrwhm, wqzvhzvh)
 	runCLI(t, dir, "", "group", "add", "ui:panel-1", "-m", "add group")
 	runCLI(t, dir, "", "label", "add", "hlr-1", "-m", "add label")
-	cfgBytes, _ = os.ReadFile(filepath.Join(dir, "shall.toml"))
+	cfgBytes = mustReadFile(t, filepath.Join(dir, "shall.toml"))
 	cfgStr := string(cfgBytes)
 	if !strings.Contains(cfgStr, `["ui", "panel-1"]`) {
 		t.Errorf("expected group list [\"ui\", \"panel-1\"] in shall.toml:\n%s", cfgStr)
@@ -277,21 +276,21 @@ func TestConfigAndIndexCoverage(t *testing.T) {
 	var r1 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	id1 := r1.Changed[0].ID
-	idx1, _ := os.ReadFile(filepath.Join(dir, "shall.index"))
+	idx1 := mustReadFile(t, filepath.Join(dir, "shall.index"))
 	if !strings.Contains(string(idx1), id1+" ") {
 		t.Errorf("shall.index missing %s after new:\n%s", id1, string(idx1))
 	}
 
 	runCLI(t, dir, "", "modify", id1, "--text", "R1 v2", "-m", "mod r1")
-	idx2, _ := os.ReadFile(filepath.Join(dir, "shall.index"))
+	idx2 := mustReadFile(t, filepath.Join(dir, "shall.index"))
 	if string(idx2) == string(idx1) || !strings.Contains(string(idx2), id1+" ") {
 		t.Errorf("shall.index must update head on modify:\nbefore: %s\nafter: %s", string(idx1), string(idx2))
 	}
 	// Retiring a requirement does not remove its line from shall.index
 	runCLI(t, dir, "", "modify", id1, "--status", "rejected", "-m", "reject r1")
-	idx3, _ := os.ReadFile(filepath.Join(dir, "shall.index"))
+	idx3 := mustReadFile(t, filepath.Join(dir, "shall.index"))
 	if !strings.Contains(string(idx3), id1+" ") {
 		t.Errorf("shall.index line must never be removed:\n%s", string(idx3))
 	}
@@ -316,7 +315,7 @@ func TestPartnersCoverage(t *testing.T) {
 	var rB struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outB), &rB)
+	mustUnmarshal(t, []byte(outB), &rB)
 	idB := rB.Changed[0].ID
 
 	repoA := filepath.Join(base, "partner-a")
@@ -325,7 +324,7 @@ func TestPartnersCoverage(t *testing.T) {
 	var rA struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA := rA.Changed[0].ID
 	// Add partner-b to partner-a with relative URL ../partner-b
 	code, out, errOut := runCLI(t, repoA, "", "remote", "add", "pb", "../partner-b", "-m", "add pb", "--json")
@@ -348,8 +347,8 @@ func TestPartnersCoverage(t *testing.T) {
 	}
 
 	// Check shall.toml records complete commit ID (jryrzpkg)
-	cfgBytes, _ := os.ReadFile(filepath.Join(mainRepo, "shall.toml"))
-	headA, _ := gitx.HeadCommit(repoA)
+	cfgBytes := mustReadFile(t, filepath.Join(mainRepo, "shall.toml"))
+	headA := mustHeadCommit(t, repoA)
 	if !strings.Contains(string(cfgBytes), `commit = "`+headA+`"`) {
 		t.Errorf("expected full commit ID %s in shall.toml:\n%s", headA, string(cfgBytes))
 	}
@@ -396,14 +395,14 @@ func TestSnapshotsCoverage(t *testing.T) {
 	var r1 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	idA := r1.Changed[0].ID
 
 	_, out2, _ := runCLI(t, dir, "", "new", "--text", "Req B rejected", "-m", "add b", "--json")
 	var r2 struct {
 		Changed []struct{ ID string }
 	}
-	_ = json.Unmarshal([]byte(out2), &r2)
+	mustUnmarshal(t, []byte(out2), &r2)
 	idB := r2.Changed[0].ID
 	runCLI(t, dir, "", "link", idB, "refines", idA, "-m", "link")
 	runCLI(t, dir, "", "modify", idB, "--status", "rejected", "-m", "reject b")
@@ -421,7 +420,7 @@ func TestSnapshotsCoverage(t *testing.T) {
 		t.Fatalf("snapshot new failed: %d %s %s", code, snapOut, errOut)
 	}
 	// Stored as files in snapshots/, NOT as a Git tag (yhjvtvzv)
-	tags, _ := gitx.Run(dir, nil, "tag", "-l")
+	tags := mustGit(t, dir, "tag", "-l")
 	if strings.TrimSpace(tags) != "" {
 		t.Errorf("snapshot must not create Git tags, got: %q", tags)
 	}
@@ -432,20 +431,20 @@ func TestSnapshotsCoverage(t *testing.T) {
 	snapDir := filepath.Join(dir, "snapshots", snapDirs[0].Name())
 
 	// shall.toml in snapshot is unchanged byte-for-byte copy of repo shall.toml (gpkyztrx, wtgqkqgw)
-	repoCfg, _ := os.ReadFile(filepath.Join(dir, "shall.toml"))
-	snapCfg, _ := os.ReadFile(filepath.Join(snapDir, "shall.toml"))
+	repoCfg := mustReadFile(t, filepath.Join(dir, "shall.toml"))
+	snapCfg := mustReadFile(t, filepath.Join(snapDir, "shall.toml"))
 	if string(repoCfg) != string(snapCfg) {
 		t.Errorf("snapshot shall.toml must be an unchanged copy of repository shall.toml")
 	}
 
 	// refs.txt names every requirement including rejected (qgrnypkp)
-	refsBytes, _ := os.ReadFile(filepath.Join(snapDir, "refs.txt"))
+	refsBytes := mustReadFile(t, filepath.Join(snapDir, "refs.txt"))
 	if !strings.Contains(string(refsBytes), idA) || !strings.Contains(string(refsBytes), idB) {
 		t.Errorf("snapshot refs.txt must name all requirements including rejected: %s", string(refsBytes))
 	}
 
 	// meta.toml date is UTC with whole seconds (tngwztzs)
-	metaBytes, _ := os.ReadFile(filepath.Join(snapDir, "meta.toml"))
+	metaBytes := mustReadFile(t, filepath.Join(snapDir, "meta.toml"))
 	if !strings.Contains(string(metaBytes), "Z") {
 		t.Errorf("snapshot meta.toml must have UTC date: %s", string(metaBytes))
 	}

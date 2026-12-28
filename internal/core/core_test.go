@@ -220,8 +220,14 @@ func TestConfigAndRequirementExamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseRequirement round-trip: %v", err)
 	}
-	v1, _ := req.Content.Version()
-	v2, _ := req2.Content.Version()
+	v1, err := req.Content.Version()
+	if err != nil {
+		t.Fatalf("req.Content.Version: %v", err)
+	}
+	v2, err := req2.Content.Version()
+	if err != nil {
+		t.Fatalf("req2.Content.Version: %v", err)
+	}
 	if v1 != v2 {
 		t.Errorf("version mismatch after round-trip: %s vs %s", v1, v2)
 	}

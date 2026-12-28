@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -20,7 +21,7 @@ import (
 func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 	// Build a fresh binary in a temp dir so tests always exercise current code
 	binPath := filepath.Join(t.TempDir(), "shall")
-	buildCmd := exec.Command("go", "build", "-o", binPath, "../../cmd/shall")
+	buildCmd := exec.CommandContext(t.Context(), "go", "build", "-o", binPath, "../../cmd/shall")
 	if out, err := buildCmd.CombinedOutput(); err != nil {
 		t.Fatalf("build shall binary: %v\n%s", err, out)
 	}
@@ -28,7 +29,7 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 	dir := initTestRepo(t)
 	_, out, _ := runCLI(t, dir, "", "new", "--text", "Initial text", "-m", "add", "--json")
 	var nr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(out), &nr)
+	mustUnmarshal(t, []byte(out), &nr)
 	id := nr.Changed[0].ID
 
 	runs := 40
@@ -49,7 +50,7 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 			t.Fatalf("run %d: HeadCommit before: %v", i, err)
 		}
 
-		cmd := exec.Command(binPath, "modify", id, "--text", "Updated text "+string(rune('A'+i%26))+" "+time.Now().Format(time.RFC3339Nano), "-m", "interrupt test")
+		cmd := exec.CommandContext(t.Context(), binPath, "modify", id, "--text", "Updated text "+string(rune('A'+i%26))+" "+time.Now().Format(time.RFC3339Nano), "-m", "interrupt test")
 		cmd.Dir = dir
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		if err := cmd.Start(); err != nil {
@@ -60,13 +61,21 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 		delay := time.Duration(1+rng.Intn(45)) * time.Millisecond
 		time.Sleep(delay)
 
-		// Alternate SIGINT to whole process group (-pid, simulating Ctrl-C) and SIGTERM to process
+		// Alternate SIGINT to whole process group (-pid, simulating Ctrl-C) and SIGTERM to process.
+		// Process may already have exited before the signal arrives; ignore ESRCH.
 		if i%2 == 0 {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
+			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil && !errors.Is(err, syscall.ESRCH) {
+				t.Fatalf("run %d: kill SIGINT: %v", i, err)
+			}
 		} else {
-			_ = syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
+			if err := syscall.Kill(cmd.Process.Pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+				t.Fatalf("run %d: kill SIGTERM: %v", i, err)
+			}
 		}
-		_ = cmd.Wait()
+		if waitErr := cmd.Wait(); waitErr != nil {
+			// Interrupted exit is expected.
+			_ = waitErr.Error()
+		}
 
 		// 1. No .git/index.lock left behind
 		if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); err == nil {
@@ -111,7 +120,11 @@ func TestFailedRollbackNamesShallRecover(t *testing.T) {
 	if err := os.WriteFile(lockFile, []byte("locked"), 0644); err != nil {
 		t.Fatalf("create index.lock: %v", err)
 	}
-	defer func() { _ = os.Remove(lockFile) }()
+	defer func() {
+		if err := os.Remove(lockFile); err != nil && !os.IsNotExist(err) {
+			t.Errorf("remove lockFile: %v", err)
+		}
+	}()
 
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "Will fail commit and rollback", "-m", "add", "--json")
 	if code != 2 {

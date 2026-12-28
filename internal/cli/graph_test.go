@@ -48,7 +48,7 @@ func TestShallGraphCommand(t *testing.T) {
 	partner := initTestRepo(t)
 	_, pOut, _ := runCLI(t, partner, "", "new", "--text", "Partner requirement text", "-m", "add p", "--json")
 	var pr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(pOut), &pr)
+	mustUnmarshal(t, []byte(pOut), &pr)
 	pid := pr.Changed[0].ID
 
 	runCLI(t, dir, "", "remote", "add", "sys", partner, "-m", "add partner")
@@ -59,20 +59,20 @@ func TestShallGraphCommand(t *testing.T) {
 
 	_, n1, _ := runCLI(t, dir, "", "new", "--group", "core", "--labels", "hlr", "--text", "Goal with <script>alert(1)</script> & </script>", "-m", "add 1", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n1), &r1)
+	mustUnmarshal(t, []byte(n1), &r1)
 	id1 := r1.Changed[0].ID
 	runCLI(t, dir, "", "modify", id1, "--status", "active", "-m", "activate 1")
 
 	_, n2, _ := runCLI(t, dir, "", "new", "--group", "ui", "--labels", "llr", "--text", "Refines goal and partner", "-m", "add 2", "--json")
 	var r2 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n2), &r2)
+	mustUnmarshal(t, []byte(n2), &r2)
 	id2 := r2.Changed[0].ID
 	runCLI(t, dir, "", "link", id2, "refines", id1, "-m", "link 2->1")
 	runCLI(t, dir, "", "link", id2, "depends-on", pid, "-m", "link 2->partner")
 
 	_, n3, _ := runCLI(t, dir, "", "new", "--group", "ui", "--labels", "llr", "--text", "Rejected req", "-m", "add 3", "--json")
 	var r3 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n3), &r3)
+	mustUnmarshal(t, []byte(n3), &r3)
 	id3 := r3.Changed[0].ID
 	runCLI(t, dir, "", "modify", id3, "--status", "rejected", "-m", "reject 3")
 	runCLI(t, dir, "", "link", id2, "replaces", id3, "-m", "replace 3")

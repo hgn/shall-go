@@ -142,7 +142,10 @@ func TestLogReplayAndValidation(t *testing.T) {
 	// Corrupt structure: two heads must fail
 	e2b := e2
 	e2b.Message = "branch"
-	e2b.ID, _ = e2b.ComputeID()
+	e2b.ID, err = e2b.ComputeID()
+	if err != nil {
+		t.Fatalf("e2b.ComputeID: %v", err)
+	}
 	if err := ValidateLogStructure([]LogEntry{e1, e2, e2b}); err == nil {
 		t.Errorf("expected ValidateLogStructure to reject two heads")
 	}
@@ -179,7 +182,10 @@ func FuzzParseRequirement(f *testing.F) {
 }
 
 func FuzzParseConfig(f *testing.F) {
-	b, _ := FormatConfig(DefaultConfig())
+	b, err := FormatConfig(DefaultConfig())
+	if err != nil {
+		f.Fatalf("FormatConfig: %v", err)
+	}
 	f.Add(b)
 	f.Add([]byte("spec-version = \"0.1\"\n"))
 	f.Add([]byte("invalid = [\n"))

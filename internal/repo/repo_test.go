@@ -117,12 +117,25 @@ func newTestShallRepo(t *testing.T) string {
 	if _, err := gitx.Run(dir, nil, "init"); err != nil {
 		t.Fatalf("git init: %v", err)
 	}
-	_, _ = gitx.Run(dir, nil, "config", "user.name", "Test")
-	_, _ = gitx.Run(dir, nil, "config", "user.email", "test@example.org")
-	cfgBytes, _ := core.FormatConfig(core.DefaultConfig())
-	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), cfgBytes, 0644)
-	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte{}, 0644)
-	_ = os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("* -text\n"), 0644)
+	if _, err := gitx.Run(dir, nil, "config", "user.name", "Test"); err != nil {
+		t.Fatalf("git config user.name: %v", err)
+	}
+	if _, err := gitx.Run(dir, nil, "config", "user.email", "test@example.org"); err != nil {
+		t.Fatalf("git config user.email: %v", err)
+	}
+	cfgBytes, err := core.FormatConfig(core.DefaultConfig())
+	if err != nil {
+		t.Fatalf("FormatConfig: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shall.toml"), cfgBytes, 0644); err != nil {
+		t.Fatalf("write shall.toml: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shall.index"), []byte{}, 0644); err != nil {
+		t.Fatalf("write shall.index: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("* -text\n"), 0644); err != nil {
+		t.Fatalf("write .gitattributes: %v", err)
+	}
 	ts := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	if _, err := gitx.StageAndCommit(dir, "init", ts); err != nil {
 		t.Fatalf("init commit: %v", err)
@@ -130,7 +143,7 @@ func newTestShallRepo(t *testing.T) string {
 	return dir
 }
 
-func addTestReq(t *testing.T, dir, id, text string, ts time.Time) string {
+func addTestReq(t *testing.T, dir, id, text string, ts time.Time) {
 	t.Helper()
 	tx, findings, err := BeginWrite(dir)
 	if err != nil {
@@ -143,7 +156,10 @@ func addTestReq(t *testing.T, dir, id, text string, ts time.Time) string {
 		Status:  core.StatusDraft,
 		Content: core.Content{Text: text},
 	}
-	ver, _ := req.Content.Version()
+	ver, err := req.Content.Version()
+	if err != nil {
+		t.Fatalf("Version: %v", err)
+	}
 	e := core.LogEntry{
 		Prev:    []string{},
 		Version: ver,
@@ -157,15 +173,16 @@ func addTestReq(t *testing.T, dir, id, text string, ts time.Time) string {
 			"rationale": "",
 		},
 	}
-	e.ID, _ = e.ComputeID()
+	e.ID, err = e.ComputeID()
+	if err != nil {
+		t.Fatalf("ComputeID: %v", err)
+	}
 	if err := tx.WriteRequirementFiles(req, []core.LogEntry{e}, nil, ""); err != nil {
 		t.Fatalf("WriteRequirementFiles: %v", err)
 	}
-	c, _, _, err := tx.Commit("add " + id)
-	if err != nil {
+	if _, _, _, err := tx.Commit("add " + id); err != nil {
 		t.Fatalf("Commit: %v", err)
 	}
-	return c
 }
 
 func TestAnalyzeHistoryDirect(t *testing.T) {

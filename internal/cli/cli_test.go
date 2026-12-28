@@ -134,7 +134,7 @@ func TestInitAndCheck(t *testing.T) {
 	}
 
 	// Direct git commit changing Shall files is rejected by hook unless SHALL_COMMIT is non-empty
-	_, _ = gitx.Run(dir, nil, "add", ".gitattributes")
+	mustGit(t, dir, "add", ".gitattributes")
 	if _, err := gitx.Run(dir, nil, "commit", "-m", "bypass shall"); err == nil {
 		t.Error("expected pre-commit hook to reject direct git commit on .gitattributes")
 	}
@@ -144,11 +144,11 @@ func TestInitAndCheck(t *testing.T) {
 
 	// Init inside a git repo that already has commits and no shall.toml fails (yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44)
 	codeRepo := t.TempDir()
-	_, _ = gitx.Run(codeRepo, nil, "init")
+	mustGit(t, codeRepo, "init")
 	setupGitConfig(t, codeRepo)
-	_ = os.WriteFile(filepath.Join(codeRepo, "README.md"), []byte("hi\n"), 0644)
-	_, _ = gitx.Run(codeRepo, nil, "add", "README.md")
-	_, _ = gitx.Run(codeRepo, nil, "commit", "-m", "initial code")
+	mustWriteFile(t, filepath.Join(codeRepo, "README.md"), []byte("hi\n"), 0644)
+	mustGit(t, codeRepo, "add", "README.md")
+	mustGit(t, codeRepo, "commit", "-m", "initial code")
 	code, out, _ = runCLI(t, codeRepo, "", "init", "--json")
 	if code != 2 {
 		t.Fatalf("expected exit 2 when initializing inside existing code repo, got %d", code)

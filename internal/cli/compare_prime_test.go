@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,7 +34,7 @@ func TestSnapshotDiffAndOutdated(t *testing.T) {
 				To string `json:"to"`
 			} `json:"changed"`
 		}
-		_ = json.Unmarshal([]byte(out), &r)
+		mustUnmarshal(t, []byte(out), &r)
 		return r.Changed[0].ID, r.Changed[0].To
 	}
 
@@ -75,7 +73,7 @@ func TestSnapshotDiffAndOutdated(t *testing.T) {
 			To string `json:"to"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &modResp)
+	mustUnmarshal(t, []byte(out), &modResp)
 	verA2 := modResp.Changed[0].To
 	idC, _ := newReq("Rule C v1", "llr")
 
@@ -163,7 +161,7 @@ func TestPrime(t *testing.T) {
 	}
 
 	// Inside invalid repo: still succeeds and warns invalid
-	_ = os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
+	mustWriteFile(t, filepath.Join(dir, ".gitattributes"), []byte("*.toml text\n"), 0644)
 	code, out, _ = runCLI(t, dir, "", "prime")
 	if code != 0 || !strings.Contains(out, "invalid") {
 		t.Fatalf("prime inside invalid repo should succeed and warn: code=%d out=%s", code, out)

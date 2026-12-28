@@ -1,14 +1,11 @@
 package cli
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hgn/shall-go/internal/core"
-	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -25,11 +22,11 @@ func TestCommandsCompareCoverage(t *testing.T) {
 	dir := initTestRepo(t)
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", "Draft one", "-m", "add 1", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(out1), &r1)
+	mustUnmarshal(t, []byte(out1), &r1)
 	id1 := r1.Changed[0].ID
 	_, show1, _ := runCLI(t, dir, "", "show", id1, "--json")
 	var s1 struct{ Requirement struct{ Version string } }
-	_ = json.Unmarshal([]byte(show1), &s1)
+	mustUnmarshal(t, []byte(show1), &s1)
 	v1 := s1.Requirement.Version
 
 	// outdated refuses ID without version (rsxxvkzq)
@@ -59,17 +56,17 @@ func TestCommandsCompareCoverage(t *testing.T) {
 	// Damaged requirement named by current anchor still reports errors (kyzytphq)
 	_, outCur, _ := runCLI(t, dir, "", "new", "--text", "Current damaged req", "-m", "add cur", "--json")
 	var rCur struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(outCur), &rCur)
+	mustUnmarshal(t, []byte(outCur), &rCur)
 	idCur := rCur.Changed[0].ID
 	_, showCur, _ := runCLI(t, dir, "", "show", idCur, "--json")
 	var sCur struct{ Requirement struct{ Version string } }
-	_ = json.Unmarshal([]byte(showCur), &sCur)
+	mustUnmarshal(t, []byte(showCur), &sCur)
 	reqTomlPath := filepath.Join(dir, "requirements", idCur, "requirement.toml")
-	origToml, _ := os.ReadFile(reqTomlPath)
-	_ = os.WriteFile(reqTomlPath, append(origToml, []byte("\nextra_bad_key = 1\n")...), 0644)
-	_, _ = gitx.Run(dir, nil, "add", "-A", "--", "requirements")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "corrupt req in HEAD")
-	code, out, _ = runCLI(t, dir, "", "outdated", idCur+":"+sCur.Requirement.Version, "--json")
+	origToml := mustReadFile(t, reqTomlPath)
+	mustWriteFile(t, reqTomlPath, append(origToml, []byte("\nextra_bad_key = 1\n")...), 0644)
+	mustGit(t, dir, "add", "-A", "--", "requirements")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "corrupt req in HEAD")
+	_, out, _ = runCLI(t, dir, "", "outdated", idCur+":"+sCur.Requirement.Version, "--json")
 	if !strings.Contains(out, `"errors"`) {
 		t.Errorf("outdated must report errors on damaged requirement even when anchor is current: %s", out)
 	}
@@ -78,17 +75,17 @@ func TestCommandsCompareCoverage(t *testing.T) {
 	partner := initTestRepo(t)
 	_, pOut, _ := runCLI(t, partner, "", "new", "--text", "Partner req v1", "-m", "add p", "--json")
 	var pr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(pOut), &pr)
+	mustUnmarshal(t, []byte(pOut), &pr)
 	pid := pr.Changed[0].ID
 
 	mainRepo := initTestRepo(t)
 	runCLI(t, mainRepo, "", "remote", "add", "p", partner, "-m", "add partner")
 	_, mOut, _ := runCLI(t, mainRepo, "", "new", "--text", "Local refines partner", "-m", "add local", "--json")
 	var mr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(mOut), &mr)
+	mustUnmarshal(t, []byte(mOut), &mr)
 	lid := mr.Changed[0].ID
 	runCLI(t, mainRepo, "", "link", lid, "refines", pid, "-m", "link to partner")
-	baseCommit, _ := gitx.HeadCommit(mainRepo)
+	baseCommit := mustHeadCommit(t, mainRepo)
 
 	// Update partner requirement and bump partner in mainRepo
 	runCLI(t, partner, "", "modify", pid, "--text", "Partner req v2", "-m", "edit p")
@@ -126,7 +123,7 @@ func TestCommandsPlumbingCoverage(t *testing.T) {
 	runCLI(t, dir, "", "group", "add", "batch-g", "-m", "add group")
 	_, nOut, _ := runCLI(t, dir, "", "new", "--text", "Existing", "-m", "add", "--json")
 	var nr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(nOut), &nr)
+	mustUnmarshal(t, []byte(nOut), &nr)
 	id := nr.Changed[0].ID
 
 	batch := "modify " + id + " --group batch-g --status active\nmodify " + id + " --status retired --text \"Updated in batch\"\n"
@@ -185,7 +182,7 @@ func TestCommandsReadCoverage(t *testing.T) {
 	runCLI(t, mainRepo, "", "snapshot", "new", "--name", "s1", "-m", "snap")
 
 	// Delete partner cache so the partner commit recorded in snapshot s1 is missing
-	_ = os.RemoveAll(filepath.Join(mainRepo, ".git", "shall", "partners"))
+	mustRemoveAll(t, filepath.Join(mainRepo, ".git", "shall", "partners"))
 
 	code, out, errOut := runCLI(t, mainRepo, "", "list", "--snapshot", "s1", "--json")
 	if code != 0 {
@@ -198,11 +195,11 @@ func TestCommandsReadCoverage(t *testing.T) {
 	// mwjnrvmk: binary detection logic via isBinaryData / show --attachment (non-TTY succeeds; verify binary data round-trips)
 	_, nOut, _ := runCLI(t, mainRepo, "", "new", "--text", "Bin req", "-m", "add", "--json")
 	var nr struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(nOut), &nr)
+	mustUnmarshal(t, []byte(nOut), &nr)
 	id := nr.Changed[0].ID
 	binData := []byte{0x00, 0x01, 0xff, 0xfe}
 	binFile := filepath.Join(t.TempDir(), "data.bin")
-	_ = os.WriteFile(binFile, binData, 0644)
+	mustWriteFile(t, binFile, binData, 0644)
 	runCLI(t, mainRepo, "", "attach", id, binFile, "--name", "bin", "--type", "application/octet-stream", "--description", "binary", "-m", "attach bin")
 	if !core.IsBinaryData(binData) {
 		t.Errorf("core.IsBinaryData must detect NUL / invalid UTF-8 as binary")
@@ -247,21 +244,21 @@ func TestCommandsWriteCoverage(t *testing.T) {
 	// One write command -> one commit whose message starts with -m (kskwvwrs)
 	_, n1, _ := runCLI(t, dir, "", "new", "--text", "Target", "-m", "custom reason 1", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n1), &r1)
+	mustUnmarshal(t, []byte(n1), &r1)
 	id1 := r1.Changed[0].ID
-	msg, _ := gitx.Run(dir, nil, "log", "-1", "--format=%s")
+	msg := mustGit(t, dir, "log", "-1", "--format=%s")
 	if !strings.HasPrefix(strings.TrimSpace(msg), "custom reason 1") {
 		t.Errorf("commit message must start with -m value, got %q", msg)
 	}
 
 	_, n2, _ := runCLI(t, dir, "", "new", "--text", "Refiner", "-m", "add 2", "--json")
 	var r2 struct{ Changed []struct{ ID string } }
-	_ = json.Unmarshal([]byte(n2), &r2)
+	mustUnmarshal(t, []byte(n2), &r2)
 	id2 := r2.Changed[0].ID
 	runCLI(t, dir, "", "link", id2, "refines", id1, "-m", "link")
 
 	// No-op changes succeed without creating a commit (nrtqpwhv, qtgkmxkh)
-	headBefore, _ := gitx.HeadCommit(dir)
+	headBefore := mustHeadCommit(t, dir)
 	code, noOpOut, _ := runCLI(t, dir, "", "modify", id1, "--text", "Target", "--x-owner", "none", "-m", "noop", "--json")
 	if code != 0 || !strings.Contains(noOpOut, `"commit":null`) {
 		t.Errorf("no-op modify must succeed with commit:null, got %d %s", code, noOpOut)
@@ -270,7 +267,7 @@ func TestCommandsWriteCoverage(t *testing.T) {
 	if code != 0 || !strings.Contains(noOpLink, `"commit":null`) {
 		t.Errorf("duplicate link must be a no-op with commit:null, got %d %s", code, noOpLink)
 	}
-	headAfter, _ := gitx.HeadCommit(dir)
+	headAfter := mustHeadCommit(t, dir)
 	if headAfter != headBefore {
 		t.Errorf("no-op commands must not create commits")
 	}

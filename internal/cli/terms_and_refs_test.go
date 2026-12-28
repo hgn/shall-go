@@ -1,14 +1,12 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hgn/shall-go/internal/core"
-	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -20,19 +18,19 @@ import (
 func TestCommitAndBranchRefRules(t *testing.T) {
 	t.Parallel()
 	bare := filepath.Join(t.TempDir(), "remote.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	mustGit(t, "", "init", "--bare", bare)
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "A v1", "-m", "a1", "--json")
 	var rA struct {
 		Changed []struct{ ID, To string }
 	}
-	_ = json.Unmarshal([]byte(outA), &rA)
+	mustUnmarshal(t, []byte(outA), &rA)
 	idA, verA1 := rA.Changed[0].ID, rA.Changed[0].To
-	c1, _ := gitx.HeadCommit(dir)
+	c1 := mustHeadCommit(t, dir)
 
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 
 	// Push c1 to origin so origin/<br> == c1
 	runCLI(t, dir, "", "sync", bare)
@@ -41,7 +39,7 @@ func TestCommitAndBranchRefRules(t *testing.T) {
 	runCLI(t, dir, "", "plumbing", "branch", "side")
 	runCLI(t, dir, "", "plumbing", "branch", br.Current)
 	runCLI(t, dir, "", "modify", idA, "--text", "A v2", "-m", "a2")
-	c2, _ := gitx.HeadCommit(dir)
+	c2 := mustHeadCommit(t, dir)
 
 	// 1. pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb: --since-commit accepts shortened hex ID, refuses HEAD~1, branch name, tag
 	if code, out, errOut := runCLI(t, dir, "", "diff", "--since-commit", c1[:8], "--json"); code != 0 {
@@ -53,7 +51,7 @@ func TestCommitAndBranchRefRules(t *testing.T) {
 	if code, _, _ := runCLI(t, dir, "", "diff", "--since-commit", br.Current, "--json"); code != 2 {
 		t.Errorf("expected exit 2 for --since-commit <branch>")
 	}
-	_, _ = gitx.Run(dir, nil, "tag", "v1", c1)
+	mustGit(t, dir, "tag", "v1", c1)
 	if code, _, _ := runCLI(t, dir, "", "diff", "--since-commit", "v1", "--json"); code != 2 {
 		t.Errorf("expected exit 2 for --since-commit <tag>")
 	}
@@ -217,7 +215,7 @@ func TestGlossaryTermsCRUDPartnersAndPrime(t *testing.T) {
 			Log  []any  `json:"log"`
 		} `json:"terms"`
 	}
-	_ = json.Unmarshal([]byte(out), &showResp)
+	mustUnmarshal(t, []byte(out), &showResp)
 	if len(showResp.Terms) != 1 || showResp.Terms[0].Term != "linkes Hauptsystem" || len(showResp.Terms[0].Log) != 4 {
 		t.Fatalf("expected reactivated term with 4 log entries, got: %s", out)
 	}
@@ -238,7 +236,7 @@ func TestGlossaryTermsCRUDPartnersAndPrime(t *testing.T) {
 			Partner     string `json:"partner"`
 		} `json:"terms"`
 	}
-	_ = json.Unmarshal([]byte(out), &showBoth)
+	mustUnmarshal(t, []byte(out), &showBoth)
 	if len(showBoth.Terms) != 2 || showBoth.Terms[0].Partner != "" || showBoth.Terms[1].Partner != "up" {
 		t.Fatalf("expected own term first then partner 'up', got: %s", out)
 	}
@@ -276,37 +274,37 @@ func TestTermChecksHistoryAndRecovery(t *testing.T) {
 
 	// 1. Unexpected file in terms/ -> format error (xggnxvtgnwmtntzg:7ad288764b1c151e059fd1db460e6d7e1a36770ab00ed0928f6435ac9546f4be)
 	stray := filepath.Join(dir, "terms", "stray.txt")
-	_ = os.WriteFile(stray, []byte("x"), 0644)
+	mustWriteFile(t, stray, []byte("x"), 0644)
 	code, out, _ := runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"code":"format"`) {
 		t.Errorf("expected format error for stray file in terms/, got %d: %s", code, out)
 	}
-	_ = os.Remove(stray)
+	mustRemove(t, stray)
 
 	// 2. Tamper description without updating log -> log-replay with terms:["Alpha"] (ppywwwzvjvspnngs:e3c41f8e0a81e6b09038d27e8e9636365cd95ed84eaf7bc29b57980f42c06785, xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5, sgpwzvkvqxqqqggj:3e2b5c33eb34bd28a5dccb287430f6a503279afb554ab255c790e723f8971e05)
-	orig, _ := os.ReadFile(p)
+	orig := mustReadFile(t, p)
 	tampered := strings.Replace(string(orig), "First letter.", "Tampered.", 1)
-	_ = os.WriteFile(p, []byte(tampered), 0644)
+	mustWriteFile(t, p, []byte(tampered), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"code":"log-replay"`) || !strings.Contains(out, `"terms":["Alpha"]`) {
 		t.Errorf("expected log-replay naming Alpha, got %d: %s", code, out)
 	}
 	validateJSONSchema(t, "check", []byte(out))
-	_ = os.WriteFile(p, orig, 0644)
+	mustWriteFile(t, p, orig, 0644)
 
 	// 3. Wrong filename for term -> format error (wyjtypjkpxqpyjrh:189004932390645c7665b7c62f6ca2527c853d3976d622ce9be0639ce0d1acf6)
 	wrongPath := filepath.Join(dir, "terms", strings.Repeat("b", 64)+".toml")
-	_ = os.Rename(p, wrongPath)
+	mustRename(t, p, wrongPath)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"code":"format"`) || !strings.Contains(out, `"terms":["Alpha"]`) {
 		t.Errorf("expected format error for wrong term filename, got %d: %s", code, out)
 	}
-	_ = os.Rename(wrongPath, p)
+	mustRename(t, wrongPath, p)
 
 	// 4. Deleting a term file in a commit is caught by check --history and restored by recover --history (ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0, nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b, qnkqvszprxrqrzyr:ce06472341fbec966e4cd4dd783d2e649c0ad515d56b5e2115c0847daea69cc7, ntsgqqyxtkxkvnym:011633fb0635010f17417ce289e2fa69df2cea724db43b7bc8879ecf3a341308)
-	_ = os.Remove(p)
-	_, _ = gitx.Run(dir, nil, "add", "-A", "--", "terms")
-	_, _ = gitx.Run(dir, nil, "commit", "--no-verify", "-m", "delete term")
+	mustRemove(t, p)
+	mustGit(t, dir, "add", "-A", "--", "terms")
+	mustGit(t, dir, "commit", "--no-verify", "-m", "delete term")
 	code, out, _ = runCLI(t, dir, "", "check", "--history", "--json")
 	if code != 1 || !strings.Contains(out, `"code":"history"`) || !strings.Contains(out, `"terms":["Alpha"]`) {
 		t.Errorf("expected history error naming missing term Alpha, got %d: %s", code, out)
@@ -339,7 +337,7 @@ func TestTermMergeAndConflicts(t *testing.T) {
 
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 
 	// Side branch modifies Beta and Gamma
 	runCLI(t, dir, "", "plumbing", "branch", "side")
@@ -382,7 +380,7 @@ func TestTermMergeAndConflicts(t *testing.T) {
 			} `json:"log"`
 		} `json:"terms"`
 	}
-	_ = json.Unmarshal([]byte(showOut), &sr)
+	mustUnmarshal(t, []byte(showOut), &sr)
 	if len(sr.Terms) != 1 || sr.Terms[0].Description != "Main beta." || len(sr.Terms[0].Log) != 4 {
 		t.Fatalf("unexpected merged Beta: %s", showOut)
 	}
@@ -443,7 +441,7 @@ func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 			Description  string `json:"description"`
 		} `json:"terms"`
 	}
-	_ = json.Unmarshal([]byte(out), &resp)
+	mustUnmarshal(t, []byte(out), &resp)
 	if len(resp.Terms) != 5 {
 		t.Fatalf("expected 5 default terms after init, got %d: %s", len(resp.Terms), out)
 	}
@@ -466,27 +464,27 @@ func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 	oldHook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
 	preCommitPath := filepath.Join(dir, ".git", "hooks", "pre-commit")
 	preMergePath := filepath.Join(dir, ".git", "hooks", "pre-merge-commit")
-	_ = os.WriteFile(preCommitPath, []byte(oldHook), 0755)
+	mustWriteFile(t, preCommitPath, []byte(oldHook), 0755)
 	customHook := oldHook + "# user custom line\n"
-	_ = os.WriteFile(preMergePath, []byte(customHook), 0755)
+	mustWriteFile(t, preMergePath, []byte(customHook), 0755)
 
 	runCLI(t, dir, "", "group", "add", "g1")
-	gotPreCommit, _ := os.ReadFile(preCommitPath)
+	gotPreCommit := mustReadFile(t, preCommitPath)
 	if !strings.Contains(string(gotPreCommit), "terms") {
 		t.Errorf("outdated pre-commit hook was not renewed: %s", string(gotPreCommit))
 	}
-	gotPreMerge, _ := os.ReadFile(preMergePath)
+	gotPreMerge := mustReadFile(t, preMergePath)
 	if string(gotPreMerge) != customHook {
 		t.Errorf("user-modified pre-merge-commit hook was overwritten!")
 	}
 
 	// 3. origin/<branch> selects only the origin branch even when local differs (ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584)
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", bare)
+	mustGit(t, "", "init", "--bare", bare)
 	runCLI(t, dir, "", "sync", bare)
 	_, brOut, _ := runCLI(t, dir, "", "plumbing", "branch", "--json")
 	var br struct{ Current string }
-	_ = json.Unmarshal([]byte(brOut), &br)
+	mustUnmarshal(t, []byte(brOut), &br)
 	runCLI(t, dir, "", "new", "--text", "Local only", "-m", "local")
 	if code, out, errOut := runCLI(t, dir, "", "diff", "--since-branch", "origin/"+br.Current, "--json"); code != 0 {
 		t.Fatalf("diff --since-branch origin/%s failed: %d %s %s", br.Current, code, out, errOut)
@@ -495,7 +493,7 @@ func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 	// 4. shall term reports errors of damaged term files and still succeeds (yjvwjkypxzzrnzpq:b283f042ad8c231684c6632946762cd4b36d584ec40d569370329ff7c6265915)
 	h := core.TermHash("MUST")
 	p := filepath.Join(dir, "terms", h+".toml")
-	_ = os.WriteFile(p, []byte("invalid [ toml ===\n"), 0644)
+	mustWriteFile(t, p, []byte("invalid [ toml ===\n"), 0644)
 	code, out, errOut = runCLI(t, dir, "", "term", "--json")
 	if code != 0 {
 		t.Fatalf("shall term should still succeed on damaged term file, got %d: %s %s", code, out, errOut)

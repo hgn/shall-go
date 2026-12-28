@@ -1,14 +1,10 @@
 package cli
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/hgn/shall-go/internal/gitx"
 )
 
 // Checks:
@@ -41,7 +37,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 			To string `json:"to"`
 		} `json:"changed"`
 	}
-	_ = json.Unmarshal([]byte(out), &newR)
+	mustUnmarshal(t, []byte(out), &newR)
 	id := newR.Changed[0].ID
 	v1 := newR.Changed[0].To
 
@@ -49,20 +45,20 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	runCLI(t, dir, "", "modify", id, "--text", "Version 2", "-m", "v2")
 	// Attach a file
 	attSrc := filepath.Join(t.TempDir(), "doc.txt")
-	_ = os.WriteFile(attSrc, []byte("payload"), 0644)
+	mustWriteFile(t, attSrc, []byte("payload"), 0644)
 	runCLI(t, dir, "", "attach", id, attSrc, "--description", "Doc", "-m", "attach")
 	// Take a snapshot
 	runCLI(t, dir, "", "snapshot", "new", "--name", "s1")
 
 	// Helper to reset working tree to HEAD
 	reset := func() {
-		_, _ = gitx.Run(dir, nil, "checkout", "HEAD", "--", ".")
-		_, _ = gitx.Run(dir, nil, "clean", "-fd")
+		mustGit(t, dir, "checkout", "HEAD", "--", ".")
+		mustGit(t, dir, "clean", "-fd")
 	}
 
 	// 1. version-hash
 	verPath := filepath.Join(dir, "requirements", id, "versions", v1+".toml")
-	_ = os.WriteFile(verPath, []byte("[content]\ntext = \"Tampered\"\n"), 0644)
+	mustWriteFile(t, verPath, []byte("[content]\ntext = \"Tampered\"\n"), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"version-hash"`) {
 		t.Errorf("expected version-hash error: %d %s", code, out)
@@ -70,7 +66,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 2. version-missing
-	_ = os.Remove(verPath)
+	mustRemove(t, verPath)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"version-missing"`) {
 		t.Errorf("expected version-missing error: %d %s", code, out)
@@ -78,17 +74,17 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 3. attachment-hash & attachment-missing
-	attEntries, _ := os.ReadDir(filepath.Join(dir, "requirements", id, "attachments"))
+	attEntries := mustReadDir(t, filepath.Join(dir, "requirements", id, "attachments"))
 	if len(attEntries) != 1 {
 		t.Fatalf("expected 1 attachment file, got %d", len(attEntries))
 	}
 	attFile := filepath.Join(dir, "requirements", id, "attachments", attEntries[0].Name())
-	_ = os.WriteFile(attFile, []byte("corrupted"), 0644)
+	mustWriteFile(t, attFile, []byte("corrupted"), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"attachment-hash"`) {
 		t.Errorf("expected attachment-hash error: %d %s", code, out)
 	}
-	_ = os.Remove(attFile)
+	mustRemove(t, attFile)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"attachment-missing"`) {
 		t.Errorf("expected attachment-missing error: %d %s", code, out)
@@ -96,7 +92,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 4. index error
-	_ = os.WriteFile(filepath.Join(dir, "shall.index"), []byte{}, 0644)
+	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte{}, 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"index"`) {
 		t.Errorf("expected index error: %d %s", code, out)
@@ -104,7 +100,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 5. undeclared error (remove label from shall.toml manually)
-	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("spec-version = \"0.1\"\n"), 0644)
+	mustWriteFile(t, filepath.Join(dir, "shall.toml"), []byte("spec-version = \"0.1\"\n"), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"undeclared"`) {
 		t.Errorf("expected undeclared error: %d %s", code, out)
@@ -112,9 +108,9 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 6. snapshot-hash error
-	snapEntries, _ := os.ReadDir(filepath.Join(dir, "snapshots"))
+	snapEntries := mustReadDir(t, filepath.Join(dir, "snapshots"))
 	snapRefs := filepath.Join(dir, "snapshots", snapEntries[0].Name(), "refs.txt")
-	_ = os.WriteFile(snapRefs, []byte{}, 0644)
+	mustWriteFile(t, snapRefs, []byte{}, 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"snapshot-hash"`) {
 		t.Errorf("expected snapshot-hash error: %d %s", code, out)
@@ -123,8 +119,8 @@ func TestIntegrityCheckCodes(t *testing.T) {
 
 	// 7. log-hash error
 	logPath := filepath.Join(dir, "requirements", id, "log.toml")
-	origLog, _ := os.ReadFile(logPath)
-	_ = os.WriteFile(logPath, []byte(strings.Replace(string(origLog), `message = "v1"`, `message = "v1 tampered"`, 1)), 0644)
+	origLog := mustReadFile(t, logPath)
+	mustWriteFile(t, logPath, []byte(strings.Replace(string(origLog), `message = "v1"`, `message = "v1 tampered"`, 1)), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"log-hash"`) {
 		t.Errorf("expected log-hash error: %d %s", code, out)
@@ -132,7 +128,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 8. unknown spec-version refused (grsngpmnmktsqstg:b7c85abb3dfb676f588f8a444fc70f1c966599851dddc5b157ccaa9af0bcd011)
-	_ = os.WriteFile(filepath.Join(dir, "shall.toml"), []byte("spec-version = \"9.9\"\n"), 0644)
+	mustWriteFile(t, filepath.Join(dir, "shall.toml"), []byte("spec-version = \"9.9\"\n"), 0644)
 	code, out, _ = runCLI(t, dir, "", "list", "--json")
 	if code != 2 {
 		t.Errorf("expected exit 2 on unknown spec-version, got %d %s", code, out)
@@ -141,8 +137,8 @@ func TestIntegrityCheckCodes(t *testing.T) {
 
 	// 9. sync-needed present on check and write commands, absent on list (xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c, wxxnthvqkkqxhmrg:a1d8566c421544cd4e1f16a9216604fba5cac60bbfd7ec2b74c18d6ab71a99e6)
 	originDir := filepath.Join(t.TempDir(), "origin.git")
-	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
-	_, _ = gitx.Run(dir, nil, "remote", "add", "origin", originDir)
+	mustGit(t, "", "init", "--bare", "--object-format=sha1", originDir)
+	mustGit(t, dir, "remote", "add", "origin", originDir)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 0 || !strings.Contains(out, `"sync-needed"`) {
 		t.Errorf("expected sync-needed on check: %d %s", code, out)
@@ -164,13 +160,13 @@ func TestConcurrentWritesLocked(t *testing.T) {
 	errs := make(chan string, 5)
 	for i := 0; i < 5; i++ {
 		wg.Add(1)
-		go func(n int) {
+		go func() {
 			defer wg.Done()
 			code, out, errOut := runCLI(t, dir, "", "new", "--text", "Concurrent requirement", "-m", "concurrent", "--json")
 			if code != 0 {
 				errs <- out + errOut
 			}
-		}(i)
+		}()
 	}
 	wg.Wait()
 	close(errs)

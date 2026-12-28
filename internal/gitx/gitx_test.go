@@ -22,8 +22,12 @@ func initBareAndWork(t *testing.T) (string, string) {
 	if _, err := Run(work, nil, "init"); err != nil {
 		t.Fatalf("git init: %v", err)
 	}
-	_, _ = Run(work, nil, "config", "user.name", "Test")
-	_, _ = Run(work, nil, "config", "user.email", "test@example.org")
+	if _, err := Run(work, nil, "config", "user.name", "Test"); err != nil {
+		t.Fatalf("git config user.name: %v", err)
+	}
+	if _, err := Run(work, nil, "config", "user.email", "test@example.org"); err != nil {
+		t.Fatalf("git config user.email: %v", err)
+	}
 	return bare, work
 }
 
@@ -122,7 +126,9 @@ func TestHooksAndRollbackShallFiles(t *testing.T) {
 
 	// InstallHooks creates hooks, keeps existing custom hooks unchanged
 	customPath := filepath.Join(common, "hooks", "pre-commit")
-	_ = os.MkdirAll(filepath.Dir(customPath), 0755)
+	if err := os.MkdirAll(filepath.Dir(customPath), 0755); err != nil {
+		t.Fatalf("mkdir hooks: %v", err)
+	}
 	const customContent = "#!/bin/sh\nexit 0\n"
 	if err := os.WriteFile(customPath, []byte(customContent), 0755); err != nil {
 		t.Fatalf("write custom hook: %v", err)
@@ -130,7 +136,10 @@ func TestHooksAndRollbackShallFiles(t *testing.T) {
 	if err := InstallHooks(common); err != nil {
 		t.Fatalf("InstallHooks: %v", err)
 	}
-	got, _ := os.ReadFile(customPath)
+	got, err := os.ReadFile(customPath)
+	if err != nil {
+		t.Fatalf("read custom hook: %v", err)
+	}
 	if string(got) != customContent {
 		t.Errorf("InstallHooks modified existing hook: %q", string(got))
 	}
@@ -140,7 +149,10 @@ func TestHooksAndRollbackShallFiles(t *testing.T) {
 		t.Fatalf("write v1 hook: %v", err)
 	}
 	RenewHooksIfOutdated(work, common)
-	got, _ = os.ReadFile(customPath)
+	got, err = os.ReadFile(customPath)
+	if err != nil {
+		t.Fatalf("read renewed hook: %v", err)
+	}
 	if !strings.Contains(string(got), "SHALL_COMMIT") || !strings.Contains(string(got), "terms") {
 		t.Errorf("expected v1 hook to be renewed, got: %s", string(got))
 	}
@@ -154,8 +166,12 @@ func TestHooksAndRollbackShallFiles(t *testing.T) {
 		t.Fatalf("StageAndCommit: %v", err)
 	}
 	// Dirty a Shall file and create an untracked foreign file
-	_ = os.WriteFile(filepath.Join(work, "shall.toml"), []byte("corrupted\n"), 0644)
-	_ = os.WriteFile(filepath.Join(work, "README.md"), []byte("keep me\n"), 0644)
+	if err := os.WriteFile(filepath.Join(work, "shall.toml"), []byte("corrupted\n"), 0644); err != nil {
+		t.Fatalf("corrupt shall.toml: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "README.md"), []byte("keep me\n"), 0644); err != nil {
+		t.Fatalf("write README.md: %v", err)
+	}
 	if err := RollbackShallFiles(work); err != nil {
 		t.Fatalf("RollbackShallFiles: %v", err)
 	}

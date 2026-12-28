@@ -57,7 +57,7 @@ jobs:
           - { system: windows-x86, runner: windows-latest, target: test }
     name: test (${{ matrix.system }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - *checkout
       - &go

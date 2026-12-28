@@ -53,7 +53,8 @@ vuln:
 	$(GOVULNCHECK) ./...
 
 test:
-	go test ./...
+	# the shared Windows runners need up to ten minutes for one package, the default limit of Go
+	go test -timeout 25m ./...
 
 cover:
 	mkdir -p bin

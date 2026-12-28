@@ -196,7 +196,7 @@ Total active requirements: 562 (543 tested by anchor, 19 non-programmatic/not te
 | `wtpyhgwghsqgshhq:ed12c0db000689b2f37fa95b98e689b2d150b5545c4cff2e38e11c4d8e05ff5c` | `commands:write` | `internal/cli/basic_test.go::TestGroupLabelField` |
 | `wyjrpzvjnhqxszzk:788cae600af4c0047ce061c64f892077c153e16b85dd6a5339dd00d31bc74dfa` | `commands:write` | `internal/core/core_test.go::TestNormalizationUUIDAndHelpers` |
 | `yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44` | `commands:write` | `internal/cli/cli_test.go::TestInitAndCheck`, `internal/cli/cli_test.go::TestHelpVersionAndFlagValidation` |
-| `ywmxmtwwgwpmrkzt:527a5fc1b30ef9c7b0496654749eeb0ccd2e7f6dcda127fb5f0b355e897cb6cd` | `commands:write` | `internal/cli/checks_edge_test.go::TestConcurrentWritesLocked` |
+| `ywmxmtwwgwpmrkzt:4442007ed673cda9d2464d371b4592001b1f8f70942ebc012252485a583559a9` | `commands:write` | `internal/cli/checks_edge_test.go::TestConcurrentWritesLocked` |
 | `zgjjqqnxypkxtgzn:47c2af61a88c845c1f939217b5e4b3f9ad15e78e94f88335dc66f584c96ec0ea` | `commands:write` | `internal/cli/compare_prime_test.go::TestSnapshotDiffAndOutdated` |
 | `zjrznrzkvmvsrrmr:51f58f3648a4048913ec0b21950e7b046c97b85ead2c4b4dcd2d00fdfa15a4ec` | `commands:write` | `internal/cli/basic_test.go::TestGroupLabelField` |
 | `grsngpmnmktsqstg:b7c85abb3dfb676f588f8a444fc70f1c966599851dddc5b157ccaa9af0bcd011` | `config` | `internal/cli/checks_edge_test.go::TestIntegrityCheckCodes`, `internal/cli/checks_edge_test.go::TestConcurrentWritesLocked` |
@@ -522,7 +522,7 @@ Total active requirements: 562 (543 tested by anchor, 19 non-programmatic/not te
 | `nzhhzhtxrvsghmgk:99343f0664b50d1dd8c782fbbf5ba139965f498ccb85fb6bf0d39afa8f81bf5e` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |
 | `pkvvppmzsqvvsrhg:0aa902d24550c4cfd6ae4f8121fb49446b2805afa128f009b2394534ec20b5c8` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |
 | `qjvrmhjkxzxghkmg:632d3917f6e95d7a6967b3e55098cb538159d95a4d08c15221fed6d54baeabaf` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |
-| `ryqzvnrzjqsnjshj:bfc0b26eb0b5aa9483b84dd3cd96301777ef9c39bf6e86c82a75d69c4f8f49c0` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |
+| `ryqzvnrzjqsnjshj:b7baa7df23955493cc65c5ab673b180faf5f1a15351c9c48887293a9d8e6e795` | `scope` | not tested (verified by CI across Linux, macOS, and Windows) |
 | `sprztgtpxhyjygkz:33bbdb2cc7efed0e8a9a075924e47319998737c6bd97eb5079a4dd25796cd115` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |
 | `sywypgngnrvxxmyy:2d71bece4992fda5f67bc11ce70d8381bed5780fd2b3125f53eea713318a4da3` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |
 | `vwjsxvnnmsmkgkqz:01a5af44cd0928a57d155881064a50318eaa54dabfe56a3a6979c2d565ed6545` | `scope` | not tested (goal / architecture decision / non-programmatic constraint) |

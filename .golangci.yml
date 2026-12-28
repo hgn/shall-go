@@ -1,0 +1,41 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - errorlint
+    - funlen
+    - gocognit
+    - govet
+    - ineffassign
+    - noctx
+    - nolintlint
+    - staticcheck
+    - unparam
+    - unused
+    - wastedassign
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: false
+    funlen:
+      lines: 100
+      statements: -1
+      ignore-comments: true
+    gocognit:
+      min-complexity: 30
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - funlen
+          - gocognit
+
+issues:
+  uniq-by-line: false
+  max-issues-per-linter: 0
+  max-same-issues: 0

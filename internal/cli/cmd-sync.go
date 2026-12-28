@@ -769,6 +769,7 @@ func reacquireLock(tx *repo.WriteTx) error {
 	return nil
 }
 
+// Ref: vhjjwpstkptkqsxm:99fc7b58ddb96cfb5757911cab4b4b29998be561093f2dccd6130900e9211f3d
 func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bool, error)) (choice string, quit bool, err error) {
 	for {
 		if _, err := fmt.Fprint(out, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: "); err != nil {
@@ -779,13 +780,13 @@ func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bo
 			return "", true, nil
 		}
 		switch strings.TrimSpace(strings.ToLower(line)) {
-		case "m", "mine":
+		case "m":
 			return "mine", false, nil
-		case "t", "theirs":
+		case "t":
 			return "theirs", false, nil
-		case "q", "quit":
+		case "q":
 			return "", true, nil
-		case "e", "edit":
+		case "e":
 			ok, eerr := onEdit()
 			if eerr != nil {
 				outf(out, "Editor error: %v\n", eerr)

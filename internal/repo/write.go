@@ -17,6 +17,7 @@ import (
 type WriteTx struct {
 	Repo       *Repository
 	Lock       *Lock
+	fileLock   *Lock
 	Date       time.Time
 	Author     string
 	Agent      string
@@ -25,10 +26,25 @@ type WriteTx struct {
 	committed  bool
 }
 
-func (tx *WriteTx) ensureSignalGuard() {
-	if tx != nil && tx.releaseSig == nil {
+// beginChange is called before anything changes Shall files, the index or HEAD. Readers are
+// kept out from here until Commit or Rollback. Signals are deferred until Close.
+func (tx *WriteTx) beginChange() error {
+	if tx.fileLock == nil {
+		lock, err := AcquireFileLock(tx.Repo.GitCommonDir)
+		if err != nil {
+			return err
+		}
+		tx.fileLock = lock
+	}
+	if tx.releaseSig == nil {
 		tx.releaseSig = gitx.GuardSignals()
 	}
+	return nil
+}
+
+func (tx *WriteTx) endChange() {
+	tx.fileLock.Release()
+	tx.fileLock = nil
 }
 
 // ErrNoBranch is returned by everything that would create a commit while no branch is checked out.
@@ -138,11 +154,12 @@ func beginWrite(workDir string, require func(top string) error) (*WriteTx, []Fin
 }
 
 // MarkDirty marks that the transaction has modified Shall files on disk so Close will roll back if uncommitted.
-func (tx *WriteTx) MarkDirty() {
-	if tx != nil {
-		tx.ensureSignalGuard()
-		tx.wrote = true
+func (tx *WriteTx) MarkDirty() error {
+	if err := tx.beginChange(); err != nil {
+		return err
 	}
+	tx.wrote = true
+	return nil
 }
 
 // Close rolls back any uncommitted writes, releases the repository lock, and releases the signal guard.
@@ -155,6 +172,7 @@ func (tx *WriteTx) Close() {
 			fmt.Fprintf(os.Stderr, "shall: rollback failed (run shall recover): %v\n", rbErr)
 		}
 	}
+	tx.endChange()
 	if tx.Lock != nil {
 		tx.Lock.Release()
 		tx.Lock = nil
@@ -171,7 +189,10 @@ func (tx *WriteTx) Rollback() error {
 	if tx == nil || tx.Repo == nil {
 		return nil
 	}
-	tx.ensureSignalGuard()
+	if err := tx.beginChange(); err != nil {
+		return err
+	}
+	defer tx.endChange()
 	tx.wrote = false
 	return gitx.RollbackShallFiles(tx.Repo.Root)
 }
@@ -188,7 +209,9 @@ func (tx *WriteTx) RollbackWithErr(err error) error {
 // Commit reloads the repository, runs post-checks, and commits if valid.
 // On post-check failure or interruption, rolls back and returns any rollback error too.
 func (tx *WriteTx) Commit(message string) (string, *Repository, *CheckResult, error) {
-	tx.ensureSignalGuard()
+	if err := tx.beginChange(); err != nil {
+		return "", nil, nil, err
+	}
 	if gitx.IsInterrupted() {
 		return "", nil, nil, tx.RollbackWithErr(gitx.ErrInterrupted)
 	}
@@ -209,13 +232,15 @@ func (tx *WriteTx) Commit(message string) (string, *Repository, *CheckResult, er
 	}
 	tx.committed = true
 	tx.wrote = false
+	tx.endChange()
 	return commit, after, chk, nil
 }
 
 // WriteConfig writes shall.toml to disk.
 func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
-	tx.ensureSignalGuard()
-	tx.wrote = true
+	if err := tx.MarkDirty(); err != nil {
+		return err
+	}
 	b, err := core.FormatConfig(cfg)
 	if err != nil {
 		return err
@@ -225,8 +250,9 @@ func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
 
 // WriteTermFile writes terms/<hash>.toml to disk.
 func (tx *WriteTx) WriteTermFile(t *core.Term) error {
-	tx.ensureSignalGuard()
-	tx.wrote = true
+	if err := tx.MarkDirty(); err != nil {
+		return err
+	}
 	dir := filepath.Join(tx.Repo.Root, "terms")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -237,8 +263,9 @@ func (tx *WriteTx) WriteTermFile(t *core.Term) error {
 
 // WriteRequirementFiles writes requirement.toml, log.toml, optional old version file, and updates shall.index.
 func (tx *WriteTx) WriteRequirementFiles(req *core.Requirement, logEntries []core.LogEntry, saveOldVersion *core.Content, oldVerHash string) error {
-	tx.ensureSignalGuard()
-	tx.wrote = true
+	if err := tx.MarkDirty(); err != nil {
+		return err
+	}
 	reqDir := filepath.Join(tx.Repo.Root, "requirements", req.ID)
 	if err := os.MkdirAll(reqDir, 0755); err != nil {
 		return err

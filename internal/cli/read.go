@@ -20,17 +20,21 @@ func (h *heldOutput) Unwrap() io.Writer {
 	return h.to
 }
 
-// openToRead opens the repository for a command that only reads. No write command changes it
-// until finishReading, so that everything the command reads belongs to one state
+// openToRead opens the repository for a command that only reads. No write command changes its
+// files until finishReading, so that everything the command reads belongs to one state
 // (jzxtntzgyghnssmh:9e675959892781c1796abb0255d5f09ef6954d5b6fd96d3b0027153e10872310).
 func (a *App) openToRead() (*repo.Repository, error) {
 	// outside of a repository there is nothing to lock, and Open says what is wrong
 	if _, common, err := gitx.FindRepoRoot(a.WorkDir); err == nil {
-		a.reading = repo.AcquireReadLock(common)
-		a.output = &heldOutput{to: a.Stdout}
-		a.Stdout = a.output
+		a.lockToRead(common)
 	}
 	return repo.Open(a.WorkDir)
+}
+
+func (a *App) lockToRead(gitCommonDir string) {
+	a.reading = repo.AcquireReadLock(gitCommonDir)
+	a.output = &heldOutput{to: a.Stdout}
+	a.Stdout = a.output
 }
 
 // openBetweenWrites loads the repository while no write command changes it, for a command that

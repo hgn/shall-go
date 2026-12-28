@@ -84,33 +84,30 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 		branchExists = true
 	}
 
+	dir, args := top, []string{"checkout", name}
+	if !branchExists {
+		args = []string{"checkout", "-b", name}
+	}
 	if p.HasFlag("worktree") {
-		wtDir := p.Flags["worktree"]
-		if !filepath.IsAbs(wtDir) {
-			wtDir = filepath.Join(a.WorkDir, wtDir)
+		dir = p.Flags["worktree"]
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(a.WorkDir, dir)
 		}
-		if branchExists {
-			if _, err := gitx.Run(top, nil, "worktree", "add", wtDir, name); err != nil {
-				return 2, err
-			}
-		} else {
-			if _, err := gitx.Run(top, nil, "worktree", "add", "-b", name, wtDir); err != nil {
-				return 2, err
-			}
-		}
-		return a.outputBranches(wtDir, jsonMode, true)
-	}
-
-	if branchExists {
-		if _, err := gitx.Run(top, nil, "checkout", name); err != nil {
-			return 2, err
-		}
-	} else {
-		if _, err := gitx.Run(top, nil, "checkout", "-b", name); err != nil {
-			return 2, err
+		args = []string{"worktree", "add", dir, name}
+		if !branchExists {
+			args = []string{"worktree", "add", "-b", name, dir}
 		}
 	}
-	return a.outputBranches(top, jsonMode, true)
+	lock, err := repo.AcquireFileLock(tx.Repo.GitCommonDir)
+	if err != nil {
+		return 2, err
+	}
+	_, err = gitx.Run(top, nil, args...)
+	lock.Release()
+	if err != nil {
+		return 2, err
+	}
+	return a.outputBranches(dir, jsonMode, true)
 }
 
 func (a *App) outputBranches(dir string, jsonMode bool, includeSyncNeeded bool) (int, error) {
@@ -659,7 +656,9 @@ func (st *applyBatchState) writeChanges(msg string) ([]changedItem, map[string]b
 func (st *applyBatchState) writeSingleChange(id string, rs *applyReqState, msg string, triggerIDs, contentChangedIDs map[string]bool) (changedItem, bool, error) {
 	tx := st.tx
 	if len(rs.attBlobs) > 0 {
-		tx.MarkDirty()
+		if err := tx.MarkDirty(); err != nil {
+			return changedItem{}, false, err
+		}
 		attDir := filepath.Join(tx.Repo.Root, "requirements", id, "attachments")
 		if err := os.MkdirAll(attDir, 0755); err != nil {
 			return changedItem{}, false, err

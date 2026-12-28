@@ -34,7 +34,7 @@ func FetchPartner(gitCommonDir, baseDir, name, rawURL, recordedCommit string) Pa
 			res.Err = err
 			return res
 		}
-		if _, err := gitx.Run("", nil, "clone", "--bare", resolved, cacheDir); err != nil {
+		if err := clonePartner(resolved, cacheDir); err != nil {
 			res.Unreachable = true
 			res.Err = err
 			return res
@@ -79,6 +79,30 @@ func FetchPartner(gitCommonDir, baseDir, name, rawURL, recordedCommit string) Pa
 		}
 	}
 	return res
+}
+
+// clonePartner clones next to cacheDir and renames, so that nobody sees half a clone there.
+func clonePartner(url, cacheDir string) (err error) {
+	tmp, err := os.MkdirTemp(filepath.Dir(cacheDir), "clone-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if rerr := os.RemoveAll(tmp); rerr != nil && err == nil {
+			err = rerr
+		}
+	}()
+	clone := filepath.Join(tmp, "repo")
+	if _, err := gitx.Run("", nil, "clone", "--bare", url, clone); err != nil {
+		return err
+	}
+	if err := os.Rename(clone, cacheDir); err != nil {
+		// another command may have cloned the partner meanwhile
+		if _, serr := os.Stat(filepath.Join(cacheDir, "HEAD")); serr != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PartnerDefaultTip returns the commit hash of HEAD (the default branch) in a bare partner cache.

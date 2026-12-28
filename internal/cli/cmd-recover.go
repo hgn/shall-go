@@ -37,13 +37,15 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return 2, errors.New("repository has no commits")
 	}
 
-	lock, err := repo.AcquireLock(common)
-	if err != nil {
-		return 2, err
-	}
-	defer lock.Release()
-
-	if !p.Bools["dry-run"] {
+	if p.Bools["dry-run"] {
+		// it only shows something, so it reads like any other command that does
+		a.lockToRead(common)
+	} else {
+		lock, err := repo.AcquireLock(common)
+		if err != nil {
+			return 2, err
+		}
+		defer lock.Release()
 		gitx.RenewHooksIfOutdated(top, common)
 	}
 
@@ -75,6 +77,11 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		}
 	}
 
+	files, err := repo.AcquireFileLock(common)
+	if err != nil {
+		return 2, err
+	}
+	defer files.Release()
 	releaseSig := gitx.GuardSignals()
 	defer releaseSig()
 	if gitx.IsInterrupted() {
@@ -82,6 +89,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 	}
 
 	commitPtr, err := executeRecover(top, head, targetCommit, discarded, p)
+	files.Release()
 	if err != nil {
 		return 2, err
 	}

@@ -68,7 +68,6 @@ func (a *App) cmdInit(args []string) (int, error) {
 		return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(st.top))
 	}
 
-	// readers wait until the first commit is there
 	if st.lock, err = repo.AcquireLock(st.common); err != nil {
 		return st.cleanup(fmt.Errorf("acquire lock: %w", err))
 	}
@@ -81,6 +80,11 @@ func (a *App) cmdInit(args []string) (int, error) {
 	if gitx.IsInterrupted() {
 		return st.cleanup(gitx.ErrInterrupted)
 	}
+	// readers wait until the first commit is there
+	if st.files, err = repo.AcquireFileLock(st.common); err != nil {
+		return st.cleanup(fmt.Errorf("acquire lock: %w", err))
+	}
+	defer st.files.Release()
 	if err := writeInitialShallFiles(st.top, st.common, author, agent, authorDate); err != nil {
 		return st.cleanup(err)
 	}
@@ -99,10 +103,12 @@ type initState struct {
 	top        string
 	common     string
 	lock       *repo.Lock
+	files      *repo.Lock
 }
 
 func (st *initState) cleanup(origErr error) (int, error) {
 	// Windows cannot remove an open file
+	st.files.Release()
 	st.lock.Release()
 	var rbErrs []string
 	if st.createdDir {

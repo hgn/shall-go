@@ -191,7 +191,9 @@ func upsertAttachment(req *core.Requirement, newAtt core.Attachment, isBinding b
 }
 
 func writeAttachmentBlob(tx *repo.WriteTx, reqID, hash string, data []byte) error {
-	tx.MarkDirty()
+	if err := tx.MarkDirty(); err != nil {
+		return err
+	}
 	attDir := filepath.Join(tx.Repo.Root, "requirements", reqID, "attachments")
 	if err := os.MkdirAll(attDir, 0755); err != nil {
 		return err

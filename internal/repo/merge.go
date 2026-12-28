@@ -569,12 +569,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) 
 		}
 	}
 
-	releaseSig := gitx.GuardSignals()
-	defer releaseSig()
-	if gitx.IsInterrupted() {
-		return "", nil, nil, gitx.ErrInterrupted
-	}
-	if _, err := gitx.RunProtected(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", newHead); err != nil {
+	if err := fastForward(top, gitCommonDir, newHead); err != nil {
 		return "", nil, nil, err
 	}
 	after, err = Open(top)
@@ -582,6 +577,22 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) 
 		return "", nil, nil, err
 	}
 	return newHead, after, append([]Finding(nil), plan.Notices...), nil
+}
+
+// fastForward moves the current branch and the files to commit, which was checked before.
+func fastForward(top, gitCommonDir, commit string) error {
+	lock, err := AcquireFileLock(gitCommonDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	releaseSig := gitx.GuardSignals()
+	defer releaseSig()
+	if gitx.IsInterrupted() {
+		return gitx.ErrInterrupted
+	}
+	_, err = gitx.RunProtected(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", commit)
+	return err
 }
 
 func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string, *Repository, []Finding, error) {
@@ -604,12 +615,7 @@ func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string,
 			Findings: hRep.Errors,
 		}
 	}
-	releaseSig := gitx.GuardSignals()
-	defer releaseSig()
-	if gitx.IsInterrupted() {
-		return "", nil, nil, gitx.ErrInterrupted
-	}
-	if _, err := gitx.RunProtected(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
+	if err := fastForward(top, gitCommonDir, plan.TheirsCommit); err != nil {
 		return "", nil, nil, err
 	}
 	after, err := Open(top)

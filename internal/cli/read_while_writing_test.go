@@ -55,7 +55,7 @@ func TestReadersWaitForTheWriter(t *testing.T) {
 		{"remote"}, {"graph"}, {"prime"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
-			lock, err := repo.AcquireLock(common)
+			lock, err := repo.AcquireFileLock(common)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -85,7 +85,7 @@ func (w *writeHook) Write(p []byte) (int, error) {
 	w.once.Do(func() {
 		locked := make(chan error, 1)
 		go func() {
-			lock, err := repo.AcquireLock(w.common)
+			lock, err := repo.AcquireFileLock(w.common)
 			lock.Release()
 			locked <- err
 		}()
@@ -141,7 +141,7 @@ func TestReadersDoNotStarveWriters(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		for range 20 {
-			lock, err := repo.AcquireLock(common)
+			lock, err := repo.AcquireFileLock(common)
 			if err != nil {
 				done <- 1
 				return
@@ -167,7 +167,7 @@ func TestReadersWorkWithoutWriteAccess(t *testing.T) {
 			dir := initTestRepo(t)
 			git := filepath.Join(dir, ".git")
 			if !lockExists {
-				for _, f := range []string{"shall.lock", "shall.gate"} {
+				for _, f := range []string{"shall.files", "shall.gate"} {
 					if err := os.Remove(filepath.Join(git, f)); err != nil && !os.IsNotExist(err) {
 						t.Fatal(err)
 					}
@@ -213,7 +213,7 @@ func TestReadingInsideAWriteCommandDoesNotWait(t *testing.T) {
 	}
 
 	t.Setenv("SHALL_LOCK_HELD", string(held))
-	lock, err := repo.AcquireLock(common)
+	lock, err := repo.AcquireFileLock(common)
 	if err != nil {
 		t.Fatal(err)
 	}

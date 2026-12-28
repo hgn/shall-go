@@ -152,7 +152,9 @@ func writeSnapshotFiles(tx *repo.WriteTx, name, desc string) (*repo.LoadedSnapsh
 
 	dirName := meta.DirName()
 	snapDir := filepath.Join(tx.Repo.Root, "snapshots", dirName)
-	tx.MarkDirty()
+	if err := tx.MarkDirty(); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(snapDir, 0755); err != nil {
 		return nil, err
 	}

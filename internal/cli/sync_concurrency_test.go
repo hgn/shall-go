@@ -255,7 +255,7 @@ func TestNewReqIDFormatAndUniqueness(t *testing.T) {
 	}
 	mustUnmarshal(t, []byte(pOut), &pr)
 	partnerID := pr.Changed[0].ID
-	if !core.IsValidReqID(partnerID) {
+	if !core.IsValidReqID(core.StripReqIDPrefix(partnerID)) {
 		t.Fatalf("partner req ID %q is not a valid 16-letter ID", partnerID)
 	}
 
@@ -272,7 +272,7 @@ func TestNewReqIDFormatAndUniqueness(t *testing.T) {
 		}
 		mustUnmarshal(t, []byte(out), &r)
 		id := r.Changed[0].ID
-		if !core.IsValidReqID(id) {
+		if !core.IsValidReqID(core.StripReqIDPrefix(id)) {
 			t.Fatalf("generated ID %q is not valid 16-letter ID", id)
 		}
 		if seen[id] {

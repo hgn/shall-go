@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -104,17 +105,18 @@ func TestAttachmentsCoverage(t *testing.T) {
 	}
 
 	// Verify stored bytes unchanged under attachments/<hash>
-	storedB, err := os.ReadFile(filepath.Join(dir, "requirements", id, "attachments", bHash))
+	bareID := core.StripReqIDPrefix(id)
+	storedB, err := os.ReadFile(filepath.Join(dir, "requirements", bareID, "attachments", bHash))
 	if err != nil || string(storedB) != string(bBytes) {
 		t.Fatalf("binding file not stored unchanged at attachments/%s: err=%v", bHash, err)
 	}
-	storedI, err := os.ReadFile(filepath.Join(dir, "requirements", id, "attachments", iHash))
+	storedI, err := os.ReadFile(filepath.Join(dir, "requirements", bareID, "attachments", iHash))
 	if err != nil || string(storedI) != string(iBytes) {
 		t.Fatalf("illustration file not stored unchanged at attachments/%s: err=%v", iHash, err)
 	}
 
 	// Verify requirement.toml has [[content.attachment]] sorted (a-bind before b-bind) and top-level [[attachment]] for illustration
-	reqTomlBytes := mustReadFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"))
+	reqTomlBytes := mustReadFile(t, filepath.Join(dir, "requirements", bareID, "requirement.toml"))
 	reqToml := string(reqTomlBytes)
 	idxA := strings.Index(reqToml, `name = "a-bind"`)
 	idxB := strings.Index(reqToml, `name = "b-bind"`)
@@ -125,11 +127,11 @@ func TestAttachmentsCoverage(t *testing.T) {
 	// Detach both binding attachments: content.attachment must be omitted (not empty), and files in attachments/ must NOT be removed
 	runCLI(t, dir, "", "detach", id, "a-bind", "-m", "detach a")
 	runCLI(t, dir, "", "detach", id, "b-bind", "-m", "detach b")
-	reqTomlAfter := mustReadFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"))
+	reqTomlAfter := mustReadFile(t, filepath.Join(dir, "requirements", bareID, "requirement.toml"))
 	if strings.Contains(string(reqTomlAfter), "content.attachment") {
 		t.Errorf("empty content.attachment list must be omitted from requirement.toml:\n%s", string(reqTomlAfter))
 	}
-	if _, err := os.Stat(filepath.Join(dir, "requirements", id, "attachments", bHash)); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "requirements", bareID, "attachments", bHash)); err != nil {
 		t.Errorf("detached attachment file must remain in attachments/: %v", err)
 	}
 	// Check passes cleanly (no unreferenced attachment since log/versions still reference it)
@@ -278,20 +280,21 @@ func TestConfigAndIndexCoverage(t *testing.T) {
 	}
 	mustUnmarshal(t, []byte(out1), &r1)
 	id1 := r1.Changed[0].ID
+	bareID1 := core.StripReqIDPrefix(id1)
 	idx1 := mustReadFile(t, filepath.Join(dir, "shall.index"))
-	if !strings.Contains(string(idx1), id1+" ") {
-		t.Errorf("shall.index missing %s after new:\n%s", id1, string(idx1))
+	if !strings.Contains(string(idx1), bareID1+" ") {
+		t.Errorf("shall.index missing %s after new:\n%s", bareID1, string(idx1))
 	}
 
 	runCLI(t, dir, "", "modify", id1, "--text", "R1 v2", "-m", "mod r1")
 	idx2 := mustReadFile(t, filepath.Join(dir, "shall.index"))
-	if string(idx2) == string(idx1) || !strings.Contains(string(idx2), id1+" ") {
+	if string(idx2) == string(idx1) || !strings.Contains(string(idx2), bareID1+" ") {
 		t.Errorf("shall.index must update head on modify:\nbefore: %s\nafter: %s", string(idx1), string(idx2))
 	}
 	// Retiring a requirement does not remove its line from shall.index
 	runCLI(t, dir, "", "modify", id1, "--status", "rejected", "-m", "reject r1")
 	idx3 := mustReadFile(t, filepath.Join(dir, "shall.index"))
-	if !strings.Contains(string(idx3), id1+" ") {
+	if !strings.Contains(string(idx3), bareID1+" ") {
 		t.Errorf("shall.index line must never be removed:\n%s", string(idx3))
 	}
 }
@@ -439,7 +442,7 @@ func TestSnapshotsCoverage(t *testing.T) {
 
 	// refs.txt names every requirement including rejected (qgrnypkp)
 	refsBytes := mustReadFile(t, filepath.Join(snapDir, "refs.txt"))
-	if !strings.Contains(string(refsBytes), idA) || !strings.Contains(string(refsBytes), idB) {
+	if !strings.Contains(string(refsBytes), core.StripReqIDPrefix(idA)) || !strings.Contains(string(refsBytes), core.StripReqIDPrefix(idB)) {
 		t.Errorf("snapshot refs.txt must name all requirements including rejected: %s", string(refsBytes))
 	}
 

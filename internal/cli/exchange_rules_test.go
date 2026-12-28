@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -116,7 +117,7 @@ func TestExchangeSyncAndConflictRules(t *testing.T) {
 	if h := mustHeadCommit(t, dirA); h != headBefore {
 		t.Errorf("HEAD changed on undecided conflict")
 	}
-	reqBytes := mustReadFile(t, filepath.Join(dirA, "requirements", id1, "requirement.toml"))
+	reqBytes := mustReadFile(t, filepath.Join(dirA, "requirements", core.StripReqIDPrefix(id1), "requirement.toml"))
 	if strings.Contains(string(reqBytes), "<<<<<<<") {
 		t.Errorf("conflict markers left in requirement.toml")
 	}

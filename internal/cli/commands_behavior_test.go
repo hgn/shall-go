@@ -61,7 +61,7 @@ func TestCommandsCompareCoverage(t *testing.T) {
 	_, showCur, _ := runCLI(t, dir, "", "show", idCur, "--json")
 	var sCur struct{ Requirement struct{ Version string } }
 	mustUnmarshal(t, []byte(showCur), &sCur)
-	reqTomlPath := filepath.Join(dir, "requirements", idCur, "requirement.toml")
+	reqTomlPath := filepath.Join(dir, "requirements", core.StripReqIDPrefix(idCur), "requirement.toml")
 	origToml := mustReadFile(t, reqTomlPath)
 	mustWriteFile(t, reqTomlPath, append(origToml, []byte("\nextra_bad_key = 1\n")...), 0644)
 	mustGit(t, dir, "add", "-A", "--", "requirements")

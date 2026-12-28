@@ -50,7 +50,7 @@ func TestLogRules(t *testing.T) {
 	idA, ver1 := r1.Changed[0].ID, r1.Changed[0].To
 
 	// Read log.toml directly to inspect first entry (sqzrvnxgznjszhhz:f5667aeb7a1353d6193bfe755273c798d33bb672e149c20355dd961df2e6c886, wrxzpvpsjnsrsmkj:9808f2c335a468cc51d04ebdba63bade14f3e5a908633679131bd951685942e5, trrmmwxqxgwynvkv:21ec56871405cf2fdf47adf7c041cb76018bed4abbadeaf5cbc16c2cf9d580bc, xspnyqysxrngrxpk:bc8b3fbee08b2992189f32cd6ebf357469199b371c16a1a347ebfeb0f6587e7f, ysmzkmxjwnjhmxyr:a052066b4f3668b0afc95f504dbbbecb650c06cf6843824c5ecdc47eea680c64, gywysjrszsrrkwrw:daf00409be9264d92b92bc521eb8219fa45df394bc87d01f2d74afc093b3f290)
-	logPath := filepath.Join(dir, "requirements", idA, "log.toml")
+	logPath := filepath.Join(dir, "requirements", core.StripReqIDPrefix(idA), "log.toml")
 	b, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatal(err)
@@ -107,13 +107,13 @@ func TestLogRules(t *testing.T) {
 	runCLI(t, dir, "", "link", idA, "refines", idB, "-m", "link")
 	b4 := mustReadFile(t, logPath)
 	entries4 := mustParseLog(t, b4)
-	if len(entries4[2].LinkAdd) != 1 || entries4[2].LinkAdd[0] != "refines "+idB {
+	if len(entries4[2].LinkAdd) != 1 || entries4[2].LinkAdd[0] != "refines "+core.StripReqIDPrefix(idB) {
 		t.Errorf("unexpected link-add: %+v", entries4[2].LinkAdd)
 	}
 	runCLI(t, dir, "", "unlink", idA, "refines", idB, "-m", "unlink")
 	b5 := mustReadFile(t, logPath)
 	entries5 := mustParseLog(t, b5)
-	if len(entries5[3].LinkRemove) != 1 || entries5[3].LinkRemove[0] != "refines "+idB {
+	if len(entries5[3].LinkRemove) != 1 || entries5[3].LinkRemove[0] != "refines "+core.StripReqIDPrefix(idB) {
 		t.Errorf("unexpected link-remove: %+v", entries5[3].LinkRemove)
 	}
 
@@ -141,7 +141,7 @@ func TestLogRules(t *testing.T) {
 		Date:       badEntries[len(badEntries)-1].Date,
 		Author:     badEntries[0].Author,
 		Message:    "bad remove",
-		LinkRemove: []string{"refines " + idB},
+		LinkRemove: []string{"refines " + core.StripReqIDPrefix(idB)},
 	}
 	badRemove.ID, err = badRemove.ComputeID()
 	if err != nil {
@@ -182,7 +182,7 @@ func TestMergeLogEntryPrevAndOrder(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("merge failed: %d %s %s", code, out, errOut)
 	}
-	b := mustReadFile(t, filepath.Join(dir, "requirements", idA, "log.toml"))
+	b := mustReadFile(t, filepath.Join(dir, "requirements", core.StripReqIDPrefix(idA), "log.toml"))
 	entries, err := core.ParseLog(b)
 	if err != nil || len(entries) != 4 {
 		t.Fatalf("expected 4 log entries after merge, got %d err=%v", len(entries), err)

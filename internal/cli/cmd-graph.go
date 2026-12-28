@@ -142,13 +142,14 @@ func buildGraphPayload(viewRepo *repo.Repository, cfg *core.Config, matched []*r
 		if shownSet[id] {
 			return
 		}
-		if _, exists := outside[id]; exists {
+		fid := core.FormatReqID(id)
+		if _, exists := outside[fid]; exists {
 			return
 		}
 		if lr, ok := viewRepo.FindRequirement(id); ok && lr != nil && lr.Req != nil {
-			outside[id] = graphOutsideReq{ID: lr.ID, Text: lr.Req.Content.Text, Status: lr.Req.Status, Partner: lr.Partner}
+			outside[fid] = graphOutsideReq{ID: core.FormatReqID(lr.ID), Text: lr.Req.Content.Text, Status: lr.Req.Status, Partner: lr.Partner}
 		} else {
-			outside[id] = graphOutsideReq{ID: id, Text: "(missing requirement)"}
+			outside[fid] = graphOutsideReq{ID: fid, Text: "(missing requirement)"}
 		}
 	}
 
@@ -178,13 +179,13 @@ func buildGraphReq(viewRepo *repo.Repository, cfg *core.Config, lr *repo.LoadedR
 
 	links := make([]graphLink, 0, len(req.Links))
 	for _, l := range req.Links {
-		links = append(links, graphLink{Type: l.Type, Target: l.Target})
+		links = append(links, graphLink{Type: l.Type, Target: core.FormatReqID(l.Target)})
 		addOutside(l.Target)
 	}
 	bls := viewRepo.ComputeBacklinks(lr.ID)
 	backlinks := make([]graphBacklink, 0, len(bls))
 	for _, b := range bls {
-		backlinks = append(backlinks, graphBacklink{Type: b.Type, Source: b.Source})
+		backlinks = append(backlinks, graphBacklink{Type: b.Type, Source: core.FormatReqID(b.Source)})
 		addOutside(b.Source)
 	}
 
@@ -213,7 +214,7 @@ func buildGraphReq(viewRepo *repo.Repository, cfg *core.Config, lr *repo.LoadedR
 	}
 
 	return graphReq{
-		ID:             lr.ID,
+		ID:             core.FormatReqID(lr.ID),
 		Version:        lr.Version,
 		Status:         req.Status,
 		Modified:       core.FormatUTCDate(lr.Modified),
@@ -989,7 +990,7 @@ button.active {
 
         // Extra metadata shown when enlarged (nnkhgtgjnngyvkmh)
         const meta = el("div", "tile-meta");
-        meta.appendChild(el("span", "mono", r.id.slice(0, 8)));
+        meta.appendChild(el("span", "mono", r.id.slice(0, 12)));
         meta.appendChild(el("span", "", r.status));
         if (r.labels && r.labels.length > 0) {
           meta.appendChild(el("span", "", "[" + r.labels.join(",") + "]"));

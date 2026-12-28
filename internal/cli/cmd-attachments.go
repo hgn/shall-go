@@ -266,12 +266,12 @@ func (a *App) commitAndOutputReqMutation(tx *repo.WriteTx, m reqMutation) (int, 
 		fromVer := m.oldVer
 		return 0, WriteJSON(a.Stdout, mutateOutput{
 			Commit:     &commit,
-			Changed:    []changedItem{{ID: m.updated.ID, From: &fromVer, To: newVer, Status: m.updated.Status}},
+			Changed:    []changedItem{{ID: core.FormatReqID(m.updated.ID), From: &fromVer, To: newVer, Status: m.updated.Status}},
 			Notices:    notices,
 			SyncNeeded: sn,
 		})
 	}
-	outf(a.Stdout, "%s:%s\n", Shorten(m.updated.ID, 8), Shorten(newVer, 4))
+	outf(a.Stdout, "%s:%s\n", core.FormatShortReqID(m.updated.ID, 8), Shorten(newVer, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

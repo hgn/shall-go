@@ -334,7 +334,7 @@ func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 	id := newR.Changed[0].ID
 
 	// Inject an unknown key into requirement.toml
-	reqPath := filepath.Join(dir, "requirements", id, "requirement.toml")
+	reqPath := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml")
 	orig, err := os.ReadFile(reqPath)
 	if err != nil {
 		t.Fatal(err)

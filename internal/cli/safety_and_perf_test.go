@@ -318,7 +318,7 @@ func TestSafetyAndCheckRules(t *testing.T) {
 	attSrc := filepath.Join(t.TempDir(), "note.txt")
 	mustWriteFile(t, attSrc, []byte("original"), 0644)
 	runCLI(t, dir, "", "attach", id, attSrc, "--description", "Note", "-m", "att")
-	attDir := filepath.Join(dir, "requirements", id, "attachments")
+	attDir := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "attachments")
 	attFiles := mustReadDir(t, attDir)
 	mustWriteFile(t, filepath.Join(attDir, attFiles[0].Name()), []byte("corrupted"), 0644)
 	if code, _, _ := runCLI(t, dir, "", "show", id, "--attachment", "note"); code != 2 {

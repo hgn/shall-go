@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -255,8 +256,8 @@ func TestLinksCoverage(t *testing.T) {
 		t.Errorf("expected no-op on duplicate link: %d %s", code, out)
 	}
 	// Backlinks computed on B, not stored in B's requirement.toml (txtrjyjvymwmmrgw:6eec0237791ce83cff17aa3965d078b3fb7c5de1f7b45e5bc1134b438dba2d08)
-	bFile := mustReadFile(t, filepath.Join(dir, "requirements", idB, "requirement.toml"))
-	if strings.Contains(string(bFile), idA) {
+	bFile := mustReadFile(t, filepath.Join(dir, "requirements", core.StripReqIDPrefix(idB), "requirement.toml"))
+	if strings.Contains(string(bFile), core.StripReqIDPrefix(idA)) {
 		t.Errorf("backlink should not be stored in target requirement.toml")
 	}
 	_, showB, _ := runCLI(t, dir, "", "show", idB, "--full", "--json")

@@ -66,7 +66,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "d", "--content", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
-		p := filepath.Join(dir, "requirements", id, "requirement.toml")
+		p := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml")
 		b := mustReadFile(t, p)
 		mustWriteFile(t, p, append(b, []byte("\nunknown-key = \"x\"\n")...), 0644)
 		errs := runCheck(t, dir)
@@ -85,7 +85,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "d", "--content", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
-		p := filepath.Join(dir, "requirements", id, "requirement.toml")
+		p := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml")
 		mustWriteFile(t, p, []byte("not valid [ toml ===\n"), 0644)
 		errs := runCheck(t, dir)
 		if len(errs) != 1 || errs[0].Code != "format" {
@@ -103,7 +103,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "d", "--content", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
-		p := filepath.Join(dir, "requirements", id, "requirement.toml")
+		p := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml")
 		b := mustReadFile(t, p)
 		// Replace "Hello" with NFD "e\u0301"
 		s := strings.Replace(string(b), "Hello", "e\u0301", 1)
@@ -123,7 +123,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		if code, out, errOut := runCLI(t, dir, "", "link", id1, "refines", id2, "-m", "link", "--json"); code != 0 {
 			t.Fatalf("link failed: %d %s %s", code, out, errOut)
 		}
-		p := filepath.Join(dir, "requirements", id1, "requirement.toml")
+		p := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id1), "requirement.toml")
 		b := mustReadFile(t, p)
 		// Duplicate the [[link]] block
 		s := string(b)
@@ -149,7 +149,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Original text")
-		p := filepath.Join(dir, "requirements", id, "requirement.toml")
+		p := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml")
 		b := mustReadFile(t, p)
 		s := strings.Replace(string(b), "Original text", "Tampered text", 1)
 		mustWriteFile(t, p, []byte(s), 0644)
@@ -169,7 +169,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		if code, out, errOut := runCLI(t, dir, "", "attach", id, attFile, "--description", "spec", "-m", "att", "--json"); code != 0 {
 			t.Fatalf("attach failed: %d %s %s", code, out, errOut)
 		}
-		attDir := filepath.Join(dir, "requirements", id, "attachments")
+		attDir := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "attachments")
 		entries := mustReadDir(t, attDir)
 		if len(entries) != 1 {
 			t.Fatalf("expected 1 attachment file, got %d", len(entries))
@@ -206,7 +206,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 		if code, out, errOut := runCLI(t, dir, "", "snapshot", "new", "--name", "s1", "--json"); code != 0 {
 			t.Fatalf("snapshot failed: %d %s %s", code, out, errOut)
 		}
-		lp := filepath.Join(dir, "requirements", id, "log.toml")
+		lp := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "log.toml")
 		b := mustReadFile(t, lp)
 		// Corrupt the date field
 		s := strings.Replace(string(b), "date = 20", "date = \"not-a-date\" # 20", 1)
@@ -234,7 +234,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 			t.Fatalf("snapshot 2 failed: %d %s %s", code, out, errOut)
 		}
 		// Delete the requirement directory (leaving shall.index and both snapshots pointing to it)
-		mustRemoveAll(t, filepath.Join(dir, "requirements", id))
+		mustRemoveAll(t, filepath.Join(dir, "requirements", core.StripReqIDPrefix(id)))
 		errs := runCheck(t, dir)
 		snapRefCount := 0
 		for _, e := range errs {
@@ -403,7 +403,7 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 	id := r.Changed[0].ID
 
 	// Corrupt requirement.toml with invalid TOML
-	p := filepath.Join(dir, "requirements", id, "requirement.toml")
+	p := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml")
 	mustWriteFile(t, p, []byte("invalid [ toml ===\n"), 0644)
 
 	code, out, _ = runCLI(t, dir, "", "show", id, "--json")

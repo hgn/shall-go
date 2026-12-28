@@ -118,12 +118,59 @@ func NewReqID() (string, error) {
 	return string(out[:]), nil
 }
 
+const ReqIDPrefix = "req-"
+
 func IsValidReqID(s string) bool        { return reReqID.MatchString(s) }
 func IsValidHash(s string) bool         { return reHash.MatchString(s) }
 func IsValidCommit(s string) bool       { return reCommit.MatchString(s) }
 func IsValidName(s string) bool         { return reName.MatchString(s) }
 func IsValidSnapshotName(s string) bool { return reSnapshotName.MatchString(s) }
 func IsValidMediaType(s string) bool    { return reMediaType.MatchString(s) }
+
+// FormatReqID returns the external representation of a requirement ID with the "req-" prefix (gnykrqqtksgxgvxy).
+func FormatReqID(id string) string {
+	if id == "" || strings.HasPrefix(id, ReqIDPrefix) {
+		return id
+	}
+	return ReqIDPrefix + id
+}
+
+// StripReqIDPrefix removes an optional leading "req-" prefix from user input (zqmrrzqrvpzrszgj).
+func StripReqIDPrefix(s string) string {
+	return strings.TrimPrefix(s, ReqIDPrefix)
+}
+
+// FormatShortReqID returns "req-" followed by up to n characters of the bare requirement ID (ryktsxtxpnhwhphz).
+func FormatShortReqID(id string, n int) string {
+	bare := StripReqIDPrefix(id)
+	if len(bare) > n {
+		bare = bare[:n]
+	}
+	return ReqIDPrefix + bare
+}
+
+// FormatLinkText formats a link type and requirement ID as "<type> req-<id>" (gnykrqqtksgxgvxy).
+func FormatLinkText(linkType, targetID string) string {
+	return linkType + " " + FormatReqID(targetID)
+}
+
+// FormatLinkString converts a stored "<type> <bareID>" link string to "<type> req-<bareID>".
+func FormatLinkString(s string) string {
+	parts := strings.SplitN(s, " ", 2)
+	if len(parts) != 2 {
+		return s
+	}
+	return parts[0] + " " + FormatReqID(parts[1])
+}
+
+// FormatShortLinkString converts a stored "<type> <bareID>" link string to "<type> req-<short>".
+func FormatShortLinkString(s string, idLen int) string {
+	parts := strings.SplitN(s, " ", 2)
+	if len(parts) != 2 {
+		return s
+	}
+	return parts[0] + " " + FormatShortReqID(parts[1], idLen)
+}
 
 func IsValidCustomFieldName(s string) bool {
 	if !strings.HasPrefix(s, "x-") {

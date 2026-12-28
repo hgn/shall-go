@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/hgn/shall-go/internal/repo"
 )
@@ -166,7 +167,7 @@ func PrintFindingsText(w io.Writer, errors, notices []repo.Finding) {
 		if len(e.IDs) > 0 {
 			shortIDs := make([]string, len(e.IDs))
 			for i, id := range e.IDs {
-				shortIDs[i] = Shorten(id, 8)
+				shortIDs[i] = core.FormatShortReqID(id, 8)
 			}
 			outf(w, "error [%s] (%s): %s\n", e.Code, strings.Join(shortIDs, ", "), e.Message)
 		} else {
@@ -177,7 +178,7 @@ func PrintFindingsText(w io.Writer, errors, notices []repo.Finding) {
 		if len(n.IDs) > 0 {
 			shortIDs := make([]string, len(n.IDs))
 			for i, id := range n.IDs {
-				shortIDs[i] = Shorten(id, 8)
+				shortIDs[i] = core.FormatShortReqID(id, 8)
 			}
 			outf(w, "notice [%s] (%s): %s\n", n.Code, strings.Join(shortIDs, ", "), n.Message)
 		} else {

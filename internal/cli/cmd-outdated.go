@@ -130,7 +130,7 @@ func evaluateOutdatedAnchors(targetRepo *repo.Repository, anchors []string) (int
 			outdatedList = append(outdatedList, outdatedEntry{
 				Anchor:  rawAnc,
 				Results: []string{"unknown"},
-				Current: fullID + ":" + lr.Version,
+				Current: core.FormatReqID(fullID) + ":" + lr.Version,
 				Status:  lr.Req.Status,
 			})
 			continue
@@ -158,9 +158,9 @@ func classifyAnchorOutdated(fullID, fullVer string, lr *repo.LoadedReq) (outdate
 		return outdatedEntry{}, false
 	}
 	entry := outdatedEntry{
-		Anchor:  fullID + ":" + fullVer,
+		Anchor:  core.FormatReqID(fullID) + ":" + fullVer,
 		Results: results,
-		Current: fullID + ":" + lr.Version,
+		Current: core.FormatReqID(fullID) + ":" + lr.Version,
 		Status:  lr.Req.Status,
 	}
 	if isChanged {

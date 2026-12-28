@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -60,12 +61,13 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 	// Works from any subdirectory inside working tree (jrqwxgtr)
 	subDir := filepath.Join(dir, "nested", "subdir")
 	mustMkdirAll(t, subDir, 0755)
+	bareID := core.StripReqIDPrefix(id)
 	// Shortened ID prefix >= 4 chars works; < 4 fails; options after positional arg work (yjzrnjwj, jnvnmshz, hpkyzxxx)
-	code, showOut, errOut := runCLI(t, subDir, "", "show", id[:4], "--full", "--json")
+	code, showOut, errOut := runCLI(t, subDir, "", "show", bareID[:4], "--full", "--json")
 	if code != 0 || !strings.Contains(showOut, "Text from stdin") {
 		t.Fatalf("show from subdir with 4-char prefix failed: %d %s %s", code, showOut, errOut)
 	}
-	if code, _, _ := runCLI(t, subDir, "", "show", id[:3], "--json"); code != 2 {
+	if code, _, _ := runCLI(t, subDir, "", "show", bareID[:3], "--json"); code != 2 {
 		t.Errorf("3-char ID prefix must fail with exit 2, got %d", code)
 	}
 
@@ -97,16 +99,17 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 
 	// Ambiguous shortened ID prefix fails and lists candidates (jyvvmrpm)
 	// Create a second requirement sharing the same 4-char prefix by renaming a dummy copy in working tree
-	ambID := id[:4] + "gggggggggggg"
-	if ambID == id {
-		ambID = id[:4] + "hhhhhhhhhhhh"
+	ambBareID := bareID[:4] + "gggggggggggg"
+	if ambBareID == bareID {
+		ambBareID = bareID[:4] + "hhhhhhhhhhhh"
 	}
-	mustMkdirAll(t, filepath.Join(dir, "requirements", ambID), 0755)
-	origToml := mustReadFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"))
-	origLog := mustReadFile(t, filepath.Join(dir, "requirements", id, "log.toml"))
-	mustWriteFile(t, filepath.Join(dir, "requirements", ambID, "requirement.toml"), []byte(strings.ReplaceAll(string(origToml), id, ambID)), 0644)
-	mustWriteFile(t, filepath.Join(dir, "requirements", ambID, "log.toml"), origLog, 0644)
-	code, ambOut, _ := runCLI(t, dir, "", "show", id[:4], "--json")
+	ambID := core.ReqIDPrefix + ambBareID
+	mustMkdirAll(t, filepath.Join(dir, "requirements", ambBareID), 0755)
+	origToml := mustReadFile(t, filepath.Join(dir, "requirements", bareID, "requirement.toml"))
+	origLog := mustReadFile(t, filepath.Join(dir, "requirements", bareID, "log.toml"))
+	mustWriteFile(t, filepath.Join(dir, "requirements", ambBareID, "requirement.toml"), []byte(strings.ReplaceAll(string(origToml), bareID, ambBareID)), 0644)
+	mustWriteFile(t, filepath.Join(dir, "requirements", ambBareID, "log.toml"), origLog, 0644)
+	code, ambOut, _ := runCLI(t, dir, "", "show", bareID[:4], "--json")
 	if code != 2 || !strings.Contains(ambOut, id) || !strings.Contains(ambOut, ambID) {
 		t.Errorf("ambiguous prefix must fail with exit 2 and list both candidates %s and %s, got %d: %s", id, ambID, code, ambOut)
 	}
@@ -218,9 +221,10 @@ func TestIdentityCoverage(t *testing.T) {
 	id := r1.Changed[0].ID
 
 	// Directory is requirements/<full-id> (wpsyntwv)
-	reqDir := filepath.Join(dir, "requirements", id)
+	bareID := core.StripReqIDPrefix(id)
+	reqDir := filepath.Join(dir, "requirements", bareID)
 	if _, err := os.Stat(filepath.Join(reqDir, "requirement.toml")); err != nil {
-		t.Fatalf("expected requirements/%s/requirement.toml: %v", id, err)
+		t.Fatalf("expected requirements/%s/requirement.toml: %v", bareID, err)
 	}
 
 	_, show1, _ := runCLI(t, dir, "", "show", id, "--json")
@@ -420,7 +424,7 @@ func TestInterfaceTextCoverage(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("list text failed: %d %s %s", code, listTxt, errOut)
 	}
-	if !strings.Contains(listTxt, id1[:8]+":") {
+	if !strings.Contains(listTxt, core.ReqIDPrefix+core.StripReqIDPrefix(id1)[:8]+":") {
 		t.Errorf("expected 8-char shortened ID in text output:\n%s", listTxt)
 	}
 	if !regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}Z`).MatchString(listTxt) {

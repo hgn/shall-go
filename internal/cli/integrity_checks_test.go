@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -197,7 +198,7 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	mustUnmarshal(t, []byte(out1), &r1)
 	goodHead := mustHeadCommit(t, dir2)
 	// Tamper delete R1 in a commit
-	mustRemoveAll(t, filepath.Join(dir2, "requirements", r1.Changed[0].ID))
+	mustRemoveAll(t, filepath.Join(dir2, "requirements", core.StripReqIDPrefix(r1.Changed[0].ID)))
 	mustWriteFile(t, filepath.Join(dir2, "shall.index"), []byte{}, 0644)
 	mustGit(t, dir2, "add", "-A")
 	mustGit(t, dir2, "commit", "--no-verify", "-m", "delete R1")

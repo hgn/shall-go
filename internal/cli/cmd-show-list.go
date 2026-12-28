@@ -121,9 +121,9 @@ func resolveShowTarget(viewRepo *repo.Repository, arg string, hasSnap bool, extr
 	if lr.Req == nil {
 		findings := append(append([]repo.Finding(nil), extraErrors...), viewRepo.Check().ErrorsForRequirement(fullID)...)
 		if len(findings) == 0 {
-			findings = append(findings, repo.Finding{Code: "format", Message: fmt.Sprintf("requirement %s cannot be parsed", fullID), IDs: []string{fullID}})
+			findings = append(findings, repo.Finding{Code: "format", Message: fmt.Sprintf("requirement %s cannot be parsed", core.FormatReqID(fullID)), IDs: []string{fullID}})
 		}
-		return nil, "", core.Content{}, "", false, ErrWithFindings(fmt.Sprintf("requirement %s cannot be parsed", fullID), findings)
+		return nil, "", core.Content{}, "", false, ErrWithFindings(fmt.Sprintf("requirement %s cannot be parsed", core.FormatReqID(fullID)), findings)
 	}
 	displayVer, displayContent, isCurrent := lr.Version, lr.Req.Content, true
 	if verPart != "" {
@@ -155,7 +155,7 @@ func (a *App) outputShowAttachment(lr *repo.LoadedReq, fullID string, displayCon
 		}
 	}
 	if found == nil {
-		return 2, fmt.Errorf("attachment %q not found on requirement %s", attName, fullID)
+		return 2, fmt.Errorf("attachment %q not found on requirement %s", attName, core.FormatReqID(fullID))
 	}
 	data, err := lr.Store.ReadFile("requirements/" + fullID + "/attachments/" + found.Hash)
 	if err != nil {
@@ -192,7 +192,7 @@ func buildViewAttachmentsNotice(fullID string, binding, illus []core.Attachment)
 	}
 	cmds := make([]string, 0, len(allAtts))
 	for _, att := range allAtts {
-		cmds = append(cmds, fmt.Sprintf("shall show %s --attachment %s > %s", fullID, att.Name, att.Name))
+		cmds = append(cmds, fmt.Sprintf("shall show %s --attachment %s > %s", core.FormatReqID(fullID), att.Name, att.Name))
 	}
 	return []repo.Finding{{
 		Code:    "view-attachments",
@@ -221,7 +221,7 @@ func (a *App) printShowText(v showView) {
 	}
 	verLen := MinUniquePrefixLen(verHashes, 4)
 
-	header := fmt.Sprintf("%s:%s  [%s]", Shorten(v.lr.ID, idLen), Shorten(v.version, verLen), v.lr.Req.Status)
+	header := fmt.Sprintf("%s:%s  [%s]", core.FormatShortReqID(v.lr.ID, idLen), Shorten(v.version, verLen), v.lr.Req.Status)
 	if !v.isCurrent {
 		header += " (not current)"
 	}
@@ -266,14 +266,14 @@ func printShowLinksAndHistoryText(w io.Writer, r *repo.Repository, lr *repo.Load
 	if len(lr.Req.Links) > 0 {
 		outln(w, "\nlinks:")
 		for _, l := range lr.Req.Links {
-			outf(w, "  %s %s\n", l.Type, Shorten(l.Target, idLen))
+			outf(w, "  %s %s\n", l.Type, core.FormatShortReqID(l.Target, idLen))
 		}
 	}
 	if full {
 		if bl := r.ComputeBacklinks(lr.ID); len(bl) > 0 {
 			outln(w, "\nbacklinks:")
 			for _, b := range bl {
-				outf(w, "  %s <- %s\n", b.Type, Shorten(b.Source, idLen))
+				outf(w, "  %s <- %s\n", b.Type, core.FormatShortReqID(b.Source, idLen))
 			}
 		}
 	}
@@ -557,7 +557,7 @@ func (a *App) printListTable(r *repo.Repository, items []*repo.LoadedReq) {
 	wAnchor, wStatus, wGroup, wLabels, wMod := len("ID"), len("STATUS"), len("GROUP"), len("LABELS"), len("MODIFIED")
 	for i, lr := range items {
 		r := row{
-			anchor: Shorten(lr.ID, idLen) + ":" + Shorten(lr.Version, verLen),
+			anchor: core.FormatShortReqID(lr.ID, idLen) + ":" + Shorten(lr.Version, verLen),
 			status: lr.Req.Status,
 			group:  core.FormatGroupPath(lr.Req.Group),
 			labels: strings.Join(lr.Req.Labels, ","),

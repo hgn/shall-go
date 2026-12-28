@@ -39,7 +39,7 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 	}
 
 	m := map[string]any{
-		"id":       lr.ID,
+		"id":       core.FormatReqID(lr.ID),
 		"version":  displayVersion,
 		"status":   req.Status,
 		"modified": core.FormatUTCDate(lr.Modified),
@@ -105,18 +105,23 @@ func addLinksAndAttsToReqMap(r *Repository, lr *LoadedReq, m map[string]any, opt
 }
 
 func buildLinkValuesForReqMap(r *Repository, lr *LoadedReq, forCEL bool) (any, []Backlink, any) {
-	var linksVal any = buildLinksJSON(lr.Req.Links)
+	formattedLinks := buildLinksJSON(lr.Req.Links)
+	var linksVal any = formattedLinks
 	var backlinks []Backlink
 	if r != nil {
-		backlinks = r.ComputeBacklinks(lr.ID)
+		rawBls := r.ComputeBacklinks(lr.ID)
+		backlinks = make([]Backlink, len(rawBls))
+		for i, b := range rawBls {
+			backlinks[i] = Backlink{Type: b.Type, Source: core.FormatReqID(b.Source)}
+		}
 	}
 	if backlinks == nil {
 		backlinks = []Backlink{}
 	}
 	var backlinksVal any = backlinks
 	if forCEL {
-		lm := make([]any, 0, len(lr.Req.Links))
-		for _, l := range buildLinksJSON(lr.Req.Links) {
+		lm := make([]any, 0, len(formattedLinks))
+		for _, l := range formattedLinks {
 			lm = append(lm, map[string]any{"type": l.Type, "target": l.Target})
 		}
 		linksVal = lm
@@ -230,6 +235,9 @@ func buildLinksJSON(links []core.Link) []core.Link {
 	out := make([]core.Link, len(links))
 	copy(out, links)
 	core.SortLinks(out)
+	for i := range out {
+		out[i].Target = core.FormatReqID(out[i].Target)
+	}
 	return out
 }
 
@@ -252,10 +260,18 @@ func buildLogJSON(entries []core.LogEntry) []map[string]any {
 			em["agent"] = e.Agent
 		}
 		if len(e.LinkAdd) > 0 {
-			em["link-add"] = e.LinkAdd
+			adds := make([]string, len(e.LinkAdd))
+			for i, s := range e.LinkAdd {
+				adds[i] = core.FormatLinkString(s)
+			}
+			em["link-add"] = adds
 		}
 		if len(e.LinkRemove) > 0 {
-			em["link-remove"] = e.LinkRemove
+			rems := make([]string, len(e.LinkRemove))
+			for i, s := range e.LinkRemove {
+				rems[i] = core.FormatLinkString(s)
+			}
+			em["link-remove"] = rems
 		}
 		if len(e.Set) > 0 {
 			setCopy := make(map[string]any, len(e.Set))

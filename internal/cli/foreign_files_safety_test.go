@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 )
 
@@ -190,7 +191,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 		// (valid snapshot state on its own, but missing a log entry from base -> unsound in history!)
 		runCLI(t, dir, "", "plumbing", "branch", "side")
 		// Checkout idX from HEAD~1 so it is internally valid but missing the v2 log entry!
-		mustGit(t, dir, "checkout", "HEAD~1", "--", "requirements/"+idX)
+		mustGit(t, dir, "checkout", "HEAD~1", "--", "requirements/"+core.StripReqIDPrefix(idX))
 		// Also rebuild shall.index to match
 		mustGit(t, dir, "checkout", "HEAD~1", "--", "shall.index")
 		mustGit(t, dir, "commit", "--no-verify", "-m", "tamper drop log entry")

@@ -177,7 +177,7 @@ func resolveDiffAnchor(r *repo.Repository, arg string) (*resolvedAnchor, error) 
 	}
 	lr, _ := r.FindRequirement(fullID)
 	if lr == nil || lr.Req == nil {
-		return nil, fmt.Errorf("requirement %s cannot be read", fullID)
+		return nil, fmt.Errorf("requirement %s cannot be read", core.FormatReqID(fullID))
 	}
 	ver := lr.Version
 	if verPart != "" {
@@ -200,18 +200,18 @@ func (a *App) diffAnchors(r *repo.Repository, a1, a2 *resolvedAnchor, jsonMode b
 		m2 := repo.BuildReqMap(r, r.Config, a2.LR, a2.Content, a2.Version, repo.ViewOptions{})
 		out := map[string]any{
 			"from": map[string]any{
-				"anchor":  a1.ID + ":" + a1.Version,
+				"anchor":  core.FormatReqID(a1.ID) + ":" + a1.Version,
 				"content": m1["content"],
 			},
 			"to": map[string]any{
-				"anchor":  a2.ID + ":" + a2.Version,
+				"anchor":  core.FormatReqID(a2.ID) + ":" + a2.Version,
 				"content": m2["content"],
 			},
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
 
-	outf(a.Stdout, "--- %s:%s\n+++ %s:%s\n", Shorten(a1.ID, 8), Shorten(a1.Version, 4), Shorten(a2.ID, 8), Shorten(a2.Version, 4))
+	outf(a.Stdout, "--- %s:%s\n+++ %s:%s\n", core.FormatShortReqID(a1.ID, 8), Shorten(a1.Version, 4), core.FormatShortReqID(a2.ID, 8), Shorten(a2.Version, 4))
 	if a1.Content.Text != a2.Content.Text {
 		outf(a.Stdout, "- text: %s\n+ text: %s\n", a1.Content.Text, a2.Content.Text)
 	}
@@ -268,12 +268,12 @@ func computeStateDiff(r1, r2 *repo.Repository) ([]string, []string, []diffChange
 	newIDs, missingIDs := []string{}, []string{}
 	for id := range r2.Reqs {
 		if _, ok := r1.Reqs[id]; !ok {
-			newIDs = append(newIDs, id)
+			newIDs = append(newIDs, core.FormatReqID(id))
 		}
 	}
 	for id := range r1.Reqs {
 		if _, ok := r2.Reqs[id]; !ok {
-			missingIDs = append(missingIDs, id)
+			missingIDs = append(missingIDs, core.FormatReqID(id))
 		}
 	}
 
@@ -294,7 +294,7 @@ func computeStateDiff(r1, r2 *repo.Repository) ([]string, []string, []diffChange
 			if fields == nil {
 				fields = []string{}
 			}
-			changedList = append(changedList, diffChangedItem{ID: id, From: lr1.Version, To: lr2.Version, Fields: fields})
+			changedList = append(changedList, diffChangedItem{ID: core.FormatReqID(id), From: lr1.Version, To: lr2.Version, Fields: fields})
 		}
 		if contentDiff || becameEndedStatus(lr1.Req.Status, lr2.Req.Status) {
 			triggerTargets[id] = true
@@ -334,7 +334,10 @@ func collectDiffAffected(r2 *repo.Repository, sameContent, triggerTargets map[st
 		}
 		if len(causing) > 0 {
 			core.SortLinks(causing)
-			affectedList = append(affectedList, diffAffectedItem{ID: id, Links: causing})
+			for i := range causing {
+				causing[i].Target = core.FormatReqID(causing[i].Target)
+			}
+			affectedList = append(affectedList, diffAffectedItem{ID: core.FormatReqID(id), Links: causing})
 		}
 	}
 	return affectedList
@@ -344,13 +347,13 @@ func (a *App) printStateDiffText(newIDs, missingIDs []string, changedList []diff
 	if len(newIDs) > 0 {
 		outf(a.Stdout, "New (%d):\n", len(newIDs))
 		for _, id := range newIDs {
-			outf(a.Stdout, "  %s\n", Shorten(id, 8))
+			outf(a.Stdout, "  %s\n", core.FormatShortReqID(id, 8))
 		}
 	}
 	if len(missingIDs) > 0 {
 		outf(a.Stdout, "Missing (%d):\n", len(missingIDs))
 		for _, id := range missingIDs {
-			outf(a.Stdout, "  %s\n", Shorten(id, 8))
+			outf(a.Stdout, "  %s\n", core.FormatShortReqID(id, 8))
 		}
 	}
 	if len(changedList) > 0 {
@@ -360,13 +363,13 @@ func (a *App) printStateDiffText(newIDs, missingIDs []string, changedList []diff
 			if len(c.Fields) > 0 {
 				extra = " (" + strings.Join(c.Fields, ", ") + ")"
 			}
-			outf(a.Stdout, "  %s  %s -> %s%s\n", Shorten(c.ID, 8), Shorten(c.From, 4), Shorten(c.To, 4), extra)
+			outf(a.Stdout, "  %s  %s -> %s%s\n", core.FormatShortReqID(c.ID, 8), Shorten(c.From, 4), Shorten(c.To, 4), extra)
 		}
 	}
 	if len(affectedList) > 0 {
 		outf(a.Stdout, "Affected (%d):\n", len(affectedList))
 		for _, af := range affectedList {
-			outf(a.Stdout, "  %s\n", Shorten(af.ID, 8))
+			outf(a.Stdout, "  %s\n", core.FormatShortReqID(af.ID, 8))
 		}
 	}
 	if len(newIDs) == 0 && len(missingIDs) == 0 && len(changedList) == 0 && len(affectedList) == 0 {

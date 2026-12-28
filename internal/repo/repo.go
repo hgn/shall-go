@@ -26,7 +26,9 @@ type Finding struct {
 // MarshalJSON ensures Finding.IDs and Finding.Terms are always sorted in JSON (ksgvygwyvmjgrgqp:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a, xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5).
 func (f Finding) MarshalJSON() ([]byte, error) {
 	ids := make([]string, len(f.IDs))
-	copy(ids, f.IDs)
+	for i, id := range f.IDs {
+		ids[i] = core.FormatReqID(id)
+	}
 	sort.Strings(ids)
 	var terms []string
 	if len(f.Terms) > 0 {
@@ -432,35 +434,36 @@ func (r *Repository) FindRequirement(id string) (*LoadedReq, bool) {
 	return nil, false
 }
 
-// ResolveID resolves a full or shortened (>= 4 chars) requirement ID.
+// ResolveID resolves a full or shortened (>= 4 chars) requirement ID, with or without "req-" prefix.
 // If includePartners is true, partner requirements are also searched.
-// Ref: yjzrnjwjhmyhvmkv, jyvvmrpmvjspyhhq
+// Ref: yjzrnjwjhmyhvmkv, jyvvmrpmvjspyhhq, zqmrrzqrvpzrszgj:5a076446fcc6281143c74be1caa66697fe6090d4c8487a6b3ce835dd5dc89bef
 func (r *Repository) ResolveID(prefix string, includePartners bool) (string, error) {
-	if core.IsValidReqID(prefix) {
-		if _, ok := r.Reqs[prefix]; ok {
-			return prefix, nil
+	raw := core.StripReqIDPrefix(prefix)
+	if core.IsValidReqID(raw) {
+		if _, ok := r.Reqs[raw]; ok {
+			return raw, nil
 		}
 		if includePartners {
-			if _, ok := r.PartnerReqs[prefix]; ok {
-				return prefix, nil
+			if _, ok := r.PartnerReqs[raw]; ok {
+				return raw, nil
 			}
 		}
-		return "", fmt.Errorf("requirement %s not found", prefix)
+		return "", fmt.Errorf("requirement %s not found", core.FormatReqID(raw))
 	}
-	if len(prefix) < 4 {
+	if len(raw) < 4 {
 		return "", fmt.Errorf("ID prefix %q must be at least 4 characters", prefix)
 	}
 	var matches []string
 	seen := map[string]bool{}
 	for id := range r.Reqs {
-		if strings.HasPrefix(id, prefix) {
+		if strings.HasPrefix(id, raw) {
 			matches = append(matches, id)
 			seen[id] = true
 		}
 	}
 	if includePartners {
 		for id := range r.PartnerReqs {
-			if !seen[id] && strings.HasPrefix(id, prefix) {
+			if !seen[id] && strings.HasPrefix(id, raw) {
 				matches = append(matches, id)
 				seen[id] = true
 			}
@@ -471,7 +474,11 @@ func (r *Repository) ResolveID(prefix string, includePartners bool) (string, err
 		return "", fmt.Errorf("requirement %q not found", prefix)
 	}
 	if len(matches) > 1 {
-		return "", fmt.Errorf("ambiguous ID %q matches: %s", prefix, strings.Join(matches, ", "))
+		formatted := make([]string, len(matches))
+		for i, m := range matches {
+			formatted[i] = core.FormatReqID(m)
+		}
+		return "", fmt.Errorf("ambiguous ID %q matches: %s", prefix, strings.Join(formatted, ", "))
 	}
 	return matches[0], nil
 }

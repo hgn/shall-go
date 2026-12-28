@@ -83,12 +83,12 @@ func (a *App) cmdNew(args []string) (int, error) {
 		return 0, WriteJSON(a.Stdout, mutateOutput{
 			Commit: &commit,
 			Changed: []changedItem{
-				{ID: req.ID, From: nil, To: entry.Version, Status: req.Status},
+				{ID: core.FormatReqID(req.ID), From: nil, To: entry.Version, Status: req.Status},
 			},
 			SyncNeeded: sn,
 		})
 	}
-	outf(a.Stdout, "%s:%s\n", Shorten(req.ID, 8), Shorten(entry.Version, 4))
+	outf(a.Stdout, "%s:%s\n", core.FormatShortReqID(req.ID, 8), Shorten(entry.Version, 4))
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
 }
@@ -416,12 +416,12 @@ func (a *App) commitModifyResult(tx *repo.WriteTx, res modifyResult) (int, error
 		fromVer := res.oldVer
 		return 0, WriteJSON(a.Stdout, mutateOutput{
 			Commit:     &commit,
-			Changed:    []changedItem{{ID: res.updated.ID, From: &fromVer, To: res.newVer, Status: res.updated.Status}},
+			Changed:    []changedItem{{ID: core.FormatReqID(res.updated.ID), From: &fromVer, To: res.newVer, Status: res.updated.Status}},
 			Notices:    notices,
 			SyncNeeded: sn,
 		})
 	}
-	outf(a.Stdout, "%s:%s\n", Shorten(res.updated.ID, 8), Shorten(res.newVer, 4))
+	outf(a.Stdout, "%s:%s\n", core.FormatShortReqID(res.updated.ID, 8), Shorten(res.newVer, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

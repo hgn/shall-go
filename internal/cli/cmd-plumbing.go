@@ -693,7 +693,7 @@ func (st *applyBatchState) writeAppliedNewReq(id string, rs *applyReqState, newV
 	if err := tx.WriteRequirementFiles(rs.cur, []core.LogEntry{entry}, nil, ""); err != nil {
 		return changedItem{}, false, err
 	}
-	return changedItem{ID: id, From: nil, To: newVer, Status: rs.cur.Status}, true, nil
+	return changedItem{ID: core.FormatReqID(id), From: nil, To: newVer, Status: rs.cur.Status}, true, nil
 }
 
 func (st *applyBatchState) writeAppliedModifiedReq(id string, rs *applyReqState, newVer, msg string, triggerIDs, contentChangedIDs map[string]bool) (changedItem, bool, error) {
@@ -735,7 +735,7 @@ func (st *applyBatchState) writeAppliedModifiedReq(id string, rs *applyReqState,
 		return changedItem{}, false, err
 	}
 	fromVer := rs.origVer
-	return changedItem{ID: id, From: &fromVer, To: newVer, Status: rs.cur.Status}, true, nil
+	return changedItem{ID: core.FormatReqID(id), From: &fromVer, To: newVer, Status: rs.cur.Status}, true, nil
 }
 
 // cmdPlumbingApply implements `shall plumbing apply -m <message> [--json]`.

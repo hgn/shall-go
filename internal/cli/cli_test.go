@@ -426,3 +426,69 @@ func TestResolveCloneTargetDir(t *testing.T) {
 		}
 	}
 }
+
+// Checks:
+// - gnykrqqtksgxgvxy:7183e00256dba98b67f4a7656e1acdca3e5a941267d74f19c6c120fbdf76d301
+// - zqmrrzqrvpzrszgj:5a076446fcc6281143c74be1caa66697fe6090d4c8487a6b3ce835dd5dc89bef
+// - yrnxxkwpjhpqnngy:0d2c605854298f62685fbd4c6f18f58b93ce34c8bb01fe1f2359f768068dd4b7
+// - ryktsxtxpnhwhphz:1c5138333896b611d65698cbc2b783c22c94ec132c2036216f4deb94e3e4f346
+func TestReqIDPrefixOutputInputAndFilter(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+
+	code, out, errOut := runCLI(t, dir, "", "new", "--text", "Base req", "-m", "add", "--json")
+	if code != 0 {
+		t.Fatalf("new failed: %d %s %s", code, out, errOut)
+	}
+	validateJSONSchema(t, "new", []byte(out))
+	var nr struct {
+		Changed []struct {
+			ID string `json:"id"`
+			To string `json:"to"`
+		} `json:"changed"`
+	}
+	mustUnmarshal(t, []byte(out), &nr)
+	fullID := nr.Changed[0].ID
+	if !strings.HasPrefix(fullID, "req-") {
+		t.Fatalf("new --json id = %q, want req- prefix", fullID)
+	}
+	bareID := strings.TrimPrefix(fullID, "req-")
+
+	// On-disk files must NOT have req- prefix.
+	reqFile := filepath.Join(dir, "requirements", bareID, "requirement.toml")
+	rawToml, err := os.ReadFile(reqFile)
+	if err != nil {
+		t.Fatalf("expected bare dir %s: %v", reqFile, err)
+	}
+	if !strings.Contains(string(rawToml), `id = "`+bareID+`"`) {
+		t.Errorf("requirement.toml should store bare id %q:\n%s", bareID, string(rawToml))
+	}
+
+	// Both req-<short> and <short> are accepted as input; req- does not count toward 4-char minimum.
+	for _, arg := range []string{fullID, bareID, "req-" + bareID[:4], bareID[:4], "req-" + bareID[:4] + ":" + nr.Changed[0].To[:4]} {
+		if c, o, e := runCLI(t, dir, "", "show", arg, "--json"); c != 0 {
+			t.Fatalf("show %q failed: %d %s %s", arg, c, o, e)
+		}
+	}
+	if c, _, _ := runCLI(t, dir, "", "show", "req-"+bareID[:3], "--json"); c != 2 {
+		t.Errorf("expected exit 2 for req-<3 chars>, got %d", c)
+	}
+
+	// Text output shortens to req-<8 chars>:<4 chars>.
+	code, txt, _ := runCLI(t, dir, "", "show", fullID)
+	if code != 0 || !strings.Contains(txt, "req-"+bareID[:8]+":"+nr.Changed[0].To[:4]) {
+		t.Errorf("show text = %q, want req-%s:%s", txt, bareID[:8], nr.Changed[0].To[:4])
+	}
+
+	// Filter uses req-<id>.
+	code, listOut, errOut := runCLI(t, dir, "", "list", "--filter", `req.id == "`+fullID+`"`, "--json")
+	if code != 0 || !strings.Contains(listOut, fullID) {
+		t.Fatalf("list --filter req.id failed: %d %s %s", code, listOut, errOut)
+	}
+
+	// Graph HTML outputs req-<id>.
+	code, htmlOut, errOut := runCLI(t, dir, "", "graph")
+	if code != 0 || !strings.Contains(htmlOut, fullID) {
+		t.Fatalf("graph missing %q: code=%d err=%s", fullID, code, errOut)
+	}
+}

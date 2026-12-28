@@ -4,7 +4,7 @@
   "$defs": {
     "anchor": {
       "type": "string",
-      "pattern": "^[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}$"
+      "pattern": "^req-[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}$"
     },
     "attachment": {
       "type": "object",
@@ -297,7 +297,7 @@
     },
     "link-text": {
       "type": "string",
-      "pattern": "^(refines|depends-on|replaces) [ghjkmnpqrstvwxyz]{16}$"
+      "pattern": "^(refines|depends-on|replaces) req-[ghjkmnpqrstvwxyz]{16}$"
     },
     "link-type": {
       "enum": [
@@ -486,7 +486,7 @@
     },
     "requirement-id": {
       "type": "string",
-      "pattern": "^[ghjkmnpqrstvwxyz]{16}$"
+      "pattern": "^req-[ghjkmnpqrstvwxyz]{16}$"
     },
     "snapshot": {
       "description": "The keys of meta.toml except refs and config, and the number of requirements.",

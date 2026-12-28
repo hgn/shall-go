@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hgn/shall-go/internal/core"
 )
 
 // Checks:
@@ -78,7 +80,7 @@ func TestHistoryAndRecover(t *testing.T) {
 
 	// Now simulate a history-tampering commit: delete the requirement and clear shall.index
 	// (valid on its own, but NOT sound in history!)
-	mustRemoveAll(t, filepath.Join(dir, "requirements", id))
+	mustRemoveAll(t, filepath.Join(dir, "requirements", core.StripReqIDPrefix(id)))
 	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte{}, 0644)
 	mustGit(t, dir, "add", "-A")
 	mustGit(t, dir, "commit", "--no-verify", "-m", "silently delete requirement")

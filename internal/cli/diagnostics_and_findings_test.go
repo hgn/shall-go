@@ -238,7 +238,7 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 		}
 		mustUnmarshal(t, []byte(newOut), &r)
 		id := r.Changed[0].ID
-		lp := filepath.Join(dir, "requirements", id, "log.toml")
+		lp := filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "log.toml")
 		mustWriteFile(t, lp, []byte("invalid [ toml ===\n"), 0644)
 		mustGit(t, dir, "add", lp)
 		mustGit(t, dir, "commit", "--no-verify", "-m", "break log")
@@ -326,7 +326,7 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 		mustUnmarshal(t, []byte(out), &r)
 		id := r.Changed[0].ID
 
-		mustWriteFile(t, filepath.Join(dir, "requirements", id, "requirement.toml"), []byte("invalid [ toml ===\n"), 0644)
+		mustWriteFile(t, filepath.Join(dir, "requirements", core.StripReqIDPrefix(id), "requirement.toml"), []byte("invalid [ toml ===\n"), 0644)
 
 		code, listOut, errOut := runCLI(t, dir, "", "list", "--json")
 		if code != 0 {
@@ -562,7 +562,7 @@ func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
 	runCLI(t, dir, "", "link", idB, "refines", idA, "-m", "link B->A")
 
 	// Rename requirements/<idA> to a directory name that is not a valid ID
-	if err := os.Rename(filepath.Join(dir, "requirements", idA), filepath.Join(dir, "requirements", "not-an-id")); err != nil {
+	if err := os.Rename(filepath.Join(dir, "requirements", core.StripReqIDPrefix(idA)), filepath.Join(dir, "requirements", "not-an-id")); err != nil {
 		t.Fatalf("rename dir: %v", err)
 	}
 
@@ -595,7 +595,7 @@ func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
 	idA := rA.Changed[0].ID
 
 	// Delete requirement A and its index line, commit with --no-verify
-	mustRemoveAll(t, filepath.Join(dir, "requirements", idA))
+	mustRemoveAll(t, filepath.Join(dir, "requirements", core.StripReqIDPrefix(idA)))
 	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte{}, 0644)
 	mustGit(t, dir, "add", "-A", "--", "requirements", "shall.index")
 	mustGit(t, dir, "commit", "--no-verify", "-m", "delete req A")

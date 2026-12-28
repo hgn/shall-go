@@ -76,12 +76,12 @@ func (a *App) runLinkUnlink(args []string, isAdd bool) (int, error) {
 		fromVer := lr.Version
 		return 0, WriteJSON(a.Stdout, mutateOutput{
 			Commit:     &commit,
-			Changed:    []changedItem{{ID: updated.ID, From: &fromVer, To: lr.Version, Status: updated.Status}},
+			Changed:    []changedItem{{ID: core.FormatReqID(updated.ID), From: &fromVer, To: lr.Version, Status: updated.Status}},
 			Notices:    notices,
 			SyncNeeded: sn,
 		})
 	}
-	outf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(lr.Version, 4))
+	outf(a.Stdout, "%s:%s\n", core.FormatShortReqID(updated.ID, 8), Shorten(lr.Version, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil

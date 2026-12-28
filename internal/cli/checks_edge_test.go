@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/hgn/shall-go/internal/core"
 )
 
 // Checks:
@@ -57,7 +59,8 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	}
 
 	// 1. version-hash
-	verPath := filepath.Join(dir, "requirements", id, "versions", v1+".toml")
+	bareID := core.StripReqIDPrefix(id)
+	verPath := filepath.Join(dir, "requirements", bareID, "versions", v1+".toml")
 	mustWriteFile(t, verPath, []byte("[content]\ntext = \"Tampered\"\n"), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"version-hash"`) {
@@ -74,11 +77,11 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 3. attachment-hash & attachment-missing
-	attEntries := mustReadDir(t, filepath.Join(dir, "requirements", id, "attachments"))
+	attEntries := mustReadDir(t, filepath.Join(dir, "requirements", bareID, "attachments"))
 	if len(attEntries) != 1 {
 		t.Fatalf("expected 1 attachment file, got %d", len(attEntries))
 	}
-	attFile := filepath.Join(dir, "requirements", id, "attachments", attEntries[0].Name())
+	attFile := filepath.Join(dir, "requirements", bareID, "attachments", attEntries[0].Name())
 	mustWriteFile(t, attFile, []byte("corrupted"), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")
 	if code != 1 || !strings.Contains(out, `"attachment-hash"`) {
@@ -118,7 +121,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 	reset()
 
 	// 7. log-hash error
-	logPath := filepath.Join(dir, "requirements", id, "log.toml")
+	logPath := filepath.Join(dir, "requirements", bareID, "log.toml")
 	origLog := mustReadFile(t, logPath)
 	mustWriteFile(t, logPath, []byte(strings.Replace(string(origLog), `message = "v1"`, `message = "v1 tampered"`, 1)), 0644)
 	code, out, _ = runCLI(t, dir, "", "check", "--json")

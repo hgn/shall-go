@@ -453,8 +453,8 @@ func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices [
 	outf(a.Stdout, "%d conflict(s) found:\n", total)
 	var ids []string
 	for _, c := range plan.Conflicts {
-		ids = append(ids, Shorten(c.ID, 8))
-		outf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+		ids = append(ids, core.FormatShortReqID(c.ID, 8))
+		outf(a.Stdout, "\nConflict on %s:\n", core.FormatShortReqID(c.ID, 8))
 		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 	}
 	for _, tc := range plan.TermConflicts {
@@ -553,7 +553,7 @@ func buildConflictsJSON(plan *repo.MergePlan) []map[string]any {
 		mineMap := repo.BuildReqMap(plan.OursRepo, plan.OursRepo.Config, c.Mine, c.Mine.Req.Content, c.Mine.Version, opts)
 		theirsMap := repo.BuildReqMap(plan.TheirsRepo, plan.TheirsRepo.Config, c.Theirs, c.Theirs.Req.Content, c.Theirs.Version, opts)
 		out = append(out, map[string]any{
-			"id":     c.ID,
+			"id":     core.FormatReqID(c.ID),
 			"mine":   mineMap,
 			"theirs": theirsMap,
 		})
@@ -919,7 +919,7 @@ func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan
 }
 
 func (a *App) promptSingleReqConflict(reader *bufio.Reader, root string, cfg *core.Config, c repo.Conflict, flagMsg string, tempFiles *[]string) (repo.ConflictDecision, bool, error) {
-	outf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+	outf(a.Stdout, "\nConflict on %s:\n", core.FormatShortReqID(c.ID, 8))
 	printConflictDiff(a.Stdout, cfg, c)
 
 	var chosen *core.Requirement
@@ -1177,6 +1177,7 @@ func buildConflictAllowedPools(m, t *core.Requirement) conflictAllowedPools {
 	}
 	for _, l := range append(append([]core.Link(nil), m.Links...), t.Links...) {
 		pools.links[l.String()] = l
+		pools.links[core.FormatLinkText(l.Type, l.Target)] = l
 	}
 	for _, att := range append(append([]core.Attachment(nil), m.Attachments...), t.Attachments...) {
 		pools.illus[formatAttLine(att)] = att
@@ -1374,7 +1375,7 @@ func applyEditedCustomField(res *core.Requirement, cfg *core.Config, field, val 
 func formatLinksForEditor(links []core.Link) string {
 	lines := make([]string, len(links))
 	for i, l := range links {
-		lines[i] = l.String()
+		lines[i] = core.FormatLinkText(l.Type, l.Target)
 	}
 	return strings.Join(lines, "\n")
 }

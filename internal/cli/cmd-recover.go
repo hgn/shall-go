@@ -272,11 +272,11 @@ func verifyRecoverySoundness(gitDir, gitCommonDir, targetCommit string, rep *rep
 		for id, lr := range cr.Reqs {
 			te, ok := targetEntries[id]
 			if !ok {
-				return fmt.Errorf("restoring %s would still not be sound: missing requirement %s from sound commit %s", Shorten(targetCommit, 8), id, Shorten(c, 8))
+				return fmt.Errorf("restoring %s would still not be sound: missing requirement %s from sound commit %s", Shorten(targetCommit, 8), core.FormatReqID(id), Shorten(c, 8))
 			}
 			for _, e := range lr.Log {
 				if !te[e.ID] {
-					return fmt.Errorf("restoring %s would still not be sound: missing log entry %s for %s", Shorten(targetCommit, 8), Shorten(e.ID, 8), id)
+					return fmt.Errorf("restoring %s would still not be sound: missing log entry %s for %s", Shorten(targetCommit, 8), Shorten(e.ID, 8), core.FormatReqID(id))
 				}
 			}
 		}

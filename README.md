@@ -96,9 +96,9 @@ shall show <id> --attachment diagram.svg > out.svg
 shall detach <id> diagram.svg -m "remove diagram"
 
 # Manage declarations and glossary terms
-shall group add api/v1 -m "add api group"
+shall group add api:v1 -m "add api group"
 shall label add performance -m "add perf label"
-shall field add priority --type string --default medium -m "add priority field"
+shall field add x-priority --type string --default medium -m "add priority field"
 shall term add "Session Token" --description "Opaque credential issued after login." --abbreviation "ST" -m "define session token"
 ```
 

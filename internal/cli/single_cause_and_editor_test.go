@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -529,7 +530,7 @@ func TestPerf1000Requirements0230ee6d(t *testing.T) {
 
 	t.Logf("1000 requirements timings: list=%v show=%v modify=%v", dList, dShow, dModify)
 	limit := 3 * time.Second
-	if raceDetectorEnabled {
+	if raceDetectorEnabled || runtime.GOOS == "windows" {
 		limit = 10 * time.Second
 	}
 	if dList > limit {

@@ -58,7 +58,7 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 	if len(outdatedList) > 0 {
 		exitCode = 1
 	}
-	return a.outputOutdated(p.Bools["json"], exitCode, comparedWith, currentCount, outdatedList, reqErrs)
+	return a.outputOutdated(targetRepo, p.Bools["json"], exitCode, comparedWith, currentCount, outdatedList, reqErrs)
 }
 
 func collectOutdatedAnchors(p *ParsedArgs, stdin io.Reader) ([]string, error) {
@@ -186,7 +186,23 @@ func collectOutdatedErrors(targetRepo *repo.Repository, namedReqIDs map[string]b
 	return reqErrs
 }
 
-func (a *App) outputOutdated(jsonMode bool, exitCode int, comparedWith map[string]any, currentCount int, outdatedList []outdatedEntry, reqErrs []repo.Finding) (int, error) {
+func shortenAnchorForText(anc string, idLen, verLen int) string {
+	idx := strings.IndexByte(anc, ':')
+	if idx <= 0 || idx == len(anc)-1 {
+		return anc
+	}
+	idPart, verPart := anc[:idx], anc[idx+1:]
+	bareID := core.StripReqIDPrefix(idPart)
+	if core.IsValidReqID(bareID) {
+		idPart = core.FormatShortReqID(bareID, idLen)
+	}
+	if core.IsValidHash(verPart) {
+		verPart = Shorten(verPart, verLen)
+	}
+	return idPart + ":" + verPart
+}
+
+func (a *App) outputOutdated(targetRepo *repo.Repository, jsonMode bool, exitCode int, comparedWith map[string]any, currentCount int, outdatedList []outdatedEntry, reqErrs []repo.Finding) (int, error) {
 	if jsonMode {
 		out := map[string]any{
 			"compared-with": comparedWith,
@@ -201,10 +217,22 @@ func (a *App) outputOutdated(jsonMode bool, exitCode int, comparedWith map[strin
 	if len(outdatedList) == 0 {
 		outf(a.Stdout, "All %d anchor(s) are current.\n", currentCount)
 	} else {
+		idLen := MinUniquePrefixLen(allRepoIDs(targetRepo), 8)
+		var allHashes []string
 		for _, o := range outdatedList {
-			outf(a.Stdout, "%s  [%s]", o.Anchor, strings.Join(o.Results, ", "))
+			for _, anc := range []string{o.Anchor, o.Current} {
+				if idx := strings.IndexByte(anc, ':'); idx > 0 && idx < len(anc)-1 {
+					if v := anc[idx+1:]; core.IsValidHash(v) {
+						allHashes = append(allHashes, v)
+					}
+				}
+			}
+		}
+		verLen := MinUniquePrefixLen(allHashes, 4)
+		for _, o := range outdatedList {
+			outf(a.Stdout, "%s  [%s]", shortenAnchorForText(o.Anchor, idLen, verLen), strings.Join(o.Results, ", "))
 			if o.Current != "" {
-				outf(a.Stdout, " -> %s (%s)", o.Current, o.Status)
+				outf(a.Stdout, " -> %s (%s)", shortenAnchorForText(o.Current, idLen, verLen), o.Status)
 			}
 			outln(a.Stdout)
 			for _, m := range o.Messages {

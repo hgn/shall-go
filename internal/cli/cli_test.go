@@ -492,3 +492,53 @@ func TestReqIDPrefixOutputInputAndFilter(t *testing.T) {
 		t.Fatalf("graph missing %q: code=%d err=%s", fullID, code, errOut)
 	}
 }
+
+// Checks:
+// - ryktsxtxpnhwhphz:1c5138333896b611d65698cbc2b783c22c94ec132c2036216f4deb94e3e4f346
+// - wznwmhghzhgpygsj:5b23197b8a74ab2904e12804081181927a869caf591ee27141c912db5a71a6c3
+func TestOutdatedTextShortensAnchors(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	_, newOut, _ := runCLI(t, dir, "", "new", "--text", "v1", "-m", "add", "--json")
+	var nr struct {
+		Changed []struct {
+			ID string `json:"id"`
+			To string `json:"to"`
+		} `json:"changed"`
+	}
+	mustUnmarshal(t, []byte(newOut), &nr)
+	fullID := nr.Changed[0].ID
+	bareID := strings.TrimPrefix(fullID, "req-")
+	v1 := nr.Changed[0].To
+
+	_, modOut, _ := runCLI(t, dir, "", "modify", fullID, "--text", "v2", "-m", "change text", "--json")
+	var mr struct {
+		Changed []struct {
+			To string `json:"to"`
+		} `json:"changed"`
+	}
+	mustUnmarshal(t, []byte(modOut), &mr)
+	v2 := mr.Changed[0].To
+
+	code, txt, errOut := runCLI(t, dir, "", "outdated", fullID+":"+v1)
+	if code != 1 {
+		t.Fatalf("outdated text expected exit 1, got %d: %s %s", code, txt, errOut)
+	}
+	wantOld := "req-" + bareID[:8] + ":" + v1[:4]
+	wantCur := "req-" + bareID[:8] + ":" + v2[:4]
+	if !strings.Contains(txt, wantOld) || !strings.Contains(txt, wantCur) {
+		t.Errorf("outdated text should contain shortened anchors %q and %q, got:\n%s", wantOld, wantCur, txt)
+	}
+	if strings.Contains(txt, v1) || strings.Contains(txt, v2) {
+		t.Errorf("outdated text must not print full 64-char hashes, got:\n%s", txt)
+	}
+
+	code, jsonOut, errOut := runCLI(t, dir, "", "outdated", fullID+":"+v1, "--json")
+	if code != 1 {
+		t.Fatalf("outdated json expected exit 1, got %d: %s %s", code, jsonOut, errOut)
+	}
+	validateJSONSchema(t, "outdated", []byte(jsonOut))
+	if !strings.Contains(jsonOut, fullID+":"+v1) || !strings.Contains(jsonOut, fullID+":"+v2) {
+		t.Errorf("outdated json must print full anchors, got:\n%s", jsonOut)
+	}
+}

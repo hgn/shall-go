@@ -79,7 +79,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 			}
 		}
 		if len(rbErrs) > 0 {
-			return 2, fmt.Errorf("%w (rollback failed: %s)", origErr, strings.Join(rbErrs, "; "))
+			return 2, fmt.Errorf("%w (could not restore previous state; run shall recover: %s)", origErr, strings.Join(rbErrs, "; "))
 		}
 		return 2, origErr
 	}

@@ -126,7 +126,7 @@ func (tx *WriteTx) Close() {
 	}
 	if tx.wrote && !tx.committed && tx.Repo != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
-			fmt.Fprintf(os.Stderr, "shall: rollback failed: %v\n", rbErr)
+			fmt.Fprintf(os.Stderr, "shall: rollback failed (run shall recover): %v\n", rbErr)
 		}
 	}
 	if tx.Lock != nil {
@@ -150,9 +150,10 @@ func (tx *WriteTx) Rollback() error {
 }
 
 // RollbackWithErr rolls back uncommitted Shall changes and combines any rollback error with err.
+// Ref: tnmxqnykgzmyjwwv:9cb7fa4f08517ad5d8e456df193c2410442df8069813b69507a93d0669536b24
 func (tx *WriteTx) RollbackWithErr(err error) error {
 	if rbErr := tx.Rollback(); rbErr != nil {
-		return fmt.Errorf("%w (rollback failed: %v)", err, rbErr)
+		return fmt.Errorf("%w (could not restore previous state; run shall recover: %v)", err, rbErr)
 	}
 	return err
 }

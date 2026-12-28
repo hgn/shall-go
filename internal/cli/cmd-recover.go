@@ -184,7 +184,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 
 	rollbackRecover := func(origErr error) (int, error) {
 		if rbErr := gitx.RollbackShallFiles(top); rbErr != nil {
-			return 2, fmt.Errorf("%w (rollback failed: %v)", origErr, rbErr)
+			return 2, fmt.Errorf("%w (could not restore previous state; run shall recover: %v)", origErr, rbErr)
 		}
 		return 2, origErr
 	}

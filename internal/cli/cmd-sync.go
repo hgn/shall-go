@@ -887,31 +887,28 @@ func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan
 	return 0, decisions, termDecisions, commitMsg, tempFiles, nil
 }
 
-func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPath string) (string, *core.Term, error) {
-	m, t := tc.Mine.Term, tc.Theirs.Term
+func writeConflictFieldBlock(b *strings.Builder, name, mv, tv string) {
+	if mv == tv {
+		return
+	}
+	fmt.Fprintf(b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
+}
+
+func runEditorOnConflictFile(repoRoot, pattern, initialContent, existingPath string) (string, string, error) {
 	tfPath := existingPath
 	if tfPath == "" {
-		tf, err := os.CreateTemp("", "shall-term-conflict-*.txt")
+		tf, err := os.CreateTemp("", pattern)
 		if err != nil {
-			return "", nil, err
+			return "", "", fmt.Errorf("create conflict temp file: %w", err)
 		}
 		tfPath = tf.Name()
-		var b strings.Builder
-		writeField := func(name, mv, tv string) {
-			if mv == tv {
-				return
-			}
-			fmt.Fprintf(&b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
-		}
-		writeField("term", m.Term, t.Term)
-		writeField("status", m.Status, t.Status)
-		writeField("description", m.Description, t.Description)
-		writeField("abbreviation", m.Abbreviation, t.Abbreviation)
-		if _, err := tf.WriteString(b.String()); err != nil {
+		if _, err := tf.WriteString(initialContent); err != nil {
 			_ = tf.Close()
-			return tfPath, nil, err
+			return tfPath, "", fmt.Errorf("write conflict temp file: %w", err)
 		}
-		_ = tf.Close()
+		if err := tf.Close(); err != nil {
+			return tfPath, "", fmt.Errorf("close conflict temp file: %w", err)
+		}
 	}
 
 	editor := gitx.Editor(repoRoot)
@@ -920,18 +917,20 @@ func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPat
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return tfPath, nil, fmt.Errorf("editor failed: %w", err)
+		return tfPath, "", fmt.Errorf("editor failed: %w", err)
 	}
 	edited, err := os.ReadFile(tfPath)
 	if err != nil {
-		return tfPath, nil, err
+		return tfPath, "", fmt.Errorf("read edited conflict file: %w", err)
 	}
 	text := string(edited)
 	if strings.Contains(text, "<<<<<<<") || strings.Contains(text, "=======") || strings.Contains(text, ">>>>>>>") {
-		return tfPath, nil, errors.New("conflict markers still present in edited file")
+		return tfPath, "", errors.New("conflict markers still present in edited file")
 	}
+	return tfPath, text, nil
+}
 
-	res := m.Clone()
+func parseEditedFieldBlocks(text string, apply func(field string, lines []string, normVal string) error) error {
 	var curField string
 	var curLines []string
 	flush := func() error {
@@ -946,39 +945,12 @@ func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPat
 		if err != nil {
 			return err
 		}
-		switch curField {
-		case "term":
-			if err := core.ValidateTermName(val, 128, "term"); err != nil {
-				return err
-			}
-			if core.TermHash(val) != tc.Hash {
-				return fmt.Errorf("term spelling %q changes the term key", val)
-			}
-			res.Term = val
-		case "status":
-			if !core.IsValidTermStatus(val) {
-				return fmt.Errorf("invalid term status %q", val)
-			}
-			res.Status = val
-		case "description":
-			if err := core.ValidateTermDescription(val); err != nil {
-				return err
-			}
-			res.Description = val
-		case "abbreviation":
-			if val != "" {
-				if err := core.ValidateTermName(val, 32, "abbreviation"); err != nil {
-					return err
-				}
-			}
-			res.Abbreviation = val
-		}
-		return nil
+		return apply(curField, lines, val)
 	}
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		if strings.HasPrefix(line, "# field: ") {
 			if err := flush(); err != nil {
-				return tfPath, nil, err
+				return err
 			}
 			curField = strings.TrimSpace(strings.TrimPrefix(line, "# field: "))
 			curLines = nil
@@ -986,10 +958,133 @@ func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPat
 			curLines = append(curLines, line)
 		}
 	}
-	if err := flush(); err != nil {
+	return flush()
+}
+
+func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPath string) (string, *core.Term, error) {
+	m, t := tc.Mine.Term, tc.Theirs.Term
+	var initial string
+	if existingPath == "" {
+		var b strings.Builder
+		writeConflictFieldBlock(&b, "term", m.Term, t.Term)
+		writeConflictFieldBlock(&b, "status", m.Status, t.Status)
+		writeConflictFieldBlock(&b, "description", m.Description, t.Description)
+		writeConflictFieldBlock(&b, "abbreviation", m.Abbreviation, t.Abbreviation)
+		initial = b.String()
+	}
+
+	tfPath, text, err := runEditorOnConflictFile(repoRoot, "shall-term-conflict-*.txt", initial, existingPath)
+	if err != nil {
+		return tfPath, nil, err
+	}
+
+	res := m.Clone()
+	err = parseEditedFieldBlocks(text, func(field string, _ []string, val string) error {
+		return applyEditedTermField(res, tc.Hash, field, val)
+	})
+	if err != nil {
 		return tfPath, nil, err
 	}
 	return tfPath, res, nil
+}
+
+func applyEditedTermField(res *core.Term, hash, field, val string) error {
+	switch field {
+	case "term":
+		if err := core.ValidateTermName(val, 128, "term"); err != nil {
+			return err
+		}
+		if core.TermHash(val) != hash {
+			return fmt.Errorf("term spelling %q changes the term key", val)
+		}
+		res.Term = val
+	case "status":
+		if !core.IsValidTermStatus(val) {
+			return fmt.Errorf("invalid term status %q", val)
+		}
+		res.Status = val
+	case "description":
+		if err := core.ValidateTermDescription(val); err != nil {
+			return err
+		}
+		res.Description = val
+	case "abbreviation":
+		if val != "" {
+			if err := core.ValidateTermName(val, 32, "abbreviation"); err != nil {
+				return err
+			}
+		}
+		res.Abbreviation = val
+	}
+	return nil
+}
+
+func buildReqConflictEditorText(cfg *core.Config, m, t *core.Requirement) string {
+	var b strings.Builder
+	writeConflictFieldBlock(&b, "text", m.Content.Text, t.Content.Text)
+	writeConflictFieldBlock(&b, "formal", m.Content.Formal, t.Content.Formal)
+	writeConflictFieldBlock(&b, "formal-language", m.Content.FormalLanguage, t.Content.FormalLanguage)
+	writeConflictFieldBlock(&b, "status", m.Status, t.Status)
+	writeConflictFieldBlock(&b, "group", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
+	writeConflictFieldBlock(&b, "labels", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
+	writeConflictFieldBlock(&b, "rationale", m.Rationale, t.Rationale)
+
+	// Differing links, illustrations, binding attachments (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a)
+	if !reflect.DeepEqual(m.Links, t.Links) {
+		writeConflictFieldBlock(&b, "links", formatLinksForEditor(m.Links), formatLinksForEditor(t.Links))
+	}
+	if !reflect.DeepEqual(m.Attachments, t.Attachments) {
+		writeConflictFieldBlock(&b, "attachment", formatAttsForEditor(m.Attachments), formatAttsForEditor(t.Attachments))
+	}
+	if !reflect.DeepEqual(m.Content.Attachments, t.Content.Attachments) {
+		writeConflictFieldBlock(&b, "content.attachment", formatAttsForEditor(m.Content.Attachments), formatAttsForEditor(t.Content.Attachments))
+	}
+	customKeys := map[string]bool{}
+	for k := range m.Custom {
+		customKeys[k] = true
+	}
+	for k := range t.Custom {
+		customKeys[k] = true
+	}
+	for k := range m.Content.Custom {
+		customKeys[k] = true
+	}
+	for k := range t.Content.Custom {
+		customKeys[k] = true
+	}
+	sortedCustom := make([]string, 0, len(customKeys))
+	for k := range customKeys {
+		sortedCustom = append(sortedCustom, k)
+	}
+	sort.Strings(sortedCustom)
+	for _, k := range sortedCustom {
+		writeConflictFieldBlock(&b, k, formatCustomValForEditor(cfg, m, k), formatCustomValForEditor(cfg, t, k))
+	}
+	return b.String()
+}
+
+type conflictAllowedPools struct {
+	links   map[string]core.Link
+	illus   map[string]core.Attachment
+	binding map[string]core.Attachment
+}
+
+func buildConflictAllowedPools(m, t *core.Requirement) conflictAllowedPools {
+	pools := conflictAllowedPools{
+		links:   map[string]core.Link{},
+		illus:   map[string]core.Attachment{},
+		binding: map[string]core.Attachment{},
+	}
+	for _, l := range append(append([]core.Link(nil), m.Links...), t.Links...) {
+		pools.links[l.String()] = l
+	}
+	for _, att := range append(append([]core.Attachment(nil), m.Attachments...), t.Attachments...) {
+		pools.illus[formatAttLine(att)] = att
+	}
+	for _, att := range append(append([]core.Attachment(nil), m.Content.Attachments...), t.Content.Attachments...) {
+		pools.binding[formatAttLine(att)] = att
+	}
+	return pools
 }
 
 // editConflictInEditor opens the Git editor on a temp file outside the repo with conflict markers.
@@ -997,279 +1092,27 @@ func editTermConflictInEditor(repoRoot string, tc repo.TermConflict, existingPat
 // Ref: kwgjvkjnmnrkmpmp:9f2bc92541fc416556e59028f3960551cabc75624b19959cabecd3df09ea9177, yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a, xyzqssxgqkzpgxkv:210076123df9f5a8d0d929a8611f3f448f900afd93fb18c5cfab8a474f8ffb33, hrnynjkqznqnrwgv:e4a2b07fd66875c53c0cc1882d94e0162740dd8fbfb8b4d8690da9c32b679375, vzgxnwjvjtzhwtzz:7dee2ab5026d99250fb7c1bc7d11b68ae0e841efa706b43e47ccc0c8074d0080
 func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, existingPath string) (string, *core.Requirement, error) {
 	m, t := c.Mine.Req, c.Theirs.Req
-	tfPath := existingPath
-
-	if tfPath == "" {
-		tf, err := os.CreateTemp("", "shall-conflict-*.txt")
-		if err != nil {
-			return "", nil, err
-		}
-		tfPath = tf.Name()
-
-		var b strings.Builder
-		writeField := func(name, mv, tv string) {
-			if mv == tv {
-				return
-			}
-			fmt.Fprintf(&b, "# field: %s\n<<<<<<< mine\n%s\n=======\n%s\n>>>>>>> theirs\n\n", name, mv, tv)
-		}
-		writeField("text", m.Content.Text, t.Content.Text)
-		writeField("formal", m.Content.Formal, t.Content.Formal)
-		writeField("formal-language", m.Content.FormalLanguage, t.Content.FormalLanguage)
-		writeField("status", m.Status, t.Status)
-		writeField("group", core.FormatGroupPath(m.Group), core.FormatGroupPath(t.Group))
-		writeField("labels", strings.Join(m.Labels, ","), strings.Join(t.Labels, ","))
-		writeField("rationale", m.Rationale, t.Rationale)
-
-		// Differing links (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: one line each)
-		if !reflect.DeepEqual(m.Links, t.Links) {
-			writeField("links", formatLinksForEditor(m.Links), formatLinksForEditor(t.Links))
-		}
-		// Differing illustrations (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: one line each)
-		if !reflect.DeepEqual(m.Attachments, t.Attachments) {
-			writeField("attachment", formatAttsForEditor(m.Attachments), formatAttsForEditor(t.Attachments))
-		}
-		// Differing binding attachments (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: one line each)
-		if !reflect.DeepEqual(m.Content.Attachments, t.Content.Attachments) {
-			writeField("content.attachment", formatAttsForEditor(m.Content.Attachments), formatAttsForEditor(t.Content.Attachments))
-		}
-		// Differing custom fields (both outer and content)
-		customKeys := map[string]bool{}
-		for k := range m.Custom {
-			customKeys[k] = true
-		}
-		for k := range t.Custom {
-			customKeys[k] = true
-		}
-		for k := range m.Content.Custom {
-			customKeys[k] = true
-		}
-		for k := range t.Content.Custom {
-			customKeys[k] = true
-		}
-		var sortedCustom []string
-		for k := range customKeys {
-			sortedCustom = append(sortedCustom, k)
-		}
-		sort.Strings(sortedCustom)
-		for _, k := range sortedCustom {
-			mv := formatCustomValForEditor(cfg, m, k)
-			tv := formatCustomValForEditor(cfg, t, k)
-			writeField(k, mv, tv)
-		}
-
-		if _, err := tf.WriteString(b.String()); err != nil {
-			_ = tf.Close()
-			return tfPath, nil, err
-		}
-		_ = tf.Close()
+	var initial string
+	if existingPath == "" {
+		initial = buildReqConflictEditorText(cfg, m, t)
 	}
 
-	editor := gitx.Editor(repoRoot)
-	cmd := exec.CommandContext(context.Background(), "sh", "-c", editor+` "$1"`, "--", tfPath)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return tfPath, nil, fmt.Errorf("editor failed: %w", err)
-	}
-
-	edited, err := os.ReadFile(tfPath)
+	tfPath, text, err := runEditorOnConflictFile(repoRoot, "shall-conflict-*.txt", initial, existingPath)
 	if err != nil {
 		return tfPath, nil, err
 	}
-	text := string(edited)
-	if strings.Contains(text, "<<<<<<<") || strings.Contains(text, "=======") || strings.Contains(text, ">>>>>>>") {
-		return tfPath, nil, errors.New("conflict markers still present in edited file")
-	}
 
-	// Build allowed pools for links and attachments (yygxhhjspvtkprqv:7b2944e691476a63a944dd94d270989303b439f403e59c3ceaaa374daf547b1a: can only be kept or removed)
-	allowedLinks := map[string]core.Link{}
-	for _, l := range m.Links {
-		allowedLinks[l.String()] = l
-	}
-	for _, l := range t.Links {
-		allowedLinks[l.String()] = l
-	}
-	allowedIllus := map[string]core.Attachment{}
-	for _, att := range m.Attachments {
-		allowedIllus[formatAttLine(att)] = att
-	}
-	for _, att := range t.Attachments {
-		allowedIllus[formatAttLine(att)] = att
-	}
-	allowedBinding := map[string]core.Attachment{}
-	for _, att := range m.Content.Attachments {
-		allowedBinding[formatAttLine(att)] = att
-	}
-	for _, att := range t.Content.Attachments {
-		allowedBinding[formatAttLine(att)] = att
-	}
-
+	pools := buildConflictAllowedPools(m, t)
 	res := m.Clone()
-	var curField string
-	var curLines []string
-	flush := func() error {
-		if curField == "" {
-			return nil
-		}
-		// Strip trailing blank lines added between sections
-		lines := append([]string(nil), curLines...)
-		for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-			lines = lines[:len(lines)-1]
-		}
-		val, err := core.NormalizeString(strings.Join(lines, "\n"))
-		if err != nil {
-			return err
-		}
-		switch curField {
-		case "text":
-			if val == "" {
-				return errors.New("text must not be empty")
-			}
-			res.Content.Text = val
-		case "formal":
-			res.Content.Formal = val
-		case "formal-language":
-			res.Content.FormalLanguage = val
-		case "status":
-			if !core.IsValidStatus(val) {
-				return fmt.Errorf("invalid status %q", val)
-			}
-			res.Status = val
-		case "group":
-			gp, err := core.ParseGroupPath(val)
-			if err != nil {
-				return err
-			}
-			if len(gp) > 0 && cfg != nil && !cfg.HasGroup(gp) {
-				return fmt.Errorf("group %q is not declared", val)
-			}
-			res.Group = gp
-		case "labels":
-			if val == "" {
-				res.Labels = nil
-			} else {
-				var ls []string
-				seen := map[string]bool{}
-				for _, x := range strings.Split(val, ",") {
-					l := strings.TrimSpace(x)
-					if cfg != nil && !cfg.HasLabel(l) {
-						return fmt.Errorf("label %q is not declared", l)
-					}
-					if !seen[l] {
-						seen[l] = true
-						ls = append(ls, l)
-					}
-				}
-				sort.Strings(ls)
-				res.Labels = ls
-			}
-		case "rationale":
-			res.Rationale = val
-		case "links":
-			var kept []core.Link
-			seen := map[core.Link]bool{}
-			for _, ln := range lines {
-				ln = strings.TrimSpace(ln)
-				if ln == "" {
-					continue
-				}
-				lk, ok := allowedLinks[ln]
-				if !ok {
-					return fmt.Errorf("link %q was not on either side; links can only be kept or removed", ln)
-				}
-				if !seen[lk] {
-					seen[lk] = true
-					kept = append(kept, lk)
-				}
-			}
-			core.SortLinks(kept)
-			res.Links = kept
-		case "attachment":
-			var kept []core.Attachment
-			seen := map[string]bool{}
-			for _, ln := range lines {
-				ln = strings.TrimSpace(ln)
-				if ln == "" {
-					continue
-				}
-				att, ok := allowedIllus[ln]
-				if !ok {
-					return fmt.Errorf("attachment %q was not on either side; attachments can only be kept or removed", ln)
-				}
-				if seen[att.Name] {
-					return fmt.Errorf("duplicate attachment name %q", att.Name)
-				}
-				seen[att.Name] = true
-				kept = append(kept, att)
-			}
-			core.SortAttachments(kept)
-			res.Attachments = kept
-		case "content.attachment":
-			var kept []core.Attachment
-			seen := map[string]bool{}
-			for _, ln := range lines {
-				ln = strings.TrimSpace(ln)
-				if ln == "" {
-					continue
-				}
-				att, ok := allowedBinding[ln]
-				if !ok {
-					return fmt.Errorf("binding attachment %q was not on either side; attachments can only be kept or removed", ln)
-				}
-				if seen[att.Name] {
-					return fmt.Errorf("duplicate attachment name %q", att.Name)
-				}
-				seen[att.Name] = true
-				kept = append(kept, att)
-			}
-			core.SortAttachments(kept)
-			res.Content.Attachments = kept
-		default:
-			if core.IsValidCustomFieldName(curField) && cfg != nil {
-				decl, ok := cfg.Fields[curField]
-				if !ok {
-					return fmt.Errorf("custom field %q is not declared", curField)
-				}
-				parsed, err := parseCustomFieldValue(decl.Type, val)
-				if err != nil {
-					return fmt.Errorf("custom field %s: %w", curField, err)
-				}
-				if decl.Content {
-					if res.Content.Custom == nil {
-						res.Content.Custom = map[string]any{}
-					}
-					res.Content.Custom[curField] = parsed
-				} else {
-					if res.Custom == nil {
-						res.Custom = map[string]any{}
-					}
-					res.Custom[curField] = parsed
-				}
-			}
-		}
-		return nil
-	}
-
-	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if strings.HasPrefix(line, "# field: ") {
-			if err := flush(); err != nil {
-				return tfPath, nil, err
-			}
-			curField = strings.TrimSpace(strings.TrimPrefix(line, "# field: "))
-			curLines = nil
-		} else if curField != "" {
-			curLines = append(curLines, line)
-		}
-	}
-	if err := flush(); err != nil {
+	err = parseEditedFieldBlocks(text, func(field string, lines []string, val string) error {
+		return applyEditedReqField(res, cfg, pools, field, lines, val)
+	})
+	if err != nil {
 		return tfPath, nil, err
 	}
 	if (res.Content.Formal == "") != (res.Content.FormalLanguage == "") {
 		return tfPath, nil, errors.New("formal and formal-language must only occur together")
 	}
-	// Check attachment name uniqueness across binding and illustrations
 	attNames := map[string]bool{}
 	for _, a := range res.Content.Attachments {
 		attNames[a.Name] = true
@@ -1280,6 +1123,152 @@ func editConflictInEditor(repoRoot string, cfg *core.Config, c repo.Conflict, ex
 		}
 	}
 	return tfPath, res, nil
+}
+
+func applyEditedReqField(res *core.Requirement, cfg *core.Config, pools conflictAllowedPools, field string, lines []string, val string) error {
+	switch field {
+	case "text":
+		if val == "" {
+			return errors.New("text must not be empty")
+		}
+		res.Content.Text = val
+	case "formal":
+		res.Content.Formal = val
+	case "formal-language":
+		res.Content.FormalLanguage = val
+	case "status":
+		if !core.IsValidStatus(val) {
+			return fmt.Errorf("invalid status %q", val)
+		}
+		res.Status = val
+	case "group":
+		gp, err := core.ParseGroupPath(val)
+		if err != nil {
+			return err
+		}
+		if len(gp) > 0 && cfg != nil && !cfg.HasGroup(gp) {
+			return fmt.Errorf("group %q is not declared", val)
+		}
+		res.Group = gp
+	case "labels":
+		ls, err := parseEditedLabels(cfg, val)
+		if err != nil {
+			return err
+		}
+		res.Labels = ls
+	case "rationale":
+		res.Rationale = val
+	case "links":
+		kept, err := parseEditedLinks(lines, pools.links)
+		if err != nil {
+			return err
+		}
+		res.Links = kept
+	case "attachment":
+		kept, err := parseEditedAttachments(lines, pools.illus, "attachment")
+		if err != nil {
+			return err
+		}
+		res.Attachments = kept
+	case "content.attachment":
+		kept, err := parseEditedAttachments(lines, pools.binding, "binding attachment")
+		if err != nil {
+			return err
+		}
+		res.Content.Attachments = kept
+	default:
+		return applyEditedCustomField(res, cfg, field, val)
+	}
+	return nil
+}
+
+func parseEditedLabels(cfg *core.Config, val string) ([]string, error) {
+	if val == "" {
+		return nil, nil
+	}
+	var ls []string
+	seen := map[string]bool{}
+	for _, x := range strings.Split(val, ",") {
+		l := strings.TrimSpace(x)
+		if cfg != nil && !cfg.HasLabel(l) {
+			return nil, fmt.Errorf("label %q is not declared", l)
+		}
+		if !seen[l] {
+			seen[l] = true
+			ls = append(ls, l)
+		}
+	}
+	sort.Strings(ls)
+	return ls, nil
+}
+
+func parseEditedLinks(lines []string, allowed map[string]core.Link) ([]core.Link, error) {
+	var kept []core.Link
+	seen := map[core.Link]bool{}
+	for _, ln := range lines {
+		ln = strings.TrimSpace(ln)
+		if ln == "" {
+			continue
+		}
+		lk, ok := allowed[ln]
+		if !ok {
+			return nil, fmt.Errorf("link %q was not on either side; links can only be kept or removed", ln)
+		}
+		if !seen[lk] {
+			seen[lk] = true
+			kept = append(kept, lk)
+		}
+	}
+	core.SortLinks(kept)
+	return kept, nil
+}
+
+func parseEditedAttachments(lines []string, allowed map[string]core.Attachment, kind string) ([]core.Attachment, error) {
+	var kept []core.Attachment
+	seen := map[string]bool{}
+	for _, ln := range lines {
+		ln = strings.TrimSpace(ln)
+		if ln == "" {
+			continue
+		}
+		att, ok := allowed[ln]
+		if !ok {
+			return nil, fmt.Errorf("%s %q was not on either side; attachments can only be kept or removed", kind, ln)
+		}
+		if seen[att.Name] {
+			return nil, fmt.Errorf("duplicate attachment name %q", att.Name)
+		}
+		seen[att.Name] = true
+		kept = append(kept, att)
+	}
+	core.SortAttachments(kept)
+	return kept, nil
+}
+
+func applyEditedCustomField(res *core.Requirement, cfg *core.Config, field, val string) error {
+	if !core.IsValidCustomFieldName(field) || cfg == nil {
+		return nil
+	}
+	decl, ok := cfg.Fields[field]
+	if !ok {
+		return fmt.Errorf("custom field %q is not declared", field)
+	}
+	parsed, err := parseCustomFieldValue(decl.Type, val)
+	if err != nil {
+		return fmt.Errorf("custom field %s: %w", field, err)
+	}
+	if decl.Content {
+		if res.Content.Custom == nil {
+			res.Content.Custom = map[string]any{}
+		}
+		res.Content.Custom[field] = parsed
+	} else {
+		if res.Custom == nil {
+			res.Custom = map[string]any{}
+		}
+		res.Custom[field] = parsed
+	}
+	return nil
 }
 
 func formatLinksForEditor(links []core.Link) string {

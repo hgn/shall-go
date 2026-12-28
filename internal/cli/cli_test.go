@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -228,21 +227,18 @@ func TestInitBehindSymlink(t *testing.T) {
 func TestRunEditorOnConflictFileCrossPlatform(t *testing.T) {
 	dir := initTestRepo(t)
 	tmp := t.TempDir()
-	var edPath string
-	if runtime.GOOS == "windows" {
-		edPath = filepath.Join(tmp, "ed.bat")
-		script := "@echo off\r\necho edited-ok> \"%~1\"\r\n"
-		if err := os.WriteFile(edPath, []byte(script), 0755); err != nil {
-			t.Fatalf("write bat editor: %v", err)
-		}
-	} else {
-		edPath = filepath.Join(tmp, "ed.sh")
-		script := "#!/bin/sh\necho edited-ok > \"$1\"\n"
-		if err := os.WriteFile(edPath, []byte(script), 0755); err != nil {
-			t.Fatalf("write sh editor: %v", err)
-		}
+
+	// 1. Editor whose path contains spaces (quoted for Git's POSIX shell), plus an extra flag.
+	edDir := filepath.Join(tmp, "dir with spaces")
+	if err := os.MkdirAll(edDir, 0755); err != nil {
+		t.Fatalf("mkdir editor dir: %v", err)
 	}
-	t.Setenv("GIT_EDITOR", edPath)
+	edPath := filepath.Join(edDir, "my editor.sh")
+	script := "#!/bin/sh\necho \"edited:$1\" > \"$2\"\n"
+	if err := os.WriteFile(edPath, []byte(script), 0755); err != nil {
+		t.Fatalf("write sh editor: %v", err)
+	}
+	t.Setenv("GIT_EDITOR", `"`+filepath.ToSlash(edPath)+`" --ok`)
 
 	tfPath, text, err := runEditorOnConflictFile(dir, "shall-ed-test-*.txt", "<<<<<<< mine\na\n=======\nb\n>>>>>>> theirs\n", "")
 	if tfPath != "" {
@@ -255,8 +251,21 @@ func TestRunEditorOnConflictFileCrossPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runEditorOnConflictFile: %v", err)
 	}
-	if strings.TrimSpace(text) != "edited-ok" {
-		t.Fatalf("edited text = %q, want %q", strings.TrimSpace(text), "edited-ok")
+	if strings.TrimSpace(text) != "edited:--ok" {
+		t.Fatalf("edited text = %q, want %q", strings.TrimSpace(text), "edited:--ok")
+	}
+
+	// 2. Default editor returned by gitx.Editor is resolvable in the editor shell.
+	t.Setenv("GIT_EDITOR", "")
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", "")
+	defaultEd := gitx.Editor(dir)
+	if defaultEd == "" {
+		t.Fatalf("gitx.Editor returned empty string")
+	}
+	checkCmd := editorCommand(t.Context(), `set -- `+defaultEd+`; command -v "$1" >/dev/null #`, "")
+	if out, err := checkCmd.CombinedOutput(); err != nil {
+		t.Fatalf("default editor %q not found in editor shell: %v (%s)", defaultEd, err, string(out))
 	}
 }
 

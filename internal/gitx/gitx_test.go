@@ -36,7 +36,9 @@ func TestRepoHelpersAndBranchResolution(t *testing.T) {
 	bare, work := initBareAndWork(t)
 
 	top, common, err := FindRepoRoot(work)
-	if err != nil || filepath.Clean(top) != filepath.Clean(work) || !strings.HasSuffix(common, ".git") {
+	fiTop, statTopErr := os.Stat(top)
+	fiWork, statWorkErr := os.Stat(work)
+	if err != nil || statTopErr != nil || statWorkErr != nil || !os.SameFile(fiTop, fiWork) || !strings.HasSuffix(common, ".git") {
 		t.Fatalf("FindRepoRoot = (%q, %q, %v)", top, common, err)
 	}
 	if HasCommits(work) {

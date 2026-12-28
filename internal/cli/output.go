@@ -47,9 +47,29 @@ func ErrWithFindings(msg string, findings []repo.Finding) *CommandError {
 	return &CommandError{Message: msg, Findings: findings}
 }
 
-// IsTerminal returns true if w is an *os.File connected to a TTY on Linux.
+// unwrapOSFile extracts the underlying *os.File from w, unwrapping any io.Writer
+// wrapper implementing Unwrap() io.Writer (such as errWriter in App.Run).
+func unwrapOSFile(w any) (*os.File, bool) {
+	for w != nil {
+		if f, ok := w.(*os.File); ok {
+			return f, true
+		}
+		if u, ok := w.(interface{ Unwrap() io.Writer }); ok {
+			next := u.Unwrap()
+			if next == w {
+				return nil, false
+			}
+			w = next
+			continue
+		}
+		return nil, false
+	}
+	return nil, false
+}
+
+// IsTerminal returns true if w is (or wraps) an *os.File connected to a TTY on Linux.
 func IsTerminal(w any) bool {
-	f, ok := w.(*os.File)
+	f, ok := unwrapOSFile(w)
 	if !ok {
 		return false
 	}
@@ -66,7 +86,7 @@ func IsTerminal(w any) bool {
 // TerminalWidth returns the terminal width in columns, or 100 if not a terminal.
 // Ref: wznkqkrvtppygmwn
 func TerminalWidth(w any) int {
-	f, ok := w.(*os.File)
+	f, ok := unwrapOSFile(w)
 	if !ok {
 		return 100
 	}

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,20 +151,36 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 
 		runCLI(t, dirA, "", "modify", id, "--text", "Side A", "-m", "a")
 
-		pr, pw := io.Pipe()
+		master, slave := openPTY(t)
 		var outBuf safeBuffer
 		var errBuf bytes.Buffer
 		app := &App{
-			WorkDir:          dirA,
-			Stdin:            pr,
-			Stdout:           &outBuf,
-			Stderr:           &errBuf,
-			forceInteractive: true,
+			WorkDir: dirA,
+			Stdin:   slave,
+			Stdout:  slave,
+			Stderr:  &errBuf,
 		}
+
+		readDone := make(chan struct{})
+		go func() {
+			defer close(readDone)
+			tmp := make([]byte, 4096)
+			for {
+				n, err := master.Read(tmp)
+				if n > 0 {
+					appendSafeBuffer(&outBuf, tmp[:n])
+				}
+				if err != nil {
+					break
+				}
+			}
+		}()
 
 		doneCh := make(chan int, 1)
 		go func() {
-			doneCh <- app.Run([]string{"sync"})
+			code := app.Run([]string{"sync"})
+			closeIgnoreErr(slave)
+			doneCh <- code
 		}()
 
 		// Wait until interactive prompt appears (lock has been released!)
@@ -177,30 +192,26 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 		if !strings.Contains(outBuf.String(), "Choose [m]ine") {
-			if err := pw.Close(); err != nil {
-				t.Errorf("close pipe: %v", err)
-			}
+			closeIgnoreErr(master)
+			<-readDone
 			t.Fatalf("interactive sync did not prompt in time: out=%q err=%q", outBuf.String(), errBuf.String())
 		}
 
 		// Concurrent write command must NOT block and must succeed
 		cCode, cOut, cErr := runCLI(t, dirA, "", "modify", id, "--text", "Concurrent edit", "-m", "concurrent", "--json")
 		if cCode != 0 {
-			if err := pw.Close(); err != nil {
-				t.Errorf("close pipe: %v", err)
-			}
+			closeIgnoreErr(master)
+			<-readDone
 			t.Fatalf("concurrent modify failed: %d %s %s", cCode, cOut, cErr)
 		}
 
 		// Now answer the interactive sync prompt
-		if _, err := pw.Write([]byte("m\nmy decision\n")); err != nil {
+		if _, err := master.Write([]byte("m\nmy decision\n")); err != nil {
 			t.Fatalf("write prompt reply: %v", err)
-		}
-		if err := pw.Close(); err != nil {
-			t.Fatalf("close pipe: %v", err)
 		}
 
 		syncCode := <-doneCh
+		<-readDone
 		if syncCode != 2 {
 			t.Fatalf("expected interactive sync to fail with exit 2 after concurrent write, got %d: out=%s err=%s", syncCode, outBuf.String(), errBuf.String())
 		}

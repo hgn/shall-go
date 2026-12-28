@@ -86,16 +86,38 @@ func TestMergeCycleFailureCleansUpAndReportsErrors(t *testing.T) {
 
 func runCLIInteractive(t *testing.T, dir string, stdin string, args ...string) (int, string, string) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
+	master, slave := openPTY(t)
+	var stderr bytes.Buffer
 	app := &App{
-		WorkDir:          dir,
-		Stdin:            strings.NewReader(stdin),
-		Stdout:           &stdout,
-		Stderr:           &stderr,
-		forceInteractive: true,
+		WorkDir: dir,
+		Stdin:   slave,
+		Stdout:  slave,
+		Stderr:  &stderr,
+	}
+	var outBuf safeBuffer
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		tmp := make([]byte, 4096)
+		for {
+			n, err := master.Read(tmp)
+			if n > 0 {
+				appendSafeBuffer(&outBuf, tmp[:n])
+			}
+			if err != nil {
+				break
+			}
+		}
+	}()
+	if stdin != "" {
+		if _, err := master.Write([]byte(stdin)); err != nil {
+			t.Fatalf("write PTY stdin: %v", err)
+		}
 	}
 	code := app.Run(args)
-	return code, stdout.String(), stderr.String()
+	closeIgnoreErr(slave)
+	<-readDone
+	return code, outBuf.String(), stderr.String()
 }
 
 // Checks:

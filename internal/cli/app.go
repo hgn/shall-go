@@ -14,11 +14,10 @@ const ProgramVersion = "0.1.0"
 
 // App holds IO streams and working directory for running commands (testable in-process).
 type App struct {
-	WorkDir          string
-	Stdin            io.Reader
-	Stdout           io.Writer
-	Stderr           io.Writer
-	forceInteractive bool // used only in tests to exercise interactive sync without a pty
+	WorkDir string
+	Stdin   io.Reader
+	Stdout  io.Writer
+	Stderr  io.Writer
 }
 
 // NewApp creates an App wired to standard OS streams and current working directory.
@@ -46,6 +45,10 @@ func (ew *errWriter) Write(p []byte) (int, error) {
 		ew.err = err
 	}
 	return n, err
+}
+
+func (ew *errWriter) Unwrap() io.Writer {
+	return ew.w
 }
 
 // Run dispatches CLI arguments and returns the exit code (0, 1, or 2).

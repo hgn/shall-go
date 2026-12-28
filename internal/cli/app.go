@@ -27,6 +27,9 @@ type App struct {
 	Stdout  io.Writer
 	Stderr  io.Writer
 
+	// reading is the lock under which a command that only reads has read, and held its output.
+	reading *repo.Lock
+	output  *heldOutput
 	// syncAttempts limits how often shall sync starts over, zero for the default.
 	syncAttempts int
 }
@@ -104,6 +107,7 @@ func (a *App) Run(args []string) int {
 	wantJSON := hasJSONFlag(rest)
 
 	code, err := a.dispatchCommand(cmd, rest)
+	a.finishReading()
 	if err != nil {
 		return a.fail(wantJSON, err)
 	}

@@ -106,7 +106,7 @@ func (a *App) cmdPrime(args []string) (int, error) {
 
 	outf(a.Stdout, "%s", primeStaticText)
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		// vttzzxqpkgvypyqh:4bd3b627e7e733c3ddc25539652c358d4b4b4f5258b4e04226497fe22d476393: outside of a Shall repository, print static part, say so, and succeed
 		outln(a.Stdout, "\nNot inside a Shall repository.")

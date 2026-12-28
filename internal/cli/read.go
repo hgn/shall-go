@@ -1,0 +1,44 @@
+package cli
+
+import (
+	"bytes"
+	"io"
+
+	"github.com/hgn/shall-go/internal/gitx"
+	"github.com/hgn/shall-go/internal/repo"
+)
+
+// heldOutput keeps what a command prints until it has released the lock, so that a slow pipe
+// never holds it.
+type heldOutput struct {
+	bytes.Buffer
+	to io.Writer
+}
+
+// Unwrap lets the terminal be detected behind the buffer.
+func (h *heldOutput) Unwrap() io.Writer {
+	return h.to
+}
+
+// openToRead opens the repository for a command that only reads. No write command changes it
+// until finishReading, so that everything the command reads belongs to one state
+// (jzxtntzgyghnssmh:9e675959892781c1796abb0255d5f09ef6954d5b6fd96d3b0027153e10872310).
+func (a *App) openToRead() (*repo.Repository, error) {
+	// outside of a repository there is nothing to lock, and Open says what is wrong
+	if _, common, err := gitx.FindRepoRoot(a.WorkDir); err == nil {
+		a.reading = repo.AcquireReadLock(common)
+		a.output = &heldOutput{to: a.Stdout}
+		a.Stdout = a.output
+	}
+	return repo.Open(a.WorkDir)
+}
+
+func (a *App) finishReading() {
+	a.reading.Release()
+	a.reading = nil
+	if h := a.output; h != nil {
+		a.output, a.Stdout = nil, h.to
+		//nolint:errcheck // h.to is the errWriter of Run, which keeps the error
+		_, _ = h.to.Write(h.Bytes())
+	}
+}

@@ -36,7 +36,7 @@ func (a *App) cmdSnapshotList(p *ParsedArgs) (int, error) {
 	if p.HasFlag("name") || p.HasFlag("description") || p.HasFlag("m") {
 		return 2, errors.New("unexpected options when listing snapshots")
 	}
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

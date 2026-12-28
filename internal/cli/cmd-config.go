@@ -54,7 +54,7 @@ func (a *App) cmdGroupList(p *ParsedArgs) (int, error) {
 	if p.HasFlag("m") {
 		return 2, errors.New("-m is not valid when listing groups")
 	}
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}
@@ -210,7 +210,7 @@ func (a *App) cmdLabelList(p *ParsedArgs) (int, error) {
 	if p.HasFlag("m") {
 		return 2, errors.New("-m is not valid when listing labels")
 	}
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}
@@ -352,7 +352,7 @@ func (a *App) cmdFieldList(p *ParsedArgs) (int, error) {
 	if p.HasFlag("m") || p.HasFlag("type") || p.HasFlag("default") || p.Bools["content"] {
 		return 2, errors.New("unexpected options when listing fields")
 	}
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

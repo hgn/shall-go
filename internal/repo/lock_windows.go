@@ -16,11 +16,15 @@ var (
 
 const lockfileExclusiveLock = 0x00000002
 
-func lockFile(f *os.File) error {
+func lockFile(f *os.File, exclusive bool) error {
 	var ol syscall.Overlapped
+	var flags uintptr
+	if exclusive {
+		flags = lockfileExclusiveLock
+	}
 	r1, _, err := procLockFileEx.Call(
 		f.Fd(),
-		uintptr(lockfileExclusiveLock),
+		flags,
 		0,
 		1,
 		0,

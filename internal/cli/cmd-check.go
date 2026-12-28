@@ -27,7 +27,7 @@ func (a *App) cmdCheck(args []string) (int, error) {
 		return 2, errors.New("check takes no positional arguments")
 	}
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

@@ -32,7 +32,7 @@ func (a *App) cmdDiff(args []string) (int, error) {
 	sinceCount := boolCount(p.HasFlag("since-snapshot"), p.HasFlag("since-commit"), p.HasFlag("since-branch"))
 	untilCount := boolCount(p.HasFlag("until-snapshot"), p.HasFlag("until-commit"), p.HasFlag("until-branch"))
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

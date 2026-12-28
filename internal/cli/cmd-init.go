@@ -68,6 +68,12 @@ func (a *App) cmdInit(args []string) (int, error) {
 		return a.outputInit(p.Bools["json"], nil, gitx.SyncNeeded(st.top))
 	}
 
+	// readers wait until the first commit is there
+	if st.lock, err = repo.AcquireLock(st.common); err != nil {
+		return st.cleanup(fmt.Errorf("acquire lock: %w", err))
+	}
+	defer st.lock.Release()
+
 	msg, author, agent, authorDate, err := resolveInitMetadata(st.top, p.Flags["m"])
 	if err != nil {
 		return st.cleanup(err)
@@ -92,9 +98,12 @@ type initState struct {
 	createdGit bool
 	top        string
 	common     string
+	lock       *repo.Lock
 }
 
 func (st *initState) cleanup(origErr error) (int, error) {
+	// Windows cannot remove an open file
+	st.lock.Release()
 	var rbErrs []string
 	if st.createdDir {
 		if rerr := os.RemoveAll(st.targetDir); rerr != nil {

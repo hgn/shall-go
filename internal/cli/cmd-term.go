@@ -49,7 +49,7 @@ func (a *App) cmdTermList(args []string) (int, error) {
 	}
 	showAll, jsonMode := p.Bools["all"], p.Bools["json"]
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}
@@ -141,7 +141,7 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 	}
 	includeLog, jsonMode := p.Bools["log"], p.Bools["json"]
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

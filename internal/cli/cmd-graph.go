@@ -87,7 +87,7 @@ func (a *App) cmdGraph(args []string) (int, error) {
 		return 2, errors.New("graph takes no positional arguments")
 	}
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

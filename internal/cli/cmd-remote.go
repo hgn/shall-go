@@ -32,7 +32,7 @@ func (a *App) cmdRemote(args []string) (int, error) {
 		if p.HasFlag("m") || p.Bools["accept-rewritten"] {
 			return 2, errors.New("unexpected options when listing remotes")
 		}
-		r, err := repo.Open(a.WorkDir)
+		r, err := a.openToRead()
 		if err != nil {
 			return 2, err
 		}

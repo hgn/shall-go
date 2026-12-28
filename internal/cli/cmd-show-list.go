@@ -30,7 +30,7 @@ func (a *App) cmdShow(args []string) (int, error) {
 		return 2, errors.New("usage: shall show <id or anchor> [options]")
 	}
 
-	viewRepo, extraErrors, err := openViewRepoForSnapshot(a.WorkDir, p)
+	viewRepo, extraErrors, err := a.openViewRepoForSnapshot(p)
 	if err != nil {
 		return 2, err
 	}
@@ -86,8 +86,8 @@ func (a *App) cmdShow(args []string) (int, error) {
 	return 0, nil
 }
 
-func openViewRepoForSnapshot(workDir string, p *ParsedArgs) (*repo.Repository, []repo.Finding, error) {
-	r, err := repo.Open(workDir)
+func (a *App) openViewRepoForSnapshot(p *ParsedArgs) (*repo.Repository, []repo.Finding, error) {
+	r, err := a.openToRead()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -339,7 +339,7 @@ func (a *App) cmdList(args []string) (int, error) {
 		return 2, errors.New("list takes no positional arguments")
 	}
 
-	viewRepo, extraErrors, err := openViewRepoForSnapshot(a.WorkDir, p)
+	viewRepo, extraErrors, err := a.openViewRepoForSnapshot(p)
 	if err != nil {
 		return 2, err
 	}

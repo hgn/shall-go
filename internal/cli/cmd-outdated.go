@@ -42,7 +42,7 @@ func (a *App) cmdOutdated(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openToRead()
 	if err != nil {
 		return 2, err
 	}

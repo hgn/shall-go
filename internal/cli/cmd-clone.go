@@ -26,38 +26,12 @@ func (a *App) cmdClone(args []string) (int, error) {
 	}
 
 	rawURL := p.Args[0]
-	var targetDir string
-	if len(p.Args) == 2 {
-		targetDir = p.Args[1]
-	} else {
-		// hppsvvpvqwtrpjvr:ca84e024042d3d1397ce3f6950578de6fa1d845648a230979441332e9e75a19d: last part of path in address, without .git at the end
-		u := strings.TrimRight(rawURL, "/")
-		base := path.Base(u)
-		if idx := strings.LastIndexByte(base, ':'); idx >= 0 {
-			base = base[idx+1:]
-		}
-		base = strings.TrimSuffix(base, ".git")
-		if base == "" || base == "." || base == "/" {
-			return 2, fmt.Errorf("cannot derive directory name from %q", rawURL)
-		}
-		targetDir = base
+	targetDir, err := resolveCloneTargetDir(a.WorkDir, rawURL, p.Args)
+	if err != nil {
+		return 2, err
 	}
-	if !filepath.IsAbs(targetDir) {
-		targetDir = filepath.Join(a.WorkDir, targetDir)
-	}
-
-	// jptthpmkgztpvgjq:158e8c2dfa6dca06f445f9a4b0a4ebd7d49e6994c02e61ee645204d076cae69d: fail if directory exists and is not empty
-	if info, err := os.Stat(targetDir); err == nil {
-		if !info.IsDir() {
-			return 2, fmt.Errorf("%s exists and is not a directory", targetDir)
-		}
-		entries, rerr := os.ReadDir(targetDir)
-		if rerr != nil {
-			return 2, rerr
-		}
-		if len(entries) > 0 {
-			return 2, fmt.Errorf("destination directory %s already exists and is not empty", targetDir)
-		}
+	if err := ensureCloneDirEmpty(targetDir); err != nil {
+		return 2, err
 	}
 
 	cloneURL := repo.ResolvePartnerURL(a.WorkDir, rawURL)
@@ -69,25 +43,72 @@ func (a *App) cmdClone(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-
-	// Install hooks unless in a Git submodule (vpsvrnkznzystgxr:642717f8f2f3fec2ed89a51f06620ca046e9412fdb515332e578f77ebfc4b22f)
 	if !gitx.IsSubmodule(top) {
 		if err := gitx.InstallHooks(common); err != nil {
 			return 2, fmt.Errorf("install hooks: %w", err)
 		}
 	}
 
-	// Load and fetch all partners
-	r, err := repo.Open(top)
+	chk, err := fetchPartnersAndCheckClone(top)
 	if err != nil {
 		return 2, err
+	}
+	return a.outputCloneResult(top, targetDir, p.Bools["json"], chk)
+}
+
+func resolveCloneTargetDir(workDir, rawURL string, args []string) (string, error) {
+	targetDir := ""
+	if len(args) == 2 {
+		targetDir = args[1]
+	} else {
+		// hppsvvpvqwtrpjvr:ca84e024042d3d1397ce3f6950578de6fa1d845648a230979441332e9e75a19d: last part of path in address, without .git at the end
+		u := strings.TrimRight(rawURL, "/")
+		base := path.Base(u)
+		if idx := strings.LastIndexByte(base, ':'); idx >= 0 {
+			base = base[idx+1:]
+		}
+		base = strings.TrimSuffix(base, ".git")
+		if base == "" || base == "." || base == "/" {
+			return "", fmt.Errorf("cannot derive directory name from %q", rawURL)
+		}
+		targetDir = base
+	}
+	if !filepath.IsAbs(targetDir) {
+		targetDir = filepath.Join(workDir, targetDir)
+	}
+	return targetDir, nil
+}
+
+func ensureCloneDirEmpty(targetDir string) error {
+	// jptthpmkgztpvgjq:158e8c2dfa6dca06f445f9a4b0a4ebd7d49e6994c02e61ee645204d076cae69d: fail if directory exists and is not empty
+	info, err := os.Stat(targetDir)
+	if err != nil {
+		return nil
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s exists and is not a directory", targetDir)
+	}
+	entries, rerr := os.ReadDir(targetDir)
+	if rerr != nil {
+		return rerr
+	}
+	if len(entries) > 0 {
+		return fmt.Errorf("destination directory %s already exists and is not empty", targetDir)
+	}
+	return nil
+}
+
+func fetchPartnersAndCheckClone(top string) (*repo.CheckResult, error) {
+	r, err := repo.Open(top)
+	if err != nil {
+		return nil, err
 	}
 	fetchNotices := repo.FetchAllPartners(r)
 
 	// Reload with fetched partners and run full check + history (tvxqhvqpjxnvqsgp:ad83c1d5763ba6dc2a50f0e21d25e0e4e63528ae649167bef27dbde2fe7143bf)
 	r, err = repo.Open(top)
 	if err != nil {
-		return 2, err
+		return nil, err
 	}
 	chk := r.Check()
 	if hRes, herr := r.CheckHistory(); herr == nil {
@@ -95,16 +116,16 @@ func (a *App) cmdClone(args []string) (int, error) {
 		chk.Notices = append(chk.Notices, hRes.Notices...)
 	}
 	chk.Notices = append(chk.Notices, fetchNotices...)
+	return chk, nil
+}
 
+func (a *App) outputCloneResult(top, targetDir string, jsonMode bool, chk *repo.CheckResult) (int, error) {
 	var commitPtr *string
 	if head, herr := gitx.HeadCommit(top); herr == nil {
 		commitPtr = &head
 	}
-
-	if p.Bools["json"] {
-		out := map[string]any{
-			"commit": commitPtr,
-		}
+	if jsonMode {
+		out := map[string]any{"commit": commitPtr}
 		if len(chk.Notices) > 0 {
 			out["notices"] = chk.Notices
 		}
@@ -113,7 +134,6 @@ func (a *App) cmdClone(args []string) (int, error) {
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-
 	if commitPtr != nil {
 		outf(a.Stdout, "Cloned into %s (%s).\n", targetDir, Shorten(*commitPtr, 4))
 	} else {

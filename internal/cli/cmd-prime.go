@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"sort"
 	"strings"
 
@@ -115,50 +116,45 @@ func (a *App) cmdPrime(args []string) (int, error) {
 	outln(a.Stdout, "\nTHIS REPOSITORY")
 
 	// Check validity (vtmpqggnnzszpwnm:5b1e077e518c16c36887fcd896d8aa261a97e6948c619e5272fdb87fbd7ce469)
-	chk := r.Check()
-	if chk.HasBlockingErrors() {
+	if chk := r.Check(); chk.HasBlockingErrors() {
 		outf(a.Stdout, "  WARNING: this repository is invalid (%d error(s)). Run shall check or shall recover.\n", len(chk.Errors))
 	}
 
-	// Groups
-	groups := sortedGroups(r.Config)
-	if len(groups) == 0 {
-		outln(a.Stdout, "  groups   none")
-	} else {
-		gs := make([]string, len(groups))
-		for i, g := range groups {
-			gs[i] = core.FormatGroupPath(g)
-		}
-		outf(a.Stdout, "  groups   %s\n", strings.Join(gs, ", "))
-	}
+	a.printPrimeConfigSummary(r.Config)
+	a.printPrimeCounts(r)
+	return 0, nil
+}
 
-	// Labels
-	labels := sortedLabels(r.Config)
-	if len(labels) == 0 {
-		outln(a.Stdout, "  labels   none")
-	} else {
-		outf(a.Stdout, "  labels   %s\n", strings.Join(labels, ", "))
+func (a *App) printPrimeConfigSummary(cfg *core.Config) {
+	groups := sortedGroups(cfg)
+	gs := make([]string, len(groups))
+	for i, g := range groups {
+		gs[i] = core.FormatGroupPath(g)
 	}
+	printPrimeNamedList(a.Stdout, "groups", gs)
+	printPrimeNamedList(a.Stdout, "labels", sortedLabels(cfg))
 
-	// Custom fields
-	if r.Config == nil || len(r.Config.Fields) == 0 {
-		outln(a.Stdout, "  fields   none")
-	} else {
-		var fnames []string
-		for k, f := range r.Config.Fields {
+	var fnames []string
+	if cfg != nil {
+		for k, f := range cfg.Fields {
 			if !f.Retired {
 				fnames = append(fnames, k)
 			}
 		}
 		sort.Strings(fnames)
-		if len(fnames) == 0 {
-			outln(a.Stdout, "  fields   none")
-		} else {
-			outf(a.Stdout, "  fields   %s\n", strings.Join(fnames, ", "))
-		}
 	}
+	printPrimeNamedList(a.Stdout, "fields", fnames)
+}
 
-	// Counts by status + snapshots + active terms (nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda)
+func printPrimeNamedList(w io.Writer, label string, items []string) {
+	if len(items) == 0 {
+		outf(w, "  %-8s none\n", label)
+		return
+	}
+	outf(w, "  %-8s %s\n", label, strings.Join(items, ", "))
+}
+
+func (a *App) printPrimeCounts(r *repo.Repository) {
 	counts := map[string]int{
 		core.StatusDraft:    0,
 		core.StatusActive:   0,
@@ -172,25 +168,33 @@ func (a *App) cmdPrime(args []string) (int, error) {
 			total++
 		}
 	}
-	ownActiveTerms := 0
-	for _, lt := range r.Terms {
-		if lt.Term != nil && lt.Term.Status == core.TermStatusActive {
-			ownActiveTerms++
-		}
-	}
-	partnerActiveTerms := 0
-	for _, lt := range r.PartnerTerms {
-		if lt.Term != nil && lt.Term.Status == core.TermStatusActive {
-			partnerActiveTerms++
-		}
-	}
+	ownActiveTerms := countActiveTerms(r.Terms)
+	partnerActiveTerms := countActiveTermsSlice(r.PartnerTerms)
 	if partnerActiveTerms > 0 {
 		outf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms (%d partner terms).\n",
 			total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms, partnerActiveTerms)
-	} else {
-		outf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms.\n",
-			total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms)
+		return
 	}
+	outf(a.Stdout, "  %d requirements: %d draft, %d active, %d rejected, %d retired. %d snapshots. %d active terms.\n",
+		total, counts[core.StatusDraft], counts[core.StatusActive], counts[core.StatusRejected], counts[core.StatusRetired], len(r.Snapshots), ownActiveTerms)
+}
 
-	return 0, nil
+func countActiveTerms(terms map[string]*repo.LoadedTerm) int {
+	n := 0
+	for _, lt := range terms {
+		if lt.Term != nil && lt.Term.Status == core.TermStatusActive {
+			n++
+		}
+	}
+	return n
+}
+
+func countActiveTermsSlice(terms []*repo.LoadedTerm) int {
+	n := 0
+	for _, lt := range terms {
+		if lt.Term != nil && lt.Term.Status == core.TermStatusActive {
+			n++
+		}
+	}
+	return n
 }

@@ -48,25 +48,10 @@ func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Read
 		CustomFlags: make(map[string]string),
 	}
 
-	readStdin := func() (string, error) {
-		if p.StdinUsed {
-			return "", errors.New("standard input (-) can only be used once per command")
-		}
-		p.StdinUsed = true
-		if stdin == nil {
-			return "", errors.New("no standard input available")
-		}
-		b, err := io.ReadAll(stdin)
-		if err != nil {
-			return "", fmt.Errorf("reading standard input: %w", err)
-		}
-		return string(b), nil
-	}
-
 	endOfFlags := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if endOfFlags {
+		if endOfFlags || (!strings.HasPrefix(arg, "-") && arg != "-") {
 			p.Args = append(p.Args, arg)
 			continue
 		}
@@ -75,107 +60,119 @@ func ParseFlags(args []string, specs []FlagSpec, allowCustom bool, stdin io.Read
 			continue
 		}
 		if arg == "-" {
-			if resolveStdinForArgs {
-				val, err := readStdin()
-				if err != nil {
-					return nil, err
-				}
-				p.Args = append(p.Args, val)
-			} else {
-				p.Args = append(p.Args, arg)
+			if err := appendStdinArg(p, stdin, resolveStdinForArgs); err != nil {
+				return nil, err
 			}
 			continue
 		}
-		if !strings.HasPrefix(arg, "-") {
-			p.Args = append(p.Args, arg)
-			continue
+		nextIdx, err := parseOneFlag(p, args, i, specMap, allowCustom, stdin)
+		if err != nil {
+			return nil, err
 		}
+		i = nextIdx
+	}
+	return p, nil
+}
 
-		// Parse flag name and optional "=value"
-		var name, val string
-		hasEq := false
-		if strings.HasPrefix(arg, "--") {
-			rest := arg[2:]
-			if eq := strings.IndexByte(rest, '='); eq >= 0 {
-				name = rest[:eq]
-				val = rest[eq+1:]
-				hasEq = true
-			} else {
-				name = rest
+func readStdinOnce(p *ParsedArgs, stdin io.Reader) (string, error) {
+	if p.StdinUsed {
+		return "", errors.New("standard input (-) can only be used once per command")
+	}
+	p.StdinUsed = true
+	if stdin == nil {
+		return "", errors.New("no standard input available")
+	}
+	b, err := io.ReadAll(stdin)
+	if err != nil {
+		return "", fmt.Errorf("reading standard input: %w", err)
+	}
+	return string(b), nil
+}
+
+func appendStdinArg(p *ParsedArgs, stdin io.Reader, resolve bool) error {
+	if !resolve {
+		p.Args = append(p.Args, "-")
+		return nil
+	}
+	val, err := readStdinOnce(p, stdin)
+	if err != nil {
+		return err
+	}
+	p.Args = append(p.Args, val)
+	return nil
+}
+
+func splitFlagToken(arg string) (name, val string, hasEq bool) {
+	rest := arg[1:]
+	if strings.HasPrefix(arg, "--") {
+		rest = arg[2:]
+	}
+	if eq := strings.IndexByte(rest, '='); eq >= 0 {
+		return rest[:eq], rest[eq+1:], true
+	}
+	return rest, "", false
+}
+
+func consumeFlagValue(p *ParsedArgs, args []string, idx int, argName, val string, hasEq bool, stdin io.Reader) (string, int, error) {
+	if !hasEq {
+		if idx+1 >= len(args) {
+			return "", idx, fmt.Errorf("option %s requires a value", argName)
+		}
+		idx++
+		val = args[idx]
+	}
+	if val == "-" {
+		s, err := readStdinOnce(p, stdin)
+		if err != nil {
+			return "", idx, err
+		}
+		val = s
+	}
+	return val, idx, nil
+}
+
+func parseOneFlag(p *ParsedArgs, args []string, i int, specMap map[string]FlagSpec, allowCustom bool, stdin io.Reader) (int, error) {
+	arg := args[i]
+	name, val, hasEq := splitFlagToken(arg)
+
+	if spec, ok := specMap[name]; ok {
+		if spec.IsBool {
+			if p.Bools[name] {
+				return i, fmt.Errorf("option --%s given twice", name)
 			}
-		} else {
-			// Short flag like -m or -h
-			rest := arg[1:]
-			if eq := strings.IndexByte(rest, '='); eq >= 0 {
-				name = rest[:eq]
-				val = rest[eq+1:]
-				hasEq = true
-			} else {
-				name = rest
+			if hasEq {
+				return i, fmt.Errorf("boolean option --%s does not take a value", name)
+			}
+			p.Bools[name] = true
+			return i, nil
+		}
+		if !spec.Repeatable {
+			if _, dup := p.Flags[name]; dup {
+				return i, fmt.Errorf("option --%s given twice", name)
 			}
 		}
-
-		if spec, ok := specMap[name]; ok {
-			if spec.IsBool {
-				if p.Bools[name] {
-					return nil, fmt.Errorf("option --%s given twice", name)
-				}
-				if hasEq {
-					return nil, fmt.Errorf("boolean option --%s does not take a value", name)
-				}
-				p.Bools[name] = true
-				continue
-			}
-			if !spec.Repeatable {
-				if _, dup := p.Flags[name]; dup {
-					return nil, fmt.Errorf("option --%s given twice", name)
-				}
-			}
-			if !hasEq {
-				if i+1 >= len(args) {
-					return nil, fmt.Errorf("option %s requires a value", arg)
-				}
-				i++
-				val = args[i]
-			}
-			if val == "-" {
-				s, err := readStdin()
-				if err != nil {
-					return nil, err
-				}
-				val = s
-			}
-			if spec.Repeatable {
-				p.MultiFlags[name] = append(p.MultiFlags[name], val)
-			}
-			p.Flags[name] = val
-			continue
+		v, nextIdx, err := consumeFlagValue(p, args, i, arg, val, hasEq, stdin)
+		if err != nil {
+			return i, err
 		}
-
-		if allowCustom && core.IsValidCustomFieldName(name) {
-			if _, dup := p.CustomFlags[name]; dup {
-				return nil, fmt.Errorf("option --%s given twice", name)
-			}
-			if !hasEq {
-				if i+1 >= len(args) {
-					return nil, fmt.Errorf("option --%s requires a value", name)
-				}
-				i++
-				val = args[i]
-			}
-			if val == "-" {
-				s, err := readStdin()
-				if err != nil {
-					return nil, err
-				}
-				val = s
-			}
-			p.CustomFlags[name] = val
-			continue
+		if spec.Repeatable {
+			p.MultiFlags[name] = append(p.MultiFlags[name], v)
 		}
-
-		return nil, fmt.Errorf("unknown option %s", arg)
+		p.Flags[name] = v
+		return nextIdx, nil
 	}
 
-	return p, nil
+	if allowCustom && core.IsValidCustomFieldName(name) {
+		if _, dup := p.CustomFlags[name]; dup {
+			return i, fmt.Errorf("option --%s given twice", name)
+		}
+		v, nextIdx, err := consumeFlagValue(p, args, i, "--"+name, val, hasEq, stdin)
+		if err != nil {
+			return i, err
+		}
+		p.CustomFlags[name] = v
+		return nextIdx, nil
+	}
+
+	return i, fmt.Errorf("unknown option %s", arg)
 }

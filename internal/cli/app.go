@@ -87,67 +87,9 @@ func (a *App) Run(args []string) int {
 
 	cmd := args[0]
 	rest := args[1:]
-
-	// Determine whether --json was requested (only for error formatting on failure)
 	wantJSON := hasJSONFlag(rest)
 
-	var code int
-	var err error
-
-	switch cmd {
-	case "init":
-		code, err = a.cmdInit(rest)
-	case "check":
-		code, err = a.cmdCheck(rest)
-	case "group":
-		code, err = a.cmdGroup(rest)
-	case "label":
-		code, err = a.cmdLabel(rest)
-	case "field":
-		code, err = a.cmdField(rest)
-	case "new":
-		code, err = a.cmdNew(rest)
-	case "modify":
-		code, err = a.cmdModify(rest)
-	case "show":
-		code, err = a.cmdShow(rest)
-	case "list":
-		code, err = a.cmdList(rest)
-	case "link":
-		code, err = a.cmdLink(rest)
-	case "unlink":
-		code, err = a.cmdUnlink(rest)
-	case "attach":
-		code, err = a.cmdAttach(rest)
-	case "detach":
-		code, err = a.cmdDetach(rest)
-	case "snapshot":
-		code, err = a.cmdSnapshot(rest)
-	case "diff":
-		code, err = a.cmdDiff(rest)
-	case "outdated":
-		code, err = a.cmdOutdated(rest)
-	case "graph":
-		code, err = a.cmdGraph(rest)
-	case "prime":
-		code, err = a.cmdPrime(rest)
-	case "recover":
-		code, err = a.cmdRecover(rest)
-	case "remote":
-		code, err = a.cmdRemote(rest)
-	case "term":
-		code, err = a.cmdTerm(rest)
-	case "clone":
-		code, err = a.cmdClone(rest)
-	case "sync":
-		code, err = a.cmdSync(rest)
-	case "plumbing":
-		code, err = a.cmdPlumbing(rest)
-	default:
-		err = fmt.Errorf("unknown command %q (run shall --help)", cmd)
-		code = 2
-	}
-
+	code, err := a.dispatchCommand(cmd, rest)
 	if err != nil {
 		return a.fail(wantJSON, err)
 	}
@@ -155,6 +97,61 @@ func (a *App) Run(args []string) int {
 		return a.fail(false, fmt.Errorf("write output: %w", ew.err))
 	}
 	return code
+}
+
+func (a *App) dispatchCommand(cmd string, rest []string) (int, error) {
+	switch cmd {
+	case "init":
+		return a.cmdInit(rest)
+	case "check":
+		return a.cmdCheck(rest)
+	case "group":
+		return a.cmdGroup(rest)
+	case "label":
+		return a.cmdLabel(rest)
+	case "field":
+		return a.cmdField(rest)
+	case "new":
+		return a.cmdNew(rest)
+	case "modify":
+		return a.cmdModify(rest)
+	case "show":
+		return a.cmdShow(rest)
+	case "list":
+		return a.cmdList(rest)
+	case "link":
+		return a.cmdLink(rest)
+	case "unlink":
+		return a.cmdUnlink(rest)
+	case "attach":
+		return a.cmdAttach(rest)
+	case "detach":
+		return a.cmdDetach(rest)
+	case "snapshot":
+		return a.cmdSnapshot(rest)
+	case "diff":
+		return a.cmdDiff(rest)
+	case "outdated":
+		return a.cmdOutdated(rest)
+	case "graph":
+		return a.cmdGraph(rest)
+	case "prime":
+		return a.cmdPrime(rest)
+	case "recover":
+		return a.cmdRecover(rest)
+	case "remote":
+		return a.cmdRemote(rest)
+	case "term":
+		return a.cmdTerm(rest)
+	case "clone":
+		return a.cmdClone(rest)
+	case "sync":
+		return a.cmdSync(rest)
+	case "plumbing":
+		return a.cmdPlumbing(rest)
+	default:
+		return 2, fmt.Errorf("unknown command %q (run shall --help)", cmd)
+	}
 }
 
 func hasJSONFlag(args []string) bool {

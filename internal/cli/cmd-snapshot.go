@@ -23,36 +23,41 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	jsonMode := p.Bools["json"]
-
 	if len(p.Args) == 0 {
-		if p.HasFlag("name") || p.HasFlag("description") || p.HasFlag("m") {
-			return 2, errors.New("unexpected options when listing snapshots")
-		}
-		r, err := repo.Open(a.WorkDir)
-		if err != nil {
-			return 2, err
-		}
-		if jsonMode {
-			snaps := make([]map[string]any, 0, len(r.Snapshots))
-			for _, s := range r.Snapshots {
-				snaps = append(snaps, snapshotToJSON(s))
-			}
-			return 0, WriteJSON(a.Stdout, map[string]any{"snapshots": snaps})
-		}
-		for _, s := range r.Snapshots {
-			desc := ""
-			if s.Meta.Description != "" {
-				desc = "  " + s.Meta.Description
-			}
-			outf(a.Stdout, "%s  %s  %s  (%d)%s\n", s.DirName, s.Meta.Name, core.FormatTextDate(s.Meta.Date), len(s.Refs), desc)
-		}
-		return 0, nil
+		return a.cmdSnapshotList(p)
 	}
-
 	if len(p.Args) != 1 || p.Args[0] != "new" {
 		return 2, errors.New("usage: shall snapshot [new --name <name> [--description <text>] [-m <message>]]")
 	}
+	return a.cmdSnapshotNew(p)
+}
+
+func (a *App) cmdSnapshotList(p *ParsedArgs) (int, error) {
+	if p.HasFlag("name") || p.HasFlag("description") || p.HasFlag("m") {
+		return 2, errors.New("unexpected options when listing snapshots")
+	}
+	r, err := repo.Open(a.WorkDir)
+	if err != nil {
+		return 2, err
+	}
+	if p.Bools["json"] {
+		snaps := make([]map[string]any, 0, len(r.Snapshots))
+		for _, s := range r.Snapshots {
+			snaps = append(snaps, snapshotToJSON(s))
+		}
+		return 0, WriteJSON(a.Stdout, map[string]any{"snapshots": snaps})
+	}
+	for _, s := range r.Snapshots {
+		desc := ""
+		if s.Meta.Description != "" {
+			desc = "  " + s.Meta.Description
+		}
+		outf(a.Stdout, "%s  %s  %s  (%d)%s\n", s.DirName, s.Meta.Name, core.FormatTextDate(s.Meta.Date), len(s.Refs), desc)
+	}
+	return 0, nil
+}
+
+func (a *App) cmdSnapshotNew(p *ParsedArgs) (int, error) {
 	if !p.HasFlag("name") {
 		return 2, errors.New("snapshot new requires --name")
 	}
@@ -75,58 +80,14 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	// tzqmkknhjkzhrkhv:b9b857b952596fed22b66a8dd56528363741b529d77287fb29cdebd276635f13: fail if snapshot with this name exists
 	for _, s := range tx.Repo.Snapshots {
 		if s.Meta.Name == name {
 			return 2, fmt.Errorf("snapshot %q already exists", name)
 		}
 	}
 
-	// Build refs.txt for all requirements including rejected/retired (qgrnypkpytkjnknk:b8fea9607e97b7c7316c77bd2f6dd875504dd23fa23edec47a0edfc6f3d89da8)
-	var refs []core.SnapshotRef
-	for id, lr := range tx.Repo.Reqs {
-		refs = append(refs, core.SnapshotRef{
-			ID:      id,
-			Version: lr.Version,
-			Head:    lr.HeadID,
-		})
-	}
-	refsBytes := core.FormatSnapshotRefs(refs)
-
-	// Unchanged copy of shall.toml (wtgqkqgwmrwthhyw:302b84473a0641df787c21182e0858fb6eb2cf06a02b612094f3709ee9f9a6c6)
-	cfgBytes, err := os.ReadFile(filepath.Join(tx.Repo.Root, "shall.toml"))
+	loadedSnap, err := writeSnapshotFiles(tx, name, desc)
 	if err != nil {
-		return 2, err
-	}
-
-	meta := &core.SnapshotMeta{
-		Name:        name,
-		Description: desc,
-		Date:        tx.Date,
-		Author:      tx.Author,
-		Agent:       tx.Agent,
-		Refs:        core.SHA256Bytes(refsBytes),
-		Config:      core.SHA256Bytes(cfgBytes),
-	}
-	sid, err := meta.ComputeID()
-	if err != nil {
-		return 2, err
-	}
-	meta.ID = sid
-
-	dirName := meta.DirName()
-	snapDir := filepath.Join(tx.Repo.Root, "snapshots", dirName)
-	tx.MarkDirty()
-	if err := os.MkdirAll(snapDir, 0755); err != nil {
-		return 2, tx.RollbackWithErr(err)
-	}
-	if err := os.WriteFile(filepath.Join(snapDir, "meta.toml"), core.FormatSnapshotMetaTOML(meta), 0644); err != nil {
-		return 2, tx.RollbackWithErr(err)
-	}
-	if err := os.WriteFile(filepath.Join(snapDir, "refs.txt"), refsBytes, 0644); err != nil {
-		return 2, tx.RollbackWithErr(err)
-	}
-	if err := os.WriteFile(filepath.Join(snapDir, "shall.toml"), cfgBytes, 0644); err != nil {
 		return 2, tx.RollbackWithErr(err)
 	}
 
@@ -148,14 +109,8 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 		return 2, err
 	}
 
-	loadedSnap := &repo.LoadedSnapshot{
-		DirName: dirName,
-		Meta:    meta,
-		Refs:    refs,
-		Config:  tx.Repo.Config,
-	}
 	sn := gitx.SyncNeeded(tx.Repo.Root)
-	if jsonMode {
+	if p.Bools["json"] {
 		out := map[string]any{
 			"commit":   commit,
 			"snapshot": snapshotToJSON(loadedSnap),
@@ -165,7 +120,50 @@ func (a *App) cmdSnapshot(args []string) (int, error) {
 		}
 		return 0, WriteJSON(a.Stdout, out)
 	}
-	outf(a.Stdout, "%s  %s\n", dirName, name)
+	outf(a.Stdout, "%s  %s\n", loadedSnap.DirName, name)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
+}
+
+func writeSnapshotFiles(tx *repo.WriteTx, name, desc string) (*repo.LoadedSnapshot, error) {
+	var refs []core.SnapshotRef
+	for id, lr := range tx.Repo.Reqs {
+		refs = append(refs, core.SnapshotRef{ID: id, Version: lr.Version, Head: lr.HeadID})
+	}
+	refsBytes := core.FormatSnapshotRefs(refs)
+	cfgBytes, err := os.ReadFile(filepath.Join(tx.Repo.Root, "shall.toml"))
+	if err != nil {
+		return nil, err
+	}
+	meta := &core.SnapshotMeta{
+		Name:        name,
+		Description: desc,
+		Date:        tx.Date,
+		Author:      tx.Author,
+		Agent:       tx.Agent,
+		Refs:        core.SHA256Bytes(refsBytes),
+		Config:      core.SHA256Bytes(cfgBytes),
+	}
+	sid, err := meta.ComputeID()
+	if err != nil {
+		return nil, err
+	}
+	meta.ID = sid
+
+	dirName := meta.DirName()
+	snapDir := filepath.Join(tx.Repo.Root, "snapshots", dirName)
+	tx.MarkDirty()
+	if err := os.MkdirAll(snapDir, 0755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(snapDir, "meta.toml"), core.FormatSnapshotMetaTOML(meta), 0644); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(snapDir, "refs.txt"), refsBytes, 0644); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(snapDir, "shall.toml"), cfgBytes, 0644); err != nil {
+		return nil, err
+	}
+	return &repo.LoadedSnapshot{DirName: dirName, Meta: meta, Refs: refs, Config: tx.Repo.Config}, nil
 }

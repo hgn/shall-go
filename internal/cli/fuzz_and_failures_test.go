@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,6 +82,9 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 	// 2. Read-only requirements directory -> write fails and repo remains clean
 	t.Run("readonly-dir-rolls-back", func(t *testing.T) {
 		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("chmod 0555 does not block directory writes on Windows")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("chmod 0555 does not block root")
 		}
@@ -156,6 +160,9 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 	// 4. Interruption at every single Git call #1..N leaves repo clean
 	t.Run("interrupt-at-every-git-call", func(t *testing.T) {
 		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("POSIX shell/signal git wrapper test")
+		}
 		binPath := filepath.Join(t.TempDir(), "shall")
 		if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binPath, "../../cmd/shall").CombinedOutput(); err != nil {
 			t.Fatalf("build shall: %v\n%s", err, out)

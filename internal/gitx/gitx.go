@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -40,7 +39,7 @@ func RunProtectedContext(ctx context.Context, dir string, env []string, args ...
 func runGitContext(ctx context.Context, dir string, env []string, protected bool, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	if protected {
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		setProtectedProcAttr(cmd)
 	}
 	if dir != "" {
 		cmd.Dir = dir

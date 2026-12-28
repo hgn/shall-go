@@ -7,8 +7,6 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"syscall"
-	"unsafe"
 
 	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/hgn/shall-go/internal/repo"
@@ -67,20 +65,13 @@ func unwrapOSFile(w any) (*os.File, bool) {
 	return nil, false
 }
 
-// IsTerminal returns true if w is (or wraps) an *os.File connected to a TTY on Linux.
+// IsTerminal returns true if w is (or wraps) an *os.File connected to a terminal.
 func IsTerminal(w any) bool {
 	f, ok := unwrapOSFile(w)
 	if !ok {
 		return false
 	}
-	var ws struct {
-		Row    uint16
-		Col    uint16
-		Xpixel uint16
-		Ypixel uint16
-	}
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), uintptr(syscall.TIOCGWINSZ), uintptr(unsafe.Pointer(&ws)))
-	return errno == 0
+	return isTerminalFile(f)
 }
 
 // TerminalWidth returns the terminal width in columns, or 100 if not a terminal.
@@ -90,17 +81,7 @@ func TerminalWidth(w any) int {
 	if !ok {
 		return 100
 	}
-	var ws struct {
-		Row    uint16
-		Col    uint16
-		Xpixel uint16
-		Ypixel uint16
-	}
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), uintptr(syscall.TIOCGWINSZ), uintptr(unsafe.Pointer(&ws)))
-	if errno != 0 || ws.Col == 0 {
-		return 100
-	}
-	return int(ws.Col)
+	return terminalWidthFile(f)
 }
 
 // MinUniquePrefixLen computes the shortest prefix length >= minLen such that all values in allValues are distinct.

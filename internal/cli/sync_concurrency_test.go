@@ -100,10 +100,11 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 
 		// Pre-receive hook: on first push, advance refs/heads/<br> to cHead and exit 1 with "non-fast-forward"
 		marker := filepath.Join(bare, "raced-once")
+		markerSh := filepath.ToSlash(marker)
 		hookPath := filepath.Join(bare, "hooks", "pre-receive")
 		hookScript := "#!/bin/sh\n" +
-			"if [ ! -f \"" + marker + "\" ]; then\n" +
-			"  touch \"" + marker + "\"\n" +
+			"if [ ! -f \"" + markerSh + "\" ]; then\n" +
+			"  touch \"" + markerSh + "\"\n" +
 			"  unset GIT_QUARANTINE_PATH\n" +
 			"  git update-ref refs/heads/" + br.Current + " " + cHead + "\n" +
 			"  echo 'non-fast-forward' >&2\n" +

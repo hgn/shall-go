@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"reflect"
 	"sort"
 	"strconv"
@@ -1013,7 +1012,7 @@ func runEditorOnConflictFile(repoRoot, pattern, initialContent, existingPath str
 	}
 
 	editor := gitx.Editor(repoRoot)
-	cmd := exec.CommandContext(context.Background(), "sh", "-c", editor+` "$1"`, "--", tfPath)
+	cmd := editorCommand(context.Background(), editor, tfPath)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

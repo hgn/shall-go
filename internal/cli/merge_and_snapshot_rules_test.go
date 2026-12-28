@@ -280,7 +280,7 @@ func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
 	}
 
 	// 7. Commit without Shall repository fails (hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb)
-	emptyTree := mustGit(t, dir, "hash-object", "-t", "tree", "/dev/null")
+	emptyTree := mustGit(t, dir, "hash-object", "-t", "tree", os.DevNull)
 	nonShallCommit, err := gitx.Run(dir, nil, "commit-tree", strings.TrimSpace(emptyTree), "-m", "no shall")
 	if err == nil {
 		nonShallCommit = strings.TrimSpace(nonShallCommit)

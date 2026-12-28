@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -215,5 +216,40 @@ func TestInitBehindSymlink(t *testing.T) {
 	code, out, errOut = runCLI(t, filepath.Join(linkParent, "sub"), "", "init", "--json")
 	if code != 2 {
 		t.Fatalf("expected exit 2 for init in subdir of symlinked git repo, got %d: %s %s", code, out, errOut)
+	}
+}
+
+func TestRunEditorOnConflictFileCrossPlatform(t *testing.T) {
+	dir := initTestRepo(t)
+	tmp := t.TempDir()
+	var edPath string
+	if runtime.GOOS == "windows" {
+		edPath = filepath.Join(tmp, "ed.bat")
+		script := "@echo off\r\necho edited-ok> \"%~1\"\r\n"
+		if err := os.WriteFile(edPath, []byte(script), 0755); err != nil {
+			t.Fatalf("write bat editor: %v", err)
+		}
+	} else {
+		edPath = filepath.Join(tmp, "ed.sh")
+		script := "#!/bin/sh\necho edited-ok > \"$1\"\n"
+		if err := os.WriteFile(edPath, []byte(script), 0755); err != nil {
+			t.Fatalf("write sh editor: %v", err)
+		}
+	}
+	t.Setenv("GIT_EDITOR", edPath)
+
+	tfPath, text, err := runEditorOnConflictFile(dir, "shall-ed-test-*.txt", "<<<<<<< mine\na\n=======\nb\n>>>>>>> theirs\n", "")
+	if tfPath != "" {
+		t.Cleanup(func() {
+			if rmErr := os.Remove(tfPath); rmErr != nil && !os.IsNotExist(rmErr) {
+				t.Errorf("remove temp file: %v", rmErr)
+			}
+		})
+	}
+	if err != nil {
+		t.Fatalf("runEditorOnConflictFile: %v", err)
+	}
+	if strings.TrimSpace(text) != "edited-ok" {
+		t.Fatalf("edited text = %q, want %q", strings.TrimSpace(text), "edited-ok")
 	}
 }

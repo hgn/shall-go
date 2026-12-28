@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -122,7 +123,7 @@ func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
 	// 1. Pre-shall commits are ignored (gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4)
 	dir := initTestRepo(t)
 	// Create an orphan pre-shall commit and merge it as a second parent of a valid Shall commit
-	preTree := mustGit(t, dir, "hash-object", "-t", "tree", "/dev/null")
+	preTree := mustGit(t, dir, "hash-object", "-t", "tree", os.DevNull)
 	preCommit, err := gitx.Run(dir, nil, "commit-tree", strings.TrimSpace(preTree), "-m", "pre-shall")
 	if err != nil {
 		t.Fatalf("commit-tree pre-shall: %v", err)

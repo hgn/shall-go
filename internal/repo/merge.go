@@ -831,6 +831,7 @@ func writeMergedRequirements(top string, plan *MergePlan, decisions map[string]C
 		tLR := plan.TheirsRepo.Reqs[id]
 
 		if dec, isConflict := decisions[id]; isConflict {
+			dec.Req = keepFieldsOfCurrent(dec.Req, oLR.Req, plan.MergedConfig, plan.OursRepo.Config)
 			eid, err := writeConflictRequirement(top, id, oLR, tLR, dec, author, agent, now)
 			if err != nil {
 				return nil, nil, err
@@ -1030,6 +1031,29 @@ func mergeTermLogs(mine, theirs []core.TermLogEntry, targetState *core.Term) []c
 				}
 			}
 			out = append(out, mineLast)
+		}
+	}
+	return out
+}
+
+// keepFieldsOfCurrent returns resolved with every field that the current branch has set. The merge
+// entry follows the log of the current branch, so a field cannot disappear again. If the chosen
+// state does not have it, it has the default there, and stays in the requirement with that value
+// (xjpqgxnzhwspqvsr:1f3e774a4db4082fb7ac185bc573eedc2667b1a22626133d422729f89a85d089).
+func keepFieldsOfCurrent(resolved, current *core.Requirement, cfgs ...*core.Config) *core.Requirement {
+	out := resolved.Clone()
+	for name := range current.Custom {
+		if _, ok := out.Custom[name]; ok {
+			continue
+		}
+		for _, cfg := range cfgs {
+			if decl, ok := cfg.Fields[name]; ok {
+				if out.Custom == nil {
+					out.Custom = map[string]any{}
+				}
+				out.Custom[name] = decl.Default
+				break
+			}
 		}
 	}
 	return out

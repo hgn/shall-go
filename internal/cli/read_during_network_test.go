@@ -77,6 +77,11 @@ func TestReadWhileSyncHangs(t *testing.T) {
 // insteadOf sends every access to path over ssh.
 func insteadOf(t *testing.T, path string) {
 	t.Helper()
+	// Git names the repository without symbolic links, and the temporary directory of macOS is one
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url."+hangingURL+".insteadOf")
 	t.Setenv("GIT_CONFIG_VALUE_0", path)

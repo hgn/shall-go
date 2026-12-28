@@ -17,6 +17,7 @@ import (
 func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 	t.Parallel()
 	t.Run("local-deleted-term-not-sent", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		mustGit(t, "", "init", "--bare", bare)
 		dir := initTestRepo(t)
@@ -46,6 +47,7 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 	})
 
 	t.Run("local-dropped-term-log-entry-not-sent", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		mustGit(t, "", "init", "--bare", bare)
 		dir := initTestRepo(t)
@@ -75,6 +77,7 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 	})
 
 	t.Run("remote-deleted-term-not-taken-over", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		mustGit(t, "", "init", "--bare", bare)
 		dirA := initTestRepo(t)
@@ -205,6 +208,7 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 	t.Parallel()
 	t.Run("damaged-term-file-gives-format-only", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "-m", "add")
 		h := core.TermHash("Alpha")
@@ -226,6 +230,7 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 	})
 
 	t.Run("damaged-req-log-gives-format-only", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Req", "-m", "add", "--json")
 		var r struct {
@@ -312,6 +317,7 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 	t.Parallel()
 	// 5. yjvwjkyp: shall list reports error when a requirement has invalid TOML and still succeeds
 	t.Run("list-invalid-toml-reports-error", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		_, out, _ := runCLI(t, dir, "", "new", "--text", "Will break", "-m", "add", "--json")
 		var r struct {
@@ -334,6 +340,7 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 
 	// 6. mngysqsh: term file with wrong name gives only format in check --history (no history error)
 	t.Run("term-wrong-filename-gives-format-only-in-check-history", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "-m", "add")
 		h := core.TermHash("Alpha")
@@ -357,6 +364,7 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 
 	// 7. strtpqmt: modify with empty --formal-language on req with formal fails WITH "errors"
 	t.Run("modify-empty-formal-language-includes-errors", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		_, out, _ := runCLI(t, dir, "", "new", "--text", "Formal req", "--formal", "x > 0", "--formal-language", "tla", "-m", "add", "--json")
 		var r struct {
@@ -452,6 +460,7 @@ func TestConflictSideOmittedBacklinks(t *testing.T) {
 func TestHistoryRepairedNamesTerms(t *testing.T) {
 	t.Parallel()
 	t.Run("deleted-term-repaired", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First term.", "-m", "add alpha")
 		h := core.TermHash("Alpha")
@@ -492,6 +501,7 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 	})
 
 	t.Run("damaged-term-repaired", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Beta", "--description", "Second term.", "-m", "add beta")
 		h := core.TermHash("Beta")
@@ -676,6 +686,7 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 
 	// 1. v1 hook (SHALL_INTERNAL_GIT) renewed by write command (shall new)
 	t.Run("v1-hook-renewed-by-new", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		p := filepath.Join(dir, ".git", "hooks", "pre-commit")
 		mustWriteFile(t, p, []byte(v1Hook), 0755)
@@ -688,6 +699,7 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 
 	// 2. v2 hook (SHALL_COMMIT without terms) renewed by recover
 	t.Run("v2-hook-renewed-by-recover", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		p := filepath.Join(dir, ".git", "hooks", "pre-merge-commit")
 		mustWriteFile(t, p, []byte(v2Hook), 0755)
@@ -700,6 +712,7 @@ func TestHookRenewalAllEarlierVersions(t *testing.T) {
 
 	// 3. Extended/custom hook stays byte-for-byte unchanged
 	t.Run("extended-hook-unchanged", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		p := filepath.Join(dir, ".git", "hooks", "pre-commit")
 		mustWriteFile(t, p, []byte(customHook), 0755)

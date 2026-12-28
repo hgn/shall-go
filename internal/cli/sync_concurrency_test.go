@@ -22,6 +22,7 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 	t.Parallel()
 	// 1. Push failure keeps finished merge locally, next sync sends it (hjqmsktynsymtpwm, pqstrnpryqytnsrp)
 	t.Run("push-failure-keeps-merge-and-next-sync-sends", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		mustGit(t, "", "init", "--bare", bare)
 
@@ -70,6 +71,7 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 
 	// 2. Origin changes before push -> sync retries and succeeds (kxghnyxtnytgrwyn)
 	t.Run("origin-changes-before-push-retries", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		mustGit(t, "", "init", "--bare", bare)
 
@@ -131,6 +133,7 @@ func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
 	// 3. Other write commands do not wait while interactive sync waits for answer;
 	//    if one changes a requirement in conflict, sync fails and discards decisions (gqjszpqzsszpswxq)
 	t.Run("concurrent-write-during-interactive-sync", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		mustGit(t, "", "init", "--bare", bare)
 

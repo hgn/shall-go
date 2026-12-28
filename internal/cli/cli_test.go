@@ -3,19 +3,40 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-// validateJSONSchema validates raw JSON output against testdata/schemas/<schemaName>.json.
-func validateJSONSchema(t *testing.T, schemaName string, jsonBytes []byte) {
+var (
+	schemaCache      sync.Map
+	templateRepoOnce sync.Once
+	templateRepoDir  string
+	templateRepoErr  error
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if templateRepoDir != "" {
+		//nolint:errcheck // best-effort cleanup of test template directory
+		_ = os.RemoveAll(templateRepoDir)
+	}
+	os.Exit(code)
+}
+
+func getCompiledSchema(t *testing.T, schemaName string) *jsonschema.Schema {
 	t.Helper()
+	if cached, ok := schemaCache.Load(schemaName); ok {
+		return cached.(*jsonschema.Schema)
+	}
 	schemasDir, err := filepath.Abs(filepath.Join("..", "..", "testdata", "schemas"))
 	if err != nil {
 		t.Fatalf("abs schemas dir: %v", err)
@@ -26,6 +47,14 @@ func validateJSONSchema(t *testing.T, schemaName string, jsonBytes []byte) {
 	if err != nil {
 		t.Fatalf("compile schema %s: %v", schemaName, err)
 	}
+	actual, _ := schemaCache.LoadOrStore(schemaName, sch)
+	return actual.(*jsonschema.Schema)
+}
+
+// validateJSONSchema validates raw JSON output against testdata/schemas/<schemaName>.json.
+func validateJSONSchema(t *testing.T, schemaName string, jsonBytes []byte) {
+	t.Helper()
+	sch := getCompiledSchema(t, schemaName)
 	var v any
 	dec := json.NewDecoder(bytes.NewReader(jsonBytes))
 	dec.UseNumber()
@@ -52,6 +81,17 @@ func runCLI(t *testing.T, dir string, stdin string, args ...string) (int, string
 
 func setupGitConfig(t *testing.T, dir string) {
 	t.Helper()
+	cfgPath := filepath.Join(dir, ".git", "config")
+	if info, err := os.Stat(cfgPath); err == nil && !info.IsDir() {
+		f, ferr := os.OpenFile(cfgPath, os.O_APPEND|os.O_WRONLY, 0)
+		if ferr == nil {
+			_, werr := f.WriteString("\n[user]\n\tname = Test User\n\temail = test@example.org\n")
+			cerr := f.Close()
+			if werr == nil && cerr == nil {
+				return
+			}
+		}
+	}
 	if _, err := gitx.Run(dir, nil, "config", "user.name", "Test User"); err != nil {
 		t.Fatalf("git config user.name: %v", err)
 	}
@@ -60,19 +100,87 @@ func setupGitConfig(t *testing.T, dir string) {
 	}
 }
 
+func ensureTemplateRepo() (string, error) {
+	templateRepoOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "shall-test-template-*")
+		if err != nil {
+			templateRepoErr = fmt.Errorf("mkdirtemp: %w", err)
+			return
+		}
+		if _, err := gitx.Run(dir, nil, "init", "--object-format=sha1"); err != nil {
+			templateRepoErr = fmt.Errorf("git init: %w", err)
+			return
+		}
+		cfgPath := filepath.Join(dir, ".git", "config")
+		f, err := os.OpenFile(cfgPath, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			templateRepoErr = fmt.Errorf("open git config: %w", err)
+			return
+		}
+		if _, err := f.WriteString("\n[user]\n\tname = Test User\n\temail = test@example.org\n"); err != nil {
+			//nolint:errcheck // best-effort close on error
+			_ = f.Close()
+			templateRepoErr = fmt.Errorf("write git config: %w", err)
+			return
+		}
+		if err := f.Close(); err != nil {
+			templateRepoErr = fmt.Errorf("close git config: %w", err)
+			return
+		}
+		var stdout, stderr bytes.Buffer
+		app := &App{
+			WorkDir: dir,
+			Stdin:   strings.NewReader(""),
+			Stdout:  &stdout,
+			Stderr:  &stderr,
+		}
+		if code := app.Run([]string{"init", "--json"}); code != 0 {
+			templateRepoErr = fmt.Errorf("shall init failed (%d): stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+			return
+		}
+		templateRepoDir = dir
+	})
+	return templateRepoDir, templateRepoErr
+}
+
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0755)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode().Perm())
+	})
+}
+
 func initTestRepo(t *testing.T) string {
 	t.Helper()
+	tmpl, err := ensureTemplateRepo()
+	if err != nil {
+		t.Fatalf("init template repo: %v", err)
+	}
 	dir := t.TempDir()
-	// Pre-init empty git repo with user config so commit works in isolated CI environments
-	if _, err := gitx.Run(dir, nil, "init", "--object-format=sha1"); err != nil {
-		t.Fatalf("git init: %v", err)
+	if err := copyTree(tmpl, dir); err != nil {
+		t.Fatalf("copy template repo: %v", err)
 	}
-	setupGitConfig(t, dir)
-	code, out, errOut := runCLI(t, dir, "", "init", "--json")
-	if code != 0 {
-		t.Fatalf("shall init failed (%d): stdout=%s stderr=%s", code, out, errOut)
-	}
-	validateJSONSchema(t, "init", []byte(out))
 	return dir
 }
 

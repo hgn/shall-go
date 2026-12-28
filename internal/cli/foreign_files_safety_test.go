@@ -99,6 +99,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 	// Case 1: plumbing merge fails due to link cycle (ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611)
 	t.Run("link-cycle", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)
 		idX := newID(t, dir, "X")
@@ -129,6 +130,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 	// Case 2: plumbing merge fails due to non-Shall file conflict (qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221)
 	t.Run("non-shall-conflict", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)
 		if err := os.WriteFile(filepath.Join(dir, "other.txt"), []byte("base\n"), 0644); err != nil {
@@ -171,6 +173,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 	// Case 3: plumbing merge fails due to unsound history (pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57)
 	t.Run("unsound-history", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)
 		idX := newID(t, dir, "X")
@@ -212,6 +215,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 	// Case 4: shall sync fails due to link cycle and preserves foreign files
 	t.Run("sync-link-cycle", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "remote.git")
 		mustGit(t, "", "init", "--bare", bare)
 
@@ -260,6 +264,7 @@ func TestFailedMergePreservesForeignFiles(t *testing.T) {
 
 	// Case 5: successful 3-way merge also preserves staged, unstaged, and untracked foreign files
 	t.Run("successful-merge-preserves-foreign-files", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		setupForeignFiles(t, dir)
 		newID(t, dir, "Base")

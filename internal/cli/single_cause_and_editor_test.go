@@ -58,6 +58,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 1a. Unknown key in requirement.toml (even with attachment) -> exactly 1 format error
 	t.Run("unknown-key-in-requirement-toml", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Hello")
 		attFile := filepath.Join(t.TempDir(), "a.txt")
@@ -76,6 +77,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 1b. Invalid TOML in requirement.toml (even with attachment) -> exactly 1 format error
 	t.Run("invalid-toml-in-requirement-toml", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Hello")
 		attFile := filepath.Join(t.TempDir(), "a.txt")
@@ -93,6 +95,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 1c. Unnormalized string (NFD) in requirement.toml (even with attachment) -> exactly 1 format error
 	t.Run("unnormalized-string-in-requirement-toml", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Hello")
 		attFile := filepath.Join(t.TempDir(), "a.txt")
@@ -113,6 +116,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 2. Duplicate link in requirement.toml -> only link-duplicate (no log-replay)
 	t.Run("duplicate-link", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id1 := newReq(t, dir, "One")
 		id2 := newReq(t, dir, "Two")
@@ -142,6 +146,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 3. Edited content in requirement.toml -> only log-replay (no version-missing)
 	t.Run("edited-content", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Original text")
 		p := filepath.Join(dir, "requirements", id, "requirement.toml")
@@ -156,6 +161,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 4. Wrong file in attachments/ (wrong content for hash, or unexpected filename) -> only 1 error
 	t.Run("wrong-attachment-file", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "With att")
 		attFile := filepath.Join(t.TempDir(), "spec.txt")
@@ -194,6 +200,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 5. Wrong date in log.toml -> only format (no snapshot-ref)
 	t.Run("wrong-date-in-log", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Snap req")
 		if code, out, errOut := runCLI(t, dir, "", "snapshot", "new", "--name", "s1", "--json"); code != 0 {
@@ -217,6 +224,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 
 	// 6. Missing requirement referenced by multiple snapshots -> not reported once per snapshot
 	t.Run("missing-requirement-multiple-snapshots", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		id := newReq(t, dir, "Will vanish")
 		if code, out, errOut := runCLI(t, dir, "", "snapshot", "new", "--name", "s1", "--json"); code != 0 {
@@ -248,6 +256,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 func TestDefaultCommitMessages4797c699(t *testing.T) {
 	t.Parallel()
 	t.Run("field-add-includes-options", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		code, out, errOut := runCLI(t, dir, "", "field", "add", "x-prio", "--type", "integer", "--default", "1", "--content", "--json")
 		if code != 0 {
@@ -266,6 +275,7 @@ func TestDefaultCommitMessages4797c699(t *testing.T) {
 	})
 
 	t.Run("recover-no-invented-commit-id", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		if code, out, errOut := runCLI(t, dir, "", "new", "--text", "Good", "-m", "add", "--json"); code != 0 {
 			t.Fatalf("new failed: %d %s %s", code, out, errOut)
@@ -422,6 +432,7 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 // Checks:
 // - gjkgyypxmvgyzsxk:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2
 func TestPerf1000Requirements0230ee6d(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	const n = 1000
 	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

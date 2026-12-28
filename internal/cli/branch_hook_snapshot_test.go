@@ -21,6 +21,7 @@ func TestClarificationsD69E(t *testing.T) {
 	t.Parallel()
 	// 1. xptskngzxmppmhyy: plumbing branch refuses a name starting with origin/
 	t.Run("plumbing-branch-refuses-origin-prefix", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		code, out, _ := runCLI(t, dir, "", "plumbing", "branch", "origin/feature", "--json")
 		if code != 2 {
@@ -31,6 +32,7 @@ func TestClarificationsD69E(t *testing.T) {
 
 	// 2. ptjrhvztzjxtrynx: default merge commit message for plumbing merge starts with "plumbing merge <branch>"
 	t.Run("plumbing-merge-default-commit-message", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		origBranch := mustCurrentBranch(t, dir)
 		runCLI(t, dir, "", "new", "--text", "Base req", "-m", "base")
@@ -54,6 +56,7 @@ func TestClarificationsD69E(t *testing.T) {
 
 	// 3. ptvmgkwgjvqyjnqp: branches fetched by Git count just like branches fetched by shall
 	t.Run("git-fetched-branch-works-in-diff-and-merge", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		if _, err := gitx.Run("", nil, "init", "--bare", bare); err != nil {
 			t.Fatalf("init bare: %v", err)
@@ -97,6 +100,7 @@ func TestClarificationsD69E(t *testing.T) {
 
 	// 4. rjvkpwzpzzrrvvvy: shall init in existing Shall repo renews outdated Git hooks without changing files or committing
 	t.Run("init-in-existing-repo-renews-outdated-hooks", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		headBefore := mustHeadCommit(t, dir)
 		hookPath := filepath.Join(dir, ".git", "hooks", "pre-commit")
@@ -125,6 +129,7 @@ func TestClarificationsD69E(t *testing.T) {
 
 	// 5. xqxxgjxqthgprgxy: all commands look for snapshots in the checked-out commit (HEAD), not uncommitted working tree
 	t.Run("snapshots-looked-up-in-head-commit", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Snap req", "-m", "add", "--json")
 		var nr struct {
@@ -174,6 +179,7 @@ func TestClarificationsD69E(t *testing.T) {
 
 	// 6. yjvwjkypxzzrnzpq: shall term reports errors of damaged partner terms and still succeeds
 	t.Run("term-reports-damaged-partner-term-errors", func(t *testing.T) {
+		t.Parallel()
 		partner := initTestRepo(t)
 		runCLI(t, partner, "", "term", "add", "PartnerTerm", "--description", "From partner.", "-m", "add")
 		// Corrupt the partner's term file with an unknown key and commit with --no-verify

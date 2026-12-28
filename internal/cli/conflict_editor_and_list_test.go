@@ -2,11 +2,15 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hgn/shall-go/internal/core"
 )
 
 // Checks:
@@ -226,14 +230,80 @@ exit 0
 // - mtxmnwqpnpjjnsmv:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1
 func TestCheckHistoryPerformance(t *testing.T) {
 	t.Parallel()
-	dir := initTestRepo(t)
-	// Create 40 commits adding requirements
-	for i := 0; i < 40; i++ {
-		code, out, errOut := runCLI(t, dir, "", "new", "--text", "Perf req", "-m", "add", "--json")
-		if code != 0 {
-			t.Fatalf("new %d failed: %d %s %s", i, code, out, errOut)
-		}
+	dir := t.TempDir()
+	mustGit(t, dir, "init", "--object-format=sha1", "-b", "main")
+	setupGitConfig(t, dir)
+
+	const numCommits = 40
+	cfgBytes := []byte("spec-version = \"0.1\"\n")
+	gaBytes := []byte("* -text\n")
+	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	author := "Perf Tester <perf@example.com>"
+
+	var fi bytes.Buffer
+	writeInline := func(path string, data []byte) {
+		fmt.Fprintf(&fi, "M 100644 inline %s\ndata %d\n", path, len(data))
+		fi.Write(data)
+		fi.WriteByte('\n')
 	}
+	fmt.Fprintf(&fi, "commit refs/heads/main\nmark :1\ncommitter %s %d +0000\ndata 4\ninit\n", author, baseTime.Unix())
+	writeInline("shall.toml", cfgBytes)
+	writeInline("shall.index", nil)
+	writeInline(".gitattributes", gaBytes)
+
+	idxEntries := make([]core.IndexEntry, 0, numCommits)
+	for i := range numCommits {
+		var idBuf [16]byte
+		v := uint64(i + 1)
+		for j := 15; j >= 0; j-- {
+			idBuf[j] = core.IDAlphabet[v&0xf]
+			v >>= 4
+		}
+		id := string(idBuf[:])
+		dt := baseTime.Add(time.Duration(i+1) * time.Second)
+		req := &core.Requirement{
+			ID:      id,
+			Status:  core.StatusActive,
+			Content: core.Content{Text: fmt.Sprintf("Perf req %d", i)},
+		}
+		ver, err := req.Content.Version()
+		if err != nil {
+			t.Fatalf("Version: %v", err)
+		}
+		entry := core.LogEntry{
+			Prev:    []string{},
+			Version: ver,
+			Date:    dt,
+			Author:  author,
+			Message: "add",
+			Set: map[string]any{
+				"status":    core.StatusActive,
+				"group":     []string{},
+				"labels":    []string{},
+				"rationale": "",
+			},
+		}
+		eid, err := entry.ComputeID()
+		if err != nil {
+			t.Fatalf("ComputeID: %v", err)
+		}
+		entry.ID = eid
+		idxEntries = append(idxEntries, core.IndexEntry{ID: id, Head: eid})
+
+		mark := i + 2
+		fmt.Fprintf(&fi, "commit refs/heads/main\nmark :%d\ncommitter %s %d +0000\ndata 3\nadd\nfrom :%d\n", mark, author, dt.Unix(), mark-1)
+		writeInline("requirements/"+id+"/requirement.toml", core.FormatRequirementTOML(req))
+		writeInline("requirements/"+id+"/log.toml", core.FormatLogTOML([]core.LogEntry{entry}))
+		writeInline("shall.index", core.FormatIndex(idxEntries))
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "fast-import", "--quiet")
+	cmd.Dir = dir
+	cmd.Stdin = &fi
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git fast-import: %v\n%s", err, string(out))
+	}
+	mustGit(t, dir, "checkout", "-f", "main")
+
 	start := time.Now()
 	code, out, errOut := runCLI(t, dir, "", "check", "--history", "--json")
 	elapsed := time.Since(start)

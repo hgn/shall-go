@@ -20,6 +20,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 	t.Parallel()
 	// 1. szjvjtjpkryjmryg:3e2b61b7c8f2af00a76e82d577a546d860d8ebfabfbfd6e4d520285b7fea4448: write command commits ONLY Shall files, leaving staged/unstaged/untracked foreign files untouched
 	t.Run("write-command-preserves-staged-foreign-file", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		mustWriteFile(t, filepath.Join(dir, "README.md"), []byte("v1\n"), 0644)
 		mustGit(t, dir, "add", "README.md")
@@ -52,6 +53,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 
 	// 2. strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a: invalid input -> only message (no errors); repo error (removing used group/label) -> includes errors
 	t.Run("error-json-input-vs-repo-errors", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "group", "add", "g1")
 		runCLI(t, dir, "", "label", "add", "l1")
@@ -90,6 +92,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 
 	// 3. ksgvygwyvmjgrgqp:e5c08b2f13ed1596041c1a38205bfb6bd98b060208b173bfcb52e69250627b3a: omitted names and finding IDs are sorted ascending in JSON
 	t.Run("sorted-omitted-and-finding-ids", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		_, out1, _ := runCLI(t, dir, "", "new", "--text", "Req 1", "--rationale", "why", "-m", "add", "--json")
 		var r1 struct {
@@ -138,6 +141,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 
 	// 4. mvrqrknvrykvzmzh:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174: clone and plumbing fetch do not output sync-needed
 	t.Run("clone-and-plumbing-fetch-no-sync-needed", func(t *testing.T) {
+		t.Parallel()
 		bare := filepath.Join(t.TempDir(), "remote.git")
 		mustGit(t, "", "init", "--bare", bare)
 		src := initTestRepo(t)
@@ -169,6 +173,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 
 	// 5. nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b: check --history does NOT report history error if HEAD only has its own integrity error
 	t.Run("history-no-duplicate-error-when-head-invalid", func(t *testing.T) {
+		t.Parallel()
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "new", "--text", "Valid", "-m", "add")
 		// Break .gitattributes in a commit (nothing missing from ancestors!)

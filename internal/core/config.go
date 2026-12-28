@@ -48,11 +48,9 @@ func DefaultConfig() *Config {
 // ParseConfig parses and validates shall.toml bytes.
 func ParseConfig(data []byte) (*Config, error) {
 	var raw map[string]any
-	md, err := toml.Decode(string(data), &raw)
-	if err != nil {
+	if _, err := toml.Decode(string(data), &raw); err != nil {
 		return nil, fmt.Errorf("invalid TOML in shall.toml: %w", err)
 	}
-	_ = md
 
 	for k := range raw {
 		switch k {
@@ -62,12 +60,11 @@ func ParseConfig(data []byte) (*Config, error) {
 		}
 	}
 
-	svRaw, ok := raw["spec-version"]
+	sv, ok := raw["spec-version"].(string)
 	if !ok {
-		return nil, errors.New("missing required key spec-version in shall.toml")
-	}
-	sv, ok := svRaw.(string)
-	if !ok {
+		if _, exists := raw["spec-version"]; !exists {
+			return nil, errors.New("missing required key spec-version in shall.toml")
+		}
 		return nil, errors.New("spec-version must be a string")
 	}
 	if !IsNormalizedString(sv) {
@@ -78,174 +75,213 @@ func ParseConfig(data []byte) (*Config, error) {
 		SpecVersion: sv,
 		Fields:      map[string]FieldDecl{},
 	}
-
 	if sv != SpecVersion {
-		// Caller checks ErrUnknownSpecVersion when needed
 		return cfg, &UnknownSpecVersionError{Version: sv}
 	}
 
-	// groups
 	if gRaw, ok := raw["groups"]; ok {
-		gSlice, ok := gRaw.([]any)
-		if !ok {
-			return nil, errors.New("groups must be a list of lists of strings")
+		groups, err := parseConfigGroups(gRaw)
+		if err != nil {
+			return nil, err
 		}
-		seen := make(map[string]bool)
-		for _, item := range gSlice {
-			pathSlice, ok := item.([]any)
-			if !ok || len(pathSlice) == 0 {
-				return nil, errors.New("each group in groups must be a non-empty list of strings")
-			}
-			path := make([]string, len(pathSlice))
-			for i, seg := range pathSlice {
-				s, ok := seg.(string)
-				if !ok || !IsNormalizedString(s) || !IsValidName(s) {
-					return nil, fmt.Errorf("invalid group segment %v", seg)
-				}
-				path[i] = s
-			}
-			key := FormatGroupPath(path)
-			if seen[key] {
-				return nil, fmt.Errorf("duplicate group %q in shall.toml", key)
-			}
-			seen[key] = true
-			cfg.Groups = append(cfg.Groups, path)
-		}
-		// Check every parent of a declared group is declared too (wnkhxztgnhrqrswt:7dd8c0746c4a441341820cd9d4b5808ca1da271300a18e4aeccc73e863757d3b).
-		for _, path := range cfg.Groups {
-			for i := 1; i < len(path); i++ {
-				parentKey := FormatGroupPath(path[:i])
-				if !seen[parentKey] {
-					return nil, fmt.Errorf("group %q is missing parent %q", FormatGroupPath(path), parentKey)
-				}
-			}
-		}
+		cfg.Groups = groups
 	}
-
-	// labels
 	if lRaw, ok := raw["labels"]; ok {
-		lSlice, ok := lRaw.([]any)
-		if !ok {
-			return nil, errors.New("labels must be a list of strings")
+		labels, err := parseConfigLabels(lRaw)
+		if err != nil {
+			return nil, err
 		}
-		seen := make(map[string]bool)
-		for _, item := range lSlice {
-			s, ok := item.(string)
-			if !ok || !IsNormalizedString(s) || !IsValidName(s) {
-				return nil, fmt.Errorf("invalid label %v", item)
-			}
-			if seen[s] {
-				return nil, fmt.Errorf("duplicate label %q in shall.toml", s)
-			}
-			seen[s] = true
-			cfg.Labels = append(cfg.Labels, s)
-		}
+		cfg.Labels = labels
 	}
-
-	// field
 	if fRaw, ok := raw["field"]; ok {
-		fMap, ok := fRaw.(map[string]any)
-		if !ok {
-			return nil, errors.New("field must be a table")
-		}
-		for name, declRaw := range fMap {
-			if !IsNormalizedString(name) || !IsValidCustomFieldName(name) {
-				return nil, fmt.Errorf("invalid custom field name %q", name)
-			}
-			dm, ok := declRaw.(map[string]any)
-			if !ok {
-				return nil, fmt.Errorf("field.%s must be a table", name)
-			}
-			for dk := range dm {
-				switch dk {
-				case "type", "default", "content", "retired":
-				default:
-					return nil, fmt.Errorf("unknown key %q in field.%s", dk, name)
-				}
-			}
-			tVal, ok := dm["type"].(string)
-			if !ok || (tVal != "string" && tVal != "integer" && tVal != "boolean") {
-				return nil, fmt.Errorf("field.%s: invalid type %v", name, dm["type"])
-			}
-			defVal, ok := dm["default"]
-			if !ok {
-				return nil, fmt.Errorf("field.%s: missing default", name)
-			}
-			if err := ValidateFieldValue(tVal, defVal); err != nil {
-				return nil, fmt.Errorf("field.%s default: %w", name, err)
-			}
-			cVal, ok := dm["content"].(bool)
-			if !ok {
-				return nil, fmt.Errorf("field.%s: content must be a boolean", name)
-			}
-			var rVal bool
-			if rRaw, exists := dm["retired"]; exists {
-				rb, ok := rRaw.(bool)
-				if !ok {
-					return nil, fmt.Errorf("field.%s: retired must be a boolean", name)
-				}
-				rVal = rb
-			}
-			cfg.Fields[name] = FieldDecl{
-				Type:    tVal,
-				Default: defVal,
-				Content: cVal,
-				Retired: rVal,
-			}
+		if err := parseConfigFields(fRaw, cfg.Fields); err != nil {
+			return nil, err
 		}
 	}
-
-	// remote
 	if rRaw, ok := raw["remote"]; ok {
-		rSlice, ok := rRaw.([]map[string]any)
-		if !ok {
-			// BurntSushi/toml decodes array of tables as []map[string]any, or inline array as []any
-			anySlice, ok2 := rRaw.([]any)
-			if !ok2 {
-				return nil, errors.New("remote must be a list of tables")
-			}
-			for _, it := range anySlice {
-				m, ok3 := it.(map[string]any)
-				if !ok3 {
-					return nil, errors.New("each remote must be a table")
-				}
-				rSlice = append(rSlice, m)
-			}
+		remotes, err := parseConfigRemotes(rRaw)
+		if err != nil {
+			return nil, err
 		}
-		seen := make(map[string]bool)
-		for _, rm := range rSlice {
-			for rk := range rm {
-				switch rk {
-				case "name", "url", "commit":
-				default:
-					return nil, fmt.Errorf("unknown key %q in remote", rk)
-				}
-			}
-			name, ok := rm["name"].(string)
-			if !ok || !IsNormalizedString(name) || !IsValidName(name) {
-				return nil, fmt.Errorf("invalid remote name %v", rm["name"])
-			}
-			if seen[name] {
-				return nil, fmt.Errorf("duplicate remote name %q", name)
-			}
-			seen[name] = true
-			url, ok := rm["url"].(string)
-			if !ok || url == "" || !IsNormalizedString(url) {
-				return nil, fmt.Errorf("invalid remote url for %q", name)
-			}
-			commit, ok := rm["commit"].(string)
-			if !ok || !IsNormalizedString(commit) || !IsValidCommit(commit) {
-				return nil, fmt.Errorf("invalid remote commit for %q", name)
-			}
-			cfg.Remotes = append(cfg.Remotes, RemoteDecl{
-				Name:   name,
-				URL:    url,
-				Commit: commit,
-			})
-		}
+		cfg.Remotes = remotes
 	}
 
 	return cfg, nil
+}
+
+func parseConfigGroups(gRaw any) ([][]string, error) {
+	gSlice, ok := gRaw.([]any)
+	if !ok {
+		return nil, errors.New("groups must be a list of lists of strings")
+	}
+	var groups [][]string
+	seen := make(map[string]bool)
+	for _, item := range gSlice {
+		pathSlice, ok := item.([]any)
+		if !ok || len(pathSlice) == 0 {
+			return nil, errors.New("each group in groups must be a non-empty list of strings")
+		}
+		path := make([]string, len(pathSlice))
+		for i, seg := range pathSlice {
+			s, ok := seg.(string)
+			if !ok || !IsNormalizedString(s) || !IsValidName(s) {
+				return nil, fmt.Errorf("invalid group segment %v", seg)
+			}
+			path[i] = s
+		}
+		key := FormatGroupPath(path)
+		if seen[key] {
+			return nil, fmt.Errorf("duplicate group %q in shall.toml", key)
+		}
+		seen[key] = true
+		groups = append(groups, path)
+	}
+	// Check every parent of a declared group is declared too (wnkhxztgnhrqrswt:7dd8c0746c4a441341820cd9d4b5808ca1da271300a18e4aeccc73e863757d3b).
+	for _, path := range groups {
+		for i := 1; i < len(path); i++ {
+			parentKey := FormatGroupPath(path[:i])
+			if !seen[parentKey] {
+				return nil, fmt.Errorf("group %q is missing parent %q", FormatGroupPath(path), parentKey)
+			}
+		}
+	}
+	return groups, nil
+}
+
+func parseConfigLabels(lRaw any) ([]string, error) {
+	lSlice, ok := lRaw.([]any)
+	if !ok {
+		return nil, errors.New("labels must be a list of strings")
+	}
+	var labels []string
+	seen := make(map[string]bool)
+	for _, item := range lSlice {
+		s, ok := item.(string)
+		if !ok || !IsNormalizedString(s) || !IsValidName(s) {
+			return nil, fmt.Errorf("invalid label %v", item)
+		}
+		if seen[s] {
+			return nil, fmt.Errorf("duplicate label %q in shall.toml", s)
+		}
+		seen[s] = true
+		labels = append(labels, s)
+	}
+	return labels, nil
+}
+
+func parseConfigFields(fRaw any, dst map[string]FieldDecl) error {
+	fMap, ok := fRaw.(map[string]any)
+	if !ok {
+		return errors.New("field must be a table")
+	}
+	for name, declRaw := range fMap {
+		decl, err := parseSingleFieldDecl(name, declRaw)
+		if err != nil {
+			return err
+		}
+		dst[name] = decl
+	}
+	return nil
+}
+
+func parseSingleFieldDecl(name string, declRaw any) (FieldDecl, error) {
+	if !IsNormalizedString(name) || !IsValidCustomFieldName(name) {
+		return FieldDecl{}, fmt.Errorf("invalid custom field name %q", name)
+	}
+	dm, ok := declRaw.(map[string]any)
+	if !ok {
+		return FieldDecl{}, fmt.Errorf("field.%s must be a table", name)
+	}
+	for dk := range dm {
+		switch dk {
+		case "type", "default", "content", "retired":
+		default:
+			return FieldDecl{}, fmt.Errorf("unknown key %q in field.%s", dk, name)
+		}
+	}
+	tVal, ok := dm["type"].(string)
+	if !ok || (tVal != "string" && tVal != "integer" && tVal != "boolean") {
+		return FieldDecl{}, fmt.Errorf("field.%s: invalid type %v", name, dm["type"])
+	}
+	defVal, ok := dm["default"]
+	if !ok {
+		return FieldDecl{}, fmt.Errorf("field.%s: missing default", name)
+	}
+	if err := ValidateFieldValue(tVal, defVal); err != nil {
+		return FieldDecl{}, fmt.Errorf("field.%s default: %w", name, err)
+	}
+	cVal, ok := dm["content"].(bool)
+	if !ok {
+		return FieldDecl{}, fmt.Errorf("field.%s: content must be a boolean", name)
+	}
+	var rVal bool
+	if rRaw, exists := dm["retired"]; exists {
+		rb, ok := rRaw.(bool)
+		if !ok {
+			return FieldDecl{}, fmt.Errorf("field.%s: retired must be a boolean", name)
+		}
+		rVal = rb
+	}
+	return FieldDecl{
+		Type:    tVal,
+		Default: defVal,
+		Content: cVal,
+		Retired: rVal,
+	}, nil
+}
+
+func parseConfigRemotes(rRaw any) ([]RemoteDecl, error) {
+	rSlice, ok := rRaw.([]map[string]any)
+	if !ok {
+		anySlice, ok2 := rRaw.([]any)
+		if !ok2 {
+			return nil, errors.New("remote must be a list of tables")
+		}
+		for _, it := range anySlice {
+			m, ok3 := it.(map[string]any)
+			if !ok3 {
+				return nil, errors.New("each remote must be a table")
+			}
+			rSlice = append(rSlice, m)
+		}
+	}
+	var remotes []RemoteDecl
+	seen := make(map[string]bool)
+	for _, rm := range rSlice {
+		decl, err := parseSingleRemoteDecl(rm, seen)
+		if err != nil {
+			return nil, err
+		}
+		remotes = append(remotes, decl)
+	}
+	return remotes, nil
+}
+
+func parseSingleRemoteDecl(rm map[string]any, seen map[string]bool) (RemoteDecl, error) {
+	for rk := range rm {
+		switch rk {
+		case "name", "url", "commit":
+		default:
+			return RemoteDecl{}, fmt.Errorf("unknown key %q in remote", rk)
+		}
+	}
+	name, ok := rm["name"].(string)
+	if !ok || !IsNormalizedString(name) || !IsValidName(name) {
+		return RemoteDecl{}, fmt.Errorf("invalid remote name %v", rm["name"])
+	}
+	if seen[name] {
+		return RemoteDecl{}, fmt.Errorf("duplicate remote name %q", name)
+	}
+	seen[name] = true
+	url, ok := rm["url"].(string)
+	if !ok || url == "" || !IsNormalizedString(url) {
+		return RemoteDecl{}, fmt.Errorf("invalid remote url for %q", name)
+	}
+	commit, ok := rm["commit"].(string)
+	if !ok || !IsNormalizedString(commit) || !IsValidCommit(commit) {
+		return RemoteDecl{}, fmt.Errorf("invalid remote commit for %q", name)
+	}
+	return RemoteDecl{Name: name, URL: url, Commit: commit}, nil
 }
 
 // UnknownSpecVersionError is returned when spec-version is not supported.

@@ -150,105 +150,103 @@ func parseLogEntry(m map[string]any) (LogEntry, error) {
 	if !ok || !IsNormalizedString(id) || !IsValidHash(id) {
 		return LogEntry{}, errors.New("invalid or missing id")
 	}
-
-	prevRaw, ok := m["prev"]
-	if !ok {
-		return LogEntry{}, errors.New("missing prev")
+	prev, err := parseLogPrev(m["prev"])
+	if err != nil {
+		return LogEntry{}, err
 	}
-	prevSlice, ok := prevRaw.([]any)
-	if !ok || len(prevSlice) > 2 {
-		return LogEntry{}, errors.New("prev must be a list of 0 to 2 hashes")
-	}
-	prev := make([]string, len(prevSlice))
-	for i, p := range prevSlice {
-		ps, ok := p.(string)
-		if !ok || !IsNormalizedString(ps) || !IsValidHash(ps) {
-			return LogEntry{}, fmt.Errorf("invalid prev hash %v", p)
-		}
-		prev[i] = ps
-	}
-	if len(prev) == 2 && prev[0] == prev[1] {
-		return LogEntry{}, errors.New("prev must not contain duplicate entries")
-	}
-
 	ver, ok := m["version"].(string)
 	if !ok || !IsNormalizedString(ver) || !IsValidHash(ver) {
 		return LogEntry{}, errors.New("invalid or missing version")
 	}
-
 	dt, ok := m["date"].(time.Time)
 	if !ok || !IsValidUTCWholeSecond(dt) {
 		return LogEntry{}, errors.New("date must be a UTC TOML datetime with whole seconds")
 	}
-
 	author, ok := m["author"].(string)
 	if !ok || author == "" || !IsNormalizedString(author) {
 		return LogEntry{}, errors.New("invalid or missing author")
 	}
-
 	msg, ok := m["message"].(string)
 	if !ok || msg == "" || !IsNormalizedString(msg) {
 		return LogEntry{}, errors.New("invalid or missing message")
 	}
 
-	var agent string
+	entry := LogEntry{
+		ID:      id,
+		Prev:    prev,
+		Version: ver,
+		Date:    dt.UTC(),
+		Author:  author,
+		Message: msg,
+	}
+	if err := parseLogOptionalFields(m, &entry); err != nil {
+		return LogEntry{}, err
+	}
+	return entry, nil
+}
+
+func parseLogPrev(prevRaw any) ([]string, error) {
+	if prevRaw == nil {
+		return nil, errors.New("missing prev")
+	}
+	prevSlice, ok := prevRaw.([]any)
+	if !ok || len(prevSlice) > 2 {
+		return nil, errors.New("prev must be a list of 0 to 2 hashes")
+	}
+	prev := make([]string, len(prevSlice))
+	for i, p := range prevSlice {
+		ps, ok := p.(string)
+		if !ok || !IsNormalizedString(ps) || !IsValidHash(ps) {
+			return nil, fmt.Errorf("invalid prev hash %v", p)
+		}
+		prev[i] = ps
+	}
+	if len(prev) == 2 && prev[0] == prev[1] {
+		return nil, errors.New("prev must not contain duplicate entries")
+	}
+	return prev, nil
+}
+
+func parseLogOptionalFields(m map[string]any, entry *LogEntry) error {
 	if agRaw, exists := m["agent"]; exists {
 		ag, ok := agRaw.(string)
 		if !ok || ag == "" || !IsNormalizedString(ag) {
-			return LogEntry{}, errors.New("agent must be a non-empty normalized string")
+			return errors.New("agent must be a non-empty normalized string")
 		}
-		agent = ag
+		entry.Agent = ag
 	}
-
-	var linkAdd []string
 	if laRaw, exists := m["link-add"]; exists {
 		la, err := parseLogLinks(laRaw)
 		if err != nil {
-			return LogEntry{}, fmt.Errorf("link-add: %w", err)
+			return fmt.Errorf("link-add: %w", err)
 		}
 		if len(la) == 0 {
-			return LogEntry{}, errors.New("link-add must not be empty when present")
+			return errors.New("link-add must not be empty when present")
 		}
-		linkAdd = la
+		entry.LinkAdd = la
 	}
-
-	var linkRemove []string
 	if lrRaw, exists := m["link-remove"]; exists {
 		lr, err := parseLogLinks(lrRaw)
 		if err != nil {
-			return LogEntry{}, fmt.Errorf("link-remove: %w", err)
+			return fmt.Errorf("link-remove: %w", err)
 		}
 		if len(lr) == 0 {
-			return LogEntry{}, errors.New("link-remove must not be empty when present")
+			return errors.New("link-remove must not be empty when present")
 		}
-		linkRemove = lr
+		entry.LinkRemove = lr
 	}
-
-	var set map[string]any
 	if sRaw, exists := m["set"]; exists {
 		sm, ok := sRaw.(map[string]any)
 		if !ok || len(sm) == 0 {
-			return LogEntry{}, errors.New("set must be a non-empty table when present")
+			return errors.New("set must be a non-empty table when present")
 		}
 		parsedSet, err := parseLogSet(sm)
 		if err != nil {
-			return LogEntry{}, fmt.Errorf("set: %w", err)
+			return fmt.Errorf("set: %w", err)
 		}
-		set = parsedSet
+		entry.Set = parsedSet
 	}
-
-	return LogEntry{
-		ID:         id,
-		Prev:       prev,
-		Version:    ver,
-		Date:       dt.UTC(),
-		Author:     author,
-		Agent:      agent,
-		Message:    msg,
-		LinkAdd:    linkAdd,
-		LinkRemove: linkRemove,
-		Set:        set,
-	}, nil
+	return nil
 }
 
 func parseLogLinks(raw any) ([]string, error) {
@@ -287,69 +285,69 @@ func ParseLinkText(s string) (Link, error) {
 func parseLogSet(m map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		switch k {
-		case "status":
-			s, ok := v.(string)
-			if !ok || !IsNormalizedString(s) || !IsValidStatus(s) {
-				return nil, fmt.Errorf("invalid status %v", v)
-			}
-			out[k] = s
-		case "group":
-			sl, ok := v.([]any)
-			if !ok {
-				return nil, errors.New("group must be a list of strings")
-			}
-			gs := make([]string, len(sl))
-			for i, seg := range sl {
-				s, ok := seg.(string)
-				if !ok || !IsNormalizedString(s) || !IsValidName(s) {
-					return nil, fmt.Errorf("invalid group segment %v", seg)
-				}
-				gs[i] = s
-			}
-			out[k] = gs
-		case "labels":
-			sl, ok := v.([]any)
-			if !ok {
-				return nil, errors.New("labels must be a list of strings")
-			}
-			ls := make([]string, len(sl))
-			prev := ""
-			for i, item := range sl {
-				s, ok := item.(string)
-				if !ok || !IsNormalizedString(s) || !IsValidName(s) {
-					return nil, fmt.Errorf("invalid label %v", item)
-				}
-				if prev != "" && s <= prev {
-					return nil, fmt.Errorf("labels must be sorted and unique")
-				}
-				prev = s
-				ls[i] = s
-			}
-			out[k] = ls
-		case "rationale":
-			s, ok := v.(string)
-			if !ok || !IsNormalizedString(s) {
-				return nil, errors.New("rationale must be a normalized string")
-			}
-			out[k] = s
-		case "attachment":
-			atts, err := parseAttachments(v, false)
-			if err != nil {
-				return nil, fmt.Errorf("attachment: %w", err)
-			}
-			out[k] = atts
-		default:
-			if !IsValidCustomFieldName(k) {
-				return nil, fmt.Errorf("unknown key %q in set", k)
-			}
-			if err := validateRawCustomValue(k, v); err != nil {
-				return nil, err
-			}
-			out[k] = v
+		parsed, err := parseLogSetField(k, v)
+		if err != nil {
+			return nil, err
 		}
+		out[k] = parsed
 	}
 	return out, nil
+}
+
+func parseLogSetField(k string, v any) (any, error) {
+	switch k {
+	case "status":
+		s, ok := v.(string)
+		if !ok || !IsNormalizedString(s) || !IsValidStatus(s) {
+			return nil, fmt.Errorf("invalid status %v", v)
+		}
+		return s, nil
+	case "group":
+		return parseNameList(v, "group", false)
+	case "labels":
+		return parseNameList(v, "labels", true)
+	case "rationale":
+		s, ok := v.(string)
+		if !ok || !IsNormalizedString(s) {
+			return nil, errors.New("rationale must be a normalized string")
+		}
+		return s, nil
+	case "attachment":
+		atts, err := parseAttachments(v, false)
+		if err != nil {
+			return nil, fmt.Errorf("attachment: %w", err)
+		}
+		return atts, nil
+	default:
+		if !IsValidCustomFieldName(k) {
+			return nil, fmt.Errorf("unknown key %q in set", k)
+		}
+		if err := validateRawCustomValue(k, v); err != nil {
+			return nil, err
+		}
+		return v, nil
+	}
+}
+
+func parseNameList(raw any, field string, requireSorted bool) ([]string, error) {
+	sl, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s must be a list of strings", field)
+	}
+	res := make([]string, len(sl))
+	prev := ""
+	for i, item := range sl {
+		s, ok := item.(string)
+		if !ok || !IsNormalizedString(s) || !IsValidName(s) {
+			return nil, fmt.Errorf("invalid %s entry %v", field, item)
+		}
+		if requireSorted && prev != "" && s <= prev {
+			return nil, fmt.Errorf("%s must be sorted and unique", field)
+		}
+		prev = s
+		res[i] = s
+	}
+	return res, nil
 }
 
 // ValidateLogStructure checks DAG rules:
@@ -444,103 +442,112 @@ func ReplayLog(entries []LogEntry, targetEntryID string) (*ReplayedState, error)
 func ReplayAllEntries(entries []LogEntry) (map[string]*ReplayedState, error) {
 	states := make(map[string]*ReplayedState, len(entries))
 	for _, e := range entries {
-		var st *ReplayedState
-		if len(e.Prev) == 0 {
-			st = &ReplayedState{
-				Custom: map[string]any{},
-			}
-		} else {
-			prevSt, ok := states[e.Prev[0]]
-			if !ok {
-				return nil, fmt.Errorf("predecessor %s not replayed yet", e.Prev[0])
-			}
-			st = cloneReplayedState(prevSt)
+		st, err := replayLogEntry(states, e)
+		if err != nil {
+			return nil, err
 		}
-
-		// 1. Apply set
-		for k, v := range e.Set {
-			switch k {
-			case "status":
-				st.Status = v.(string)
-			case "group":
-				gs := v.([]string)
-				st.Group = append([]string(nil), gs...)
-			case "labels":
-				ls := v.([]string)
-				st.Labels = append([]string(nil), ls...)
-			case "rationale":
-				st.Rationale = v.(string)
-			case "attachment":
-				atts := v.([]Attachment)
-				if len(atts) == 0 {
-					st.Attachments = nil
-				} else {
-					st.Attachments = append([]Attachment(nil), atts...)
-				}
-			default:
-				if st.Custom == nil {
-					st.Custom = map[string]any{}
-				}
-				st.Custom[k] = v
-			}
-		}
-
-		// 2. Apply link-remove
-		linkSet := make(map[Link]bool, len(st.Links))
-		for _, l := range st.Links {
-			linkSet[l] = true
-		}
-		for _, ls := range e.LinkRemove {
-			l, err := ParseLinkText(ls)
-			if err != nil {
-				return nil, err
-			}
-			if !linkSet[l] {
-				return nil, fmt.Errorf("entry %s removes non-existent link %s", e.ID, ls)
-			}
-			delete(linkSet, l)
-		}
-
-		// 3. Apply link-add
-		for _, ls := range e.LinkAdd {
-			l, err := ParseLinkText(ls)
-			if err != nil {
-				return nil, err
-			}
-			if linkSet[l] {
-				return nil, fmt.Errorf("entry %s adds existing link %s", e.ID, ls)
-			}
-			linkSet[l] = true
-		}
-		st.Links = make([]Link, 0, len(linkSet))
-		for l := range linkSet {
-			st.Links = append(st.Links, l)
-		}
-		SortLinks(st.Links)
-
-		// 4. Apply version and date
-		st.Version = e.Version
-		st.Date = e.Date
-
-		// Verify first entry set required fields
-		if len(e.Prev) == 0 {
-			if st.Status == "" {
-				return nil, fmt.Errorf("first entry %s did not set status", e.ID)
-			}
-			if _, ok := e.Set["group"]; !ok {
-				return nil, fmt.Errorf("first entry %s did not set group", e.ID)
-			}
-			if _, ok := e.Set["labels"]; !ok {
-				return nil, fmt.Errorf("first entry %s did not set labels", e.ID)
-			}
-			if _, ok := e.Set["rationale"]; !ok {
-				return nil, fmt.Errorf("first entry %s did not set rationale", e.ID)
-			}
-		}
-
 		states[e.ID] = st
 	}
 	return states, nil
+}
+
+func replayLogEntry(states map[string]*ReplayedState, e LogEntry) (*ReplayedState, error) {
+	var st *ReplayedState
+	if len(e.Prev) == 0 {
+		st = &ReplayedState{Custom: map[string]any{}}
+	} else {
+		prevSt, ok := states[e.Prev[0]]
+		if !ok {
+			return nil, fmt.Errorf("predecessor %s not replayed yet", e.Prev[0])
+		}
+		st = cloneReplayedState(prevSt)
+	}
+
+	applyLogSetToState(st, e.Set)
+	if err := applyLogLinksToState(st, e); err != nil {
+		return nil, err
+	}
+	st.Version = e.Version
+	st.Date = e.Date
+
+	if len(e.Prev) == 0 {
+		if err := validateRootLogEntry(e, st); err != nil {
+			return nil, err
+		}
+	}
+	return st, nil
+}
+
+func applyLogSetToState(st *ReplayedState, set map[string]any) {
+	for k, v := range set {
+		switch k {
+		case "status":
+			st.Status = v.(string)
+		case "group":
+			st.Group = append([]string(nil), v.([]string)...)
+		case "labels":
+			st.Labels = append([]string(nil), v.([]string)...)
+		case "rationale":
+			st.Rationale = v.(string)
+		case "attachment":
+			atts := v.([]Attachment)
+			if len(atts) == 0 {
+				st.Attachments = nil
+			} else {
+				st.Attachments = append([]Attachment(nil), atts...)
+			}
+		default:
+			if st.Custom == nil {
+				st.Custom = map[string]any{}
+			}
+			st.Custom[k] = v
+		}
+	}
+}
+
+func applyLogLinksToState(st *ReplayedState, e LogEntry) error {
+	linkSet := make(map[Link]bool, len(st.Links))
+	for _, l := range st.Links {
+		linkSet[l] = true
+	}
+	for _, ls := range e.LinkRemove {
+		l, err := ParseLinkText(ls)
+		if err != nil {
+			return err
+		}
+		if !linkSet[l] {
+			return fmt.Errorf("entry %s removes non-existent link %s", e.ID, ls)
+		}
+		delete(linkSet, l)
+	}
+	for _, ls := range e.LinkAdd {
+		l, err := ParseLinkText(ls)
+		if err != nil {
+			return err
+		}
+		if linkSet[l] {
+			return fmt.Errorf("entry %s adds existing link %s", e.ID, ls)
+		}
+		linkSet[l] = true
+	}
+	st.Links = make([]Link, 0, len(linkSet))
+	for l := range linkSet {
+		st.Links = append(st.Links, l)
+	}
+	SortLinks(st.Links)
+	return nil
+}
+
+func validateRootLogEntry(e LogEntry, st *ReplayedState) error {
+	if st.Status == "" {
+		return fmt.Errorf("first entry %s did not set status", e.ID)
+	}
+	for _, reqKey := range []string{"group", "labels", "rationale"} {
+		if _, ok := e.Set[reqKey]; !ok {
+			return fmt.Errorf("first entry %s did not set %s", e.ID, reqKey)
+		}
+	}
+	return nil
 }
 
 func cloneReplayedState(st *ReplayedState) *ReplayedState {
@@ -625,64 +632,74 @@ func FormatLogTOML(entries []LogEntry) []byte {
 		if i > 0 {
 			buf.WriteByte('\n')
 		}
-		buf.WriteString("[[entry]]\n")
-		fmt.Fprintf(&buf, "id = %s\n", tomlQuoteString(e.ID))
-		fmt.Fprintf(&buf, "prev = %s\n", formatTOMLStringSlice(e.Prev))
-		fmt.Fprintf(&buf, "version = %s\n", tomlQuoteString(e.Version))
-		fmt.Fprintf(&buf, "date = %s\n", FormatUTCDate(e.Date))
-		fmt.Fprintf(&buf, "author = %s\n", tomlQuoteString(e.Author))
-		if e.Agent != "" {
-			fmt.Fprintf(&buf, "agent = %s\n", tomlQuoteString(e.Agent))
-		}
-		fmt.Fprintf(&buf, "message = %s\n", tomlQuoteString(e.Message))
-		if len(e.LinkAdd) > 0 {
-			la := append([]string(nil), e.LinkAdd...)
-			sort.Strings(la)
-			fmt.Fprintf(&buf, "link-add = %s\n", formatTOMLStringSlice(la))
-		}
-		if len(e.LinkRemove) > 0 {
-			lr := append([]string(nil), e.LinkRemove...)
-			sort.Strings(lr)
-			fmt.Fprintf(&buf, "link-remove = %s\n", formatTOMLStringSlice(lr))
-		}
-		if len(e.Set) > 0 {
-			buf.WriteString("\n[entry.set]\n")
-			// Order standard keys first, then custom fields sorted
-			order := []string{"status", "group", "labels", "rationale"}
-			written := map[string]bool{}
-			for _, k := range order {
-				if v, ok := e.Set[k]; ok {
-					fmt.Fprintf(&buf, "%s = %s\n", k, formatTOMLValue(v))
-					written[k] = true
-				}
-			}
-			var rest []string
-			for k := range e.Set {
-				if !written[k] && k != "attachment" {
-					rest = append(rest, k)
-				}
-			}
-			sort.Strings(rest)
-			for _, k := range rest {
-				fmt.Fprintf(&buf, "%s = %s\n", k, formatTOMLValue(e.Set[k]))
-			}
-			if aRaw, ok := e.Set["attachment"]; ok {
-				atts := aRaw.([]Attachment)
-				if len(atts) == 0 {
-					buf.WriteString("attachment = []\n")
-				} else {
-					sorted := append([]Attachment(nil), atts...)
-					SortAttachments(sorted)
-					for _, a := range sorted {
-						buf.WriteString("\n[[entry.set.attachment]]\n")
-						fmt.Fprintf(&buf, "name = %s\n", tomlQuoteString(a.Name))
-						fmt.Fprintf(&buf, "type = %s\n", tomlQuoteString(a.Type))
-						fmt.Fprintf(&buf, "hash = %s\n", tomlQuoteString(a.Hash))
-						fmt.Fprintf(&buf, "description = %s\n", tomlQuoteString(a.Description))
-					}
-				}
-			}
-		}
+		writeLogEntryTOML(&buf, e)
 	}
 	return buf.Bytes()
+}
+
+func writeLogEntryTOML(buf *bytes.Buffer, e LogEntry) {
+	buf.WriteString("[[entry]]\n")
+	fmt.Fprintf(buf, "id = %s\n", tomlQuoteString(e.ID))
+	fmt.Fprintf(buf, "prev = %s\n", formatTOMLStringSlice(e.Prev))
+	fmt.Fprintf(buf, "version = %s\n", tomlQuoteString(e.Version))
+	fmt.Fprintf(buf, "date = %s\n", FormatUTCDate(e.Date))
+	fmt.Fprintf(buf, "author = %s\n", tomlQuoteString(e.Author))
+	if e.Agent != "" {
+		fmt.Fprintf(buf, "agent = %s\n", tomlQuoteString(e.Agent))
+	}
+	fmt.Fprintf(buf, "message = %s\n", tomlQuoteString(e.Message))
+	if len(e.LinkAdd) > 0 {
+		la := append([]string(nil), e.LinkAdd...)
+		sort.Strings(la)
+		fmt.Fprintf(buf, "link-add = %s\n", formatTOMLStringSlice(la))
+	}
+	if len(e.LinkRemove) > 0 {
+		lr := append([]string(nil), e.LinkRemove...)
+		sort.Strings(lr)
+		fmt.Fprintf(buf, "link-remove = %s\n", formatTOMLStringSlice(lr))
+	}
+	if len(e.Set) > 0 {
+		writeLogSetTOML(buf, e.Set)
+	}
+}
+
+func writeLogSetTOML(buf *bytes.Buffer, set map[string]any) {
+	buf.WriteString("\n[entry.set]\n")
+	order := []string{"status", "group", "labels", "rationale"}
+	written := map[string]bool{}
+	for _, k := range order {
+		if v, ok := set[k]; ok {
+			fmt.Fprintf(buf, "%s = %s\n", k, formatTOMLValue(v))
+			written[k] = true
+		}
+	}
+	var rest []string
+	for k := range set {
+		if !written[k] && k != "attachment" {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	for _, k := range rest {
+		fmt.Fprintf(buf, "%s = %s\n", k, formatTOMLValue(set[k]))
+	}
+	if aRaw, ok := set["attachment"]; ok {
+		writeLogSetAttachmentsTOML(buf, aRaw.([]Attachment))
+	}
+}
+
+func writeLogSetAttachmentsTOML(buf *bytes.Buffer, atts []Attachment) {
+	if len(atts) == 0 {
+		buf.WriteString("attachment = []\n")
+		return
+	}
+	sorted := append([]Attachment(nil), atts...)
+	SortAttachments(sorted)
+	for _, a := range sorted {
+		buf.WriteString("\n[[entry.set.attachment]]\n")
+		fmt.Fprintf(buf, "name = %s\n", tomlQuoteString(a.Name))
+		fmt.Fprintf(buf, "type = %s\n", tomlQuoteString(a.Type))
+		fmt.Fprintf(buf, "hash = %s\n", tomlQuoteString(a.Hash))
+		fmt.Fprintf(buf, "description = %s\n", tomlQuoteString(a.Description))
+	}
 }

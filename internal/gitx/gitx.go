@@ -228,48 +228,62 @@ func ShallUncommittedFiles(dir string) ([]string, error) {
 // without touching non-Shall files, and returns any error encountered.
 // Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
 func RollbackShallFiles(dir string) error {
-	var errs []string
 	hasHead := HasCommits(dir)
-	inHead := map[string]bool{}
-	if hasHead {
-		args := append([]string{"ls-tree", "--name-only", "HEAD", "--"}, ShallPaths...)
-		out, err := Run(dir, nil, args...)
-		if err != nil {
-			return fmt.Errorf("rollback inspect HEAD: %w", err)
-		}
-		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-			if line != "" {
-				inHead[line] = true
-			}
-		}
+	inHead, err := shallPathsInHead(dir, hasHead)
+	if err != nil {
+		return err
 	}
+	var errs []string
 	for _, p := range ShallPaths {
-		if hasHead {
-			if _, err := Run(dir, nil, "reset", "-q", "HEAD", "--", p); err != nil {
-				// git reset returns 0 even if pathspec doesn't match HEAD, unless index/repo error
-				errs = append(errs, err.Error())
-			}
-			if inHead[p] {
-				if _, err := Run(dir, nil, "checkout", "HEAD", "--", p); err != nil {
-					errs = append(errs, err.Error())
-				}
-			}
-			if _, err := Run(dir, nil, "clean", "-fdq", "--", p); err != nil {
-				errs = append(errs, err.Error())
-			}
-		} else {
-			if _, err := Run(dir, nil, "rm", "-rf", "--cached", "--ignore-unmatch", "--", p); err != nil {
-				errs = append(errs, err.Error())
-			}
-			if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
-				errs = append(errs, err.Error())
-			}
-		}
+		errs = append(errs, rollbackShallPath(dir, p, hasHead, inHead[p])...)
 	}
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+func shallPathsInHead(dir string, hasHead bool) (map[string]bool, error) {
+	inHead := map[string]bool{}
+	if !hasHead {
+		return inHead, nil
+	}
+	args := append([]string{"ls-tree", "--name-only", "HEAD", "--"}, ShallPaths...)
+	out, err := Run(dir, nil, args...)
+	if err != nil {
+		return nil, fmt.Errorf("rollback inspect HEAD: %w", err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if line != "" {
+			inHead[line] = true
+		}
+	}
+	return inHead, nil
+}
+
+func rollbackShallPath(dir, p string, hasHead, trackedInHead bool) []string {
+	var errs []string
+	if hasHead {
+		if _, err := Run(dir, nil, "reset", "-q", "HEAD", "--", p); err != nil {
+			errs = append(errs, err.Error())
+		}
+		if trackedInHead {
+			if _, err := Run(dir, nil, "checkout", "HEAD", "--", p); err != nil {
+				errs = append(errs, err.Error())
+			}
+		}
+		if _, err := Run(dir, nil, "clean", "-fdq", "--", p); err != nil {
+			errs = append(errs, err.Error())
+		}
+		return errs
+	}
+	if _, err := Run(dir, nil, "rm", "-rf", "--cached", "--ignore-unmatch", "--", p); err != nil {
+		errs = append(errs, err.Error())
+	}
+	if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
+		errs = append(errs, err.Error())
+	}
+	return errs
 }
 
 // StageAndCommit stages all Shall files and creates a Git commit containing ONLY Shall files,

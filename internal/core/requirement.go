@@ -265,7 +265,6 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		return nil, fmt.Errorf("invalid TOML in requirement.toml: %w", err)
 	}
-
 	for k := range raw {
 		switch k {
 		case "id", "status", "group", "labels", "rationale", "content", "attachment", "link":
@@ -276,68 +275,10 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 		}
 	}
 
-	req := &Requirement{
-		Custom: map[string]any{},
+	req := &Requirement{}
+	if err := parseReqCoreFields(raw, req); err != nil {
+		return nil, err
 	}
-
-	id, ok := raw["id"].(string)
-	if !ok || !IsNormalizedString(id) || !IsValidReqID(id) {
-		return nil, errors.New("requirement.toml: invalid or missing id")
-	}
-	req.ID = id
-
-	status, ok := raw["status"].(string)
-	if !ok || !IsNormalizedString(status) || !IsValidStatus(status) {
-		return nil, errors.New("requirement.toml: invalid or missing status")
-	}
-	req.Status = status
-
-	gRaw, ok := raw["group"]
-	if !ok {
-		return nil, errors.New("requirement.toml: missing group")
-	}
-	gSlice, ok := gRaw.([]any)
-	if !ok {
-		return nil, errors.New("requirement.toml: group must be a list of strings")
-	}
-	for _, seg := range gSlice {
-		s, ok := seg.(string)
-		if !ok || !IsNormalizedString(s) || !IsValidName(s) {
-			return nil, fmt.Errorf("requirement.toml: invalid group segment %v", seg)
-		}
-		req.Group = append(req.Group, s)
-	}
-
-	lRaw, ok := raw["labels"]
-	if !ok {
-		return nil, errors.New("requirement.toml: missing labels")
-	}
-	lSlice, ok := lRaw.([]any)
-	if !ok {
-		return nil, errors.New("requirement.toml: labels must be a list of strings")
-	}
-	prevLabel := ""
-	for _, item := range lSlice {
-		s, ok := item.(string)
-		if !ok || !IsNormalizedString(s) || !IsValidName(s) {
-			return nil, fmt.Errorf("requirement.toml: invalid label %v", item)
-		}
-		if prevLabel != "" && s <= prevLabel {
-			return nil, fmt.Errorf("requirement.toml: labels must be sorted and unique (%q after %q)", s, prevLabel)
-		}
-		prevLabel = s
-		req.Labels = append(req.Labels, s)
-	}
-
-	rat, ok := raw["rationale"].(string)
-	if !ok {
-		return nil, errors.New("requirement.toml: missing or non-string rationale")
-	}
-	if !IsNormalizedString(rat) {
-		return nil, errors.New("requirement.toml: rationale is not normalized")
-	}
-	req.Rationale = rat
-
 	cRaw, ok := raw["content"].(map[string]any)
 	if !ok {
 		return nil, errors.New("requirement.toml: missing or invalid content table")
@@ -355,19 +296,9 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 		}
 		req.Attachments = atts
 	}
-
-	// Check attachment name uniqueness across binding and illustrations (hgnhjsjyhksrvxpw:236f23f859f9ec4c80b39754aaac2b5ecc683e38515707a9ba9d4b72b3757a59)
-	attNames := make(map[string]bool)
-	for _, a := range req.Content.Attachments {
-		attNames[a.Name] = true
+	if err := checkUniqueAttachmentNames(req.Content.Attachments, req.Attachments); err != nil {
+		return nil, err
 	}
-	for _, a := range req.Attachments {
-		if attNames[a.Name] {
-			return nil, fmt.Errorf("duplicate attachment name %q across binding and illustrations", a.Name)
-		}
-		attNames[a.Name] = true
-	}
-
 	if lkRaw, ok := raw["link"]; ok {
 		links, err := parseLinks(lkRaw)
 		if err != nil {
@@ -375,20 +306,87 @@ func ParseRequirement(data []byte) (*Requirement, error) {
 		}
 		req.Links = links
 	}
+	custom, err := parseCustomFieldsStrict(raw)
+	if err != nil {
+		return nil, err
+	}
+	req.Custom = custom
+	return req, nil
+}
 
+func parseReqCoreFields(raw map[string]any, req *Requirement) error {
+	id, ok := raw["id"].(string)
+	if !ok || !IsNormalizedString(id) || !IsValidReqID(id) {
+		return errors.New("requirement.toml: invalid or missing id")
+	}
+	req.ID = id
+
+	status, ok := raw["status"].(string)
+	if !ok || !IsNormalizedString(status) || !IsValidStatus(status) {
+		return errors.New("requirement.toml: invalid or missing status")
+	}
+	req.Status = status
+
+	gRaw, ok := raw["group"]
+	if !ok {
+		return errors.New("requirement.toml: missing group")
+	}
+	group, err := parseNameList(gRaw, "group", false)
+	if err != nil {
+		return fmt.Errorf("requirement.toml: %w", err)
+	}
+	req.Group = group
+
+	lRaw, ok := raw["labels"]
+	if !ok {
+		return errors.New("requirement.toml: missing labels")
+	}
+	labels, err := parseNameList(lRaw, "labels", true)
+	if err != nil {
+		return fmt.Errorf("requirement.toml: %w", err)
+	}
+	req.Labels = labels
+
+	rat, ok := raw["rationale"].(string)
+	if !ok {
+		return errors.New("requirement.toml: missing or non-string rationale")
+	}
+	if !IsNormalizedString(rat) {
+		return errors.New("requirement.toml: rationale is not normalized")
+	}
+	req.Rationale = rat
+	return nil
+}
+
+// checkUniqueAttachmentNames verifies attachment names are unique across binding and illustrations (hgnhjsjyhksrvxpw:236f23f859f9ec4c80b39754aaac2b5ecc683e38515707a9ba9d4b72b3757a59).
+func checkUniqueAttachmentNames(binding, illustrations []Attachment) error {
+	attNames := make(map[string]bool, len(binding)+len(illustrations))
+	for _, a := range binding {
+		attNames[a.Name] = true
+	}
+	for _, a := range illustrations {
+		if attNames[a.Name] {
+			return fmt.Errorf("duplicate attachment name %q across binding and illustrations", a.Name)
+		}
+		attNames[a.Name] = true
+	}
+	return nil
+}
+
+func parseCustomFieldsStrict(raw map[string]any) (map[string]any, error) {
+	custom := map[string]any{}
 	for k, v := range raw {
 		if IsValidCustomFieldName(k) {
 			if err := validateRawCustomValue(k, v); err != nil {
 				return nil, err
 			}
-			req.Custom[k] = v
+			custom[k] = v
 		}
 	}
-	if len(req.Custom) == 0 {
-		req.Custom = nil
+	if len(custom) == 0 {
+		return nil, nil
 	}
-
-	return req, nil
+	return custom, nil
 }
 
 // ParseRequirementLenient parses requirement.toml tolerating unknown keys, unsorted lists,
@@ -402,7 +400,6 @@ func ParseRequirementLenient(data []byte, fallbackID string) (*Requirement, erro
 	req := &Requirement{
 		ID:     fallbackID,
 		Status: StatusDraft,
-		Custom: map[string]any{},
 	}
 	if id, ok := raw["id"].(string); ok && id != "" {
 		req.ID = id
@@ -410,50 +407,13 @@ func ParseRequirementLenient(data []byte, fallbackID string) (*Requirement, erro
 	if st, ok := raw["status"].(string); ok && IsValidStatus(st) {
 		req.Status = st
 	}
-	if gSlice, ok := raw["group"].([]any); ok {
-		for _, seg := range gSlice {
-			if s, ok := seg.(string); ok {
-				req.Group = append(req.Group, s)
-			}
-		}
-	}
-	if lSlice, ok := raw["labels"].([]any); ok {
-		seen := map[string]bool{}
-		for _, item := range lSlice {
-			if s, ok := item.(string); ok && !seen[s] {
-				seen[s] = true
-				req.Labels = append(req.Labels, s)
-			}
-		}
-	}
+	req.Group = extractStringsLenient(raw["group"], false)
+	req.Labels = extractStringsLenient(raw["labels"], true)
 	if rat, ok := raw["rationale"].(string); ok {
 		req.Rationale = rat
 	}
 	if cRaw, ok := raw["content"].(map[string]any); ok {
-		c := Content{Custom: map[string]any{}}
-		if t, ok := cRaw["text"].(string); ok {
-			c.Text = t
-		}
-		if f, ok := cRaw["formal"].(string); ok {
-			c.Formal = f
-		}
-		if fl, ok := cRaw["formal-language"].(string); ok {
-			c.FormalLanguage = fl
-		}
-		if aRaw, ok := cRaw["attachment"]; ok {
-			if atts, err := parseAttachments(aRaw, false); err == nil {
-				c.Attachments = atts
-			}
-		}
-		for k, v := range cRaw {
-			if IsValidCustomFieldName(k) {
-				c.Custom[k] = v
-			}
-		}
-		if len(c.Custom) == 0 {
-			c.Custom = nil
-		}
-		req.Content = c
+		req.Content = parseContentLenient(cRaw)
 	}
 	if aRaw, ok := raw["attachment"]; ok {
 		if atts, err := parseAttachments(aRaw, false); err == nil {
@@ -465,15 +425,62 @@ func ParseRequirementLenient(data []byte, fallbackID string) (*Requirement, erro
 			req.Links = links
 		}
 	}
-	for k, v := range raw {
-		if IsValidCustomFieldName(k) {
-			req.Custom[k] = v
+	req.Custom = extractCustomFieldsLenient(raw)
+	return req, nil
+}
+
+func extractStringsLenient(raw any, dedup bool) []string {
+	sl, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, item := range sl {
+		s, ok := item.(string)
+		if !ok {
+			continue
+		}
+		if dedup && seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}
+
+func parseContentLenient(cRaw map[string]any) Content {
+	c := Content{}
+	if t, ok := cRaw["text"].(string); ok {
+		c.Text = t
+	}
+	if f, ok := cRaw["formal"].(string); ok {
+		c.Formal = f
+	}
+	if fl, ok := cRaw["formal-language"].(string); ok {
+		c.FormalLanguage = fl
+	}
+	if aRaw, ok := cRaw["attachment"]; ok {
+		if atts, err := parseAttachments(aRaw, false); err == nil {
+			c.Attachments = atts
 		}
 	}
-	if len(req.Custom) == 0 {
-		req.Custom = nil
+	c.Custom = extractCustomFieldsLenient(cRaw)
+	return c
+}
+
+func extractCustomFieldsLenient(raw map[string]any) map[string]any {
+	custom := map[string]any{}
+	for k, v := range raw {
+		if IsValidCustomFieldName(k) {
+			custom[k] = v
+		}
 	}
-	return req, nil
+	if len(custom) == 0 {
+		return nil
+	}
+	return custom
 }
 
 func validateRawCustomValue(key string, v any) error {

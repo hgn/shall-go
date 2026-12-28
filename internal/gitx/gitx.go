@@ -331,7 +331,7 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 			missing = append(missing, p)
 		}
 	}
-	if len(missing) > 0 && HasCommits(dir) {
+	if len(missing) > 0 {
 		lsArgs := append([]string{"ls-tree", "--name-only", "HEAD", "--"}, missing...)
 		if lsOut, err := RunProtected(dir, nil, lsArgs...); err == nil {
 			for _, line := range strings.Split(strings.TrimSpace(lsOut), "\n") {
@@ -372,18 +372,32 @@ type SyncNeededInfo struct {
 	Unmerged int `json:"unmerged"`
 }
 
+func hasOriginFast(dir string) (known bool, has bool) {
+	cfgPath := filepath.Join(dir, ".git", "config")
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return false, false
+	}
+	s := string(data)
+	if strings.Contains(s, "[include") {
+		return false, false
+	}
+	return true, strings.Contains(s, `[remote "origin"]`)
+}
+
 // SyncNeeded computes unsent and unmerged commit counts against origin without network access.
 // Returns nil if there is no origin or nothing is unsent/unmerged.
 // Ref: xsyxyyvppgqvptzm, ynkspzjtvrnwqkkk, qqqtnwttmyntxnvq:156123d2e8a7227363d02780e0a71fb9c3f02ef0b3ee40d5d78bd99c9402a0e4
 func SyncNeeded(dir string) *SyncNeededInfo {
-	if _, err := Run(dir, nil, "remote", "get-url", "origin"); err != nil {
+	if known, has := hasOriginFast(dir); known && !has {
 		return nil
+	} else if !known {
+		if _, err := Run(dir, nil, "remote", "get-url", "origin"); err != nil {
+			return nil
+		}
 	}
 	branch, err := CurrentBranch(dir)
 	if err != nil || branch == "" {
-		return nil
-	}
-	if !HasCommits(dir) {
 		return nil
 	}
 
@@ -393,15 +407,16 @@ func SyncNeeded(dir string) *SyncNeededInfo {
 		if n, perr := strconv.Atoi(strings.TrimSpace(out)); perr == nil {
 			unsent = n
 		}
+	} else {
+		// HEAD does not exist (unborn branch) or git error
+		return nil
 	}
 
 	unmerged := 0
 	remoteRef := "refs/remotes/origin/" + branch
-	if _, err := Run(dir, nil, "rev-parse", "--verify", remoteRef); err == nil {
-		if out, err := Run(dir, nil, "rev-list", "--count", "HEAD.."+remoteRef); err == nil {
-			if n, perr := strconv.Atoi(strings.TrimSpace(out)); perr == nil {
-				unmerged = n
-			}
+	if out, err := Run(dir, nil, "rev-list", "--count", "HEAD.."+remoteRef); err == nil {
+		if n, perr := strconv.Atoi(strings.TrimSpace(out)); perr == nil {
+			unmerged = n
 		}
 	}
 

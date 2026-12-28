@@ -28,7 +28,6 @@ func (e *FindingsError) Error() string {
 // Conflict describes a requirement modified on both sides of a merge.
 type Conflict struct {
 	ID     string
-	Base   *LoadedReq // nil if created on both sides (impossible with UUIDv4, handled defensively)
 	Mine   *LoadedReq
 	Theirs *LoadedReq
 }
@@ -43,7 +42,6 @@ type ConflictDecision struct {
 // TermConflict describes a glossary term modified on both sides of a merge to different states (tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72).
 type TermConflict struct {
 	Hash   string
-	Base   *LoadedTerm
 	Mine   *LoadedTerm
 	Theirs *LoadedTerm
 }
@@ -57,10 +55,10 @@ type TermConflictDecision struct {
 
 // MergePlan holds the analysis of a 3-way merge between oursCommit and theirsCommit.
 type MergePlan struct {
-	BaseCommit    string
+	// BaseCommits are the best common ancestors, several after branches were merged crosswise.
+	BaseCommits   []string
 	OursCommit    string
 	TheirsCommit  string
-	BaseRepo      *Repository
 	OursRepo      *Repository
 	TheirsRepo    *Repository
 	FastForward   bool
@@ -69,6 +67,8 @@ type MergePlan struct {
 	TermConflicts []TermConflict
 	MergedConfig  *core.Config
 	Notices       []Finding
+	// common holds, by requirement, the IDs of the log entries of the common ancestors.
+	common map[string]map[string]bool
 }
 
 // HasConflicts returns true if there are any requirement or term conflicts.
@@ -82,22 +82,24 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 	if oursCommit == theirsCommit {
 		return &MergePlan{OursCommit: oursCommit, TheirsCommit: theirsCommit, UpToDate: true}, nil
 	}
-	baseOut, err := gitx.Run(top, nil, "--no-replace-objects", "merge-base", oursCommit, theirsCommit)
+	bases, err := mergeBases(top, oursCommit, theirsCommit)
 	if err != nil {
+		return nil, err
+	}
+	if len(bases) == 0 {
 		return nil, errors.New("no common commit between current branch and target")
 	}
-	baseCommit := strings.TrimSpace(baseOut)
 
-	if baseCommit == theirsCommit {
-		return &MergePlan{BaseCommit: baseCommit, OursCommit: oursCommit, TheirsCommit: theirsCommit, UpToDate: true}, nil
+	if len(bases) == 1 && bases[0] == theirsCommit {
+		return &MergePlan{BaseCommits: bases, OursCommit: oursCommit, TheirsCommit: theirsCommit, UpToDate: true}, nil
 	}
-	if baseCommit == oursCommit {
-		return &MergePlan{BaseCommit: baseCommit, OursCommit: oursCommit, TheirsCommit: theirsCommit, FastForward: true}, nil
+	if len(bases) == 1 && bases[0] == oursCommit {
+		return &MergePlan{BaseCommits: bases, OursCommit: oursCommit, TheirsCommit: theirsCommit, FastForward: true}, nil
 	}
 
-	baseRepo, err := OpenAtCommit(top, baseCommit, gitCommonDir)
+	common, err := commonLogEntries(top, gitCommonDir, bases)
 	if err != nil {
-		return nil, fmt.Errorf("load base commit: %w", err)
+		return nil, err
 	}
 	oursRepo, err := OpenAtCommit(top, oursCommit, gitCommonDir)
 	if err != nil {
@@ -108,26 +110,98 @@ func PlanMerge(top, gitCommonDir, oursCommit, theirsCommit string) (*MergePlan, 
 		return nil, fmt.Errorf("load target commit: %w", err)
 	}
 
-	mergedCfg, err := mergeConfigs(top, gitCommonDir, baseRepo.Config, oursRepo.Config, theirsRepo.Config)
+	baseCfg, err := baseConfig(top, gitCommonDir, bases)
+	if err != nil {
+		return nil, err
+	}
+	mergedCfg, err := mergeConfigs(top, gitCommonDir, baseCfg, oursRepo.Config, theirsRepo.Config, false)
 	if err != nil {
 		return nil, err
 	}
 
 	return &MergePlan{
-		BaseCommit:    baseCommit,
+		BaseCommits:   bases,
 		OursCommit:    oursCommit,
 		TheirsCommit:  theirsCommit,
-		BaseRepo:      baseRepo,
 		OursRepo:      oursRepo,
 		TheirsRepo:    theirsRepo,
-		Conflicts:     findRequirementConflicts(baseRepo, oursRepo, theirsRepo),
-		TermConflicts: findTermConflicts(baseRepo, oursRepo, theirsRepo),
+		Conflicts:     findRequirementConflicts(oursRepo, theirsRepo, common),
+		TermConflicts: findTermConflicts(oursRepo, theirsRepo),
 		MergedConfig:  mergedCfg,
+		common:        common,
 		Notices:       findDuplicateSnapshotNotices(oursRepo, theirsRepo),
 	}, nil
 }
 
-func findRequirementConflicts(baseRepo, oursRepo, theirsRepo *Repository) []Conflict {
+// mergeBases returns all best common ancestors of commit and the others together.
+func mergeBases(top, commit string, others ...string) ([]string, error) {
+	args := append([]string{"--no-replace-objects", "merge-base", "--all", commit}, others...)
+	out, err := gitx.Run(top, nil, args...)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("find common ancestors: %w", err)
+	}
+	return strings.Fields(out), nil
+}
+
+// commonLogEntries collects the log entries of all common ancestors.
+func commonLogEntries(top, gitCommonDir string, bases []string) (map[string]map[string]bool, error) {
+	common := map[string]map[string]bool{}
+	for _, base := range bases {
+		r, err := OpenAtCommit(top, base, gitCommonDir)
+		if err != nil {
+			return nil, fmt.Errorf("load base commit: %w", err)
+		}
+		for id, lr := range r.Reqs {
+			if common[id] == nil {
+				common[id] = map[string]bool{}
+			}
+			for _, e := range lr.Log {
+				common[id][e.ID] = true
+			}
+		}
+	}
+	return common, nil
+}
+
+// changedOnSide reports whether side changed a requirement, judging by the logs
+// (trvsmxgjgrtjmgzq:7728060ca3cc1f3dfe7d0b2a084f4c3cf49cfecf236a536efdc2e20c80cbad71): it has an
+// entry that neither the other side nor a common ancestor has, or it lacks one of a common
+// ancestor, which only shall recover brings about. Logs that only grow make this the question
+// whether the other side lacks one of its entries, whichever common ancestor there is.
+func changedOnSide(side, other *LoadedReq, common map[string]bool) bool {
+	known := map[string]bool{}
+	for _, e := range other.Log {
+		known[e.ID] = true
+	}
+	own := 0
+	for _, e := range side.Log {
+		if common[e.ID] {
+			own++
+		} else if !known[e.ID] {
+			return true
+		}
+	}
+	return own < len(common)
+}
+
+// chooseSide returns the state of a requirement that is not in conflict.
+func chooseSide(ours, theirs *LoadedReq, common map[string]bool) *LoadedReq {
+	switch {
+	case ours == nil:
+		return theirs
+	case theirs == nil:
+		return ours
+	case !changedOnSide(ours, theirs, common) && changedOnSide(theirs, ours, common):
+		return theirs
+	}
+	return ours
+}
+
+func findRequirementConflicts(oursRepo, theirsRepo *Repository, common map[string]map[string]bool) []Conflict {
 	allIDs := map[string]bool{}
 	for id := range oursRepo.Reqs {
 		allIDs[id] = true
@@ -137,23 +211,18 @@ func findRequirementConflicts(baseRepo, oursRepo, theirsRepo *Repository) []Conf
 	}
 	var conflicts []Conflict
 	for _, id := range sortedKeys(allIDs) {
-		bLR, oLR, tLR := baseRepo.Reqs[id], oursRepo.Reqs[id], theirsRepo.Reqs[id]
-		bHead, oHead, tHead := reqHeadID(bLR), reqHeadID(oLR), reqHeadID(tLR)
-		if oHead != bHead && tHead != bHead && oHead != tHead {
-			conflicts = append(conflicts, Conflict{ID: id, Base: bLR, Mine: oLR, Theirs: tLR})
+		oLR, tLR := oursRepo.Reqs[id], theirsRepo.Reqs[id]
+		if oLR == nil || tLR == nil || oLR.HeadID == tLR.HeadID {
+			continue
+		}
+		if changedOnSide(oLR, tLR, common[id]) && changedOnSide(tLR, oLR, common[id]) {
+			conflicts = append(conflicts, Conflict{ID: id, Mine: oLR, Theirs: tLR})
 		}
 	}
 	return conflicts
 }
 
-func reqHeadID(lr *LoadedReq) string {
-	if lr == nil {
-		return ""
-	}
-	return lr.HeadID
-}
-
-func findTermConflicts(baseRepo, oursRepo, theirsRepo *Repository) []TermConflict {
+func findTermConflicts(oursRepo, theirsRepo *Repository) []TermConflict {
 	allTermHashes := map[string]bool{}
 	for h := range oursRepo.Terms {
 		allTermHashes[h] = true
@@ -163,10 +232,10 @@ func findTermConflicts(baseRepo, oursRepo, theirsRepo *Repository) []TermConflic
 	}
 	var conflicts []TermConflict
 	for _, h := range sortedKeys(allTermHashes) {
-		bLT, oLT, tLT := baseRepo.Terms[h], oursRepo.Terms[h], theirsRepo.Terms[h]
+		oLT, tLT := oursRepo.Terms[h], theirsRepo.Terms[h]
 		if termHasEntriesOtherLacks(oLT, tLT) && termHasEntriesOtherLacks(tLT, oLT) &&
 			oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil && !oLT.Term.SameState(tLT.Term) {
-			conflicts = append(conflicts, TermConflict{Hash: h, Base: bLT, Mine: oLT, Theirs: tLT})
+			conflicts = append(conflicts, TermConflict{Hash: h, Mine: oLT, Theirs: tLT})
 		}
 	}
 	sort.Slice(conflicts, func(i, j int) bool {
@@ -201,7 +270,57 @@ func findDuplicateSnapshotNotices(oursRepo, theirsRepo *Repository) []Finding {
 	return notices
 }
 
-func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*core.Config, error) {
+// baseConfig returns the configuration that both sides started from. With several best common
+// ancestors it is their merge, as Git builds a virtual ancestor, so that what one of them had is
+// known to both sides.
+func baseConfig(top, gitCommonDir string, bases []string) (*core.Config, error) {
+	var merged *core.Config
+	for i, base := range bases {
+		cfg, err := configAt(top, base)
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			merged = cfg
+			continue
+		}
+		older, err := mergeBases(top, base, bases[:i]...)
+		if err != nil {
+			return nil, err
+		}
+		olderCfg, err := baseConfig(top, gitCommonDir, older)
+		if err != nil {
+			return nil, err
+		}
+		merged, err = mergeConfigs(top, gitCommonDir, olderCfg, merged, cfg, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if merged == nil {
+		merged = core.DefaultConfig()
+	}
+	return merged, nil
+}
+
+func configAt(top, commit string) (*core.Config, error) {
+	if !HasFileInCommit(top, commit, "shall.toml") {
+		return core.DefaultConfig(), nil
+	}
+	b, err := gitx.RunBytes(top, nil, "--no-replace-objects", "cat-file", "blob", commit+":shall.toml")
+	if err != nil {
+		return nil, fmt.Errorf("read shall.toml of common ancestor: %w", err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		return nil, fmt.Errorf("shall.toml of common ancestor %s: %w", commit, err)
+	}
+	return cfg, nil
+}
+
+// mergeConfigs merges two configurations. In a virtual ancestor, declarations that cannot be
+// merged are left out, so that the sides are compared with each other.
+func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config, virtual bool) (*core.Config, error) {
 	if base == nil {
 		base = core.DefaultConfig()
 	}
@@ -215,10 +334,10 @@ func mergeConfigs(top, gitCommonDir string, base, ours, theirs *core.Config) (*c
 	out := core.DefaultConfig()
 	out.Groups = mergeConfigGroups(base.Groups, ours.Groups, theirs.Groups)
 	out.Labels = mergeConfigLabels(base.Labels, ours.Labels, theirs.Labels)
-	if err := mergeConfigFields(base.Fields, ours.Fields, theirs.Fields, out.Fields); err != nil {
+	if err := mergeConfigFields(base.Fields, ours.Fields, theirs.Fields, out.Fields, virtual); err != nil {
 		return nil, err
 	}
-	remotes, err := mergeConfigRemotes(top, gitCommonDir, base.Remotes, ours.Remotes, theirs.Remotes)
+	remotes, err := mergeConfigRemotes(top, gitCommonDir, base.Remotes, ours.Remotes, theirs.Remotes, virtual)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +383,7 @@ func mergeConfigLabels(base, ours, theirs []string) []string {
 	return sortedKeys(mergedL)
 }
 
-func mergeConfigFields(base, ours, theirs, dst map[string]core.FieldDecl) error {
+func mergeConfigFields(base, ours, theirs, dst map[string]core.FieldDecl, virtual bool) error {
 	allFields := map[string]bool{}
 	for k := range base {
 		allFields[k] = true
@@ -295,14 +414,14 @@ func mergeConfigFields(base, ours, theirs, dst map[string]core.FieldDecl) error 
 		}
 		if inO && inT && reflect.DeepEqual(of, tf) {
 			dst[k] = of
-		} else if inO || inT {
+		} else if (inO || inT) && !virtual {
 			return fmt.Errorf("conflicting declarations for custom field %q", k)
 		}
 	}
 	return nil
 }
 
-func mergeConfigRemotes(top, gitCommonDir string, base, ours, theirs []core.RemoteDecl) ([]core.RemoteDecl, error) {
+func mergeConfigRemotes(top, gitCommonDir string, base, ours, theirs []core.RemoteDecl, virtual bool) ([]core.RemoteDecl, error) {
 	baseR, oursR, theirsR := remoteMap(base), remoteMap(ours), remoteMap(theirs)
 	var allNames []string
 	seenNames := map[string]bool{}
@@ -316,6 +435,9 @@ func mergeConfigRemotes(top, gitCommonDir string, base, ours, theirs []core.Remo
 	for _, name := range allNames {
 		merged, keep, err := mergeSingleRemote(top, gitCommonDir, name, baseR, oursR, theirsR)
 		if err != nil {
+			if virtual {
+				continue
+			}
 			return nil, err
 		}
 		if keep {
@@ -436,7 +558,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) 
 	}
 	newHead := strings.TrimSpace(newHeadOut)
 
-	hRep, herr := AnalyzeHistory(top, gitCommonDir, newHead, plan.BaseCommit)
+	hRep, herr := AnalyzeHistory(top, gitCommonDir, newHead, plan.BaseCommits...)
 	if herr != nil {
 		return "", nil, nil, herr
 	}
@@ -472,7 +594,7 @@ func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string,
 			}
 		}
 	}
-	hRep, herr := AnalyzeHistory(top, gitCommonDir, plan.TheirsCommit, plan.BaseCommit)
+	hRep, herr := AnalyzeHistory(top, gitCommonDir, plan.TheirsCommit, plan.BaseCommits...)
 	if herr != nil {
 		return "", nil, nil, herr
 	}
@@ -826,7 +948,6 @@ func writeMergedRequirements(top string, plan *MergePlan, decisions map[string]C
 	mergedReqs := map[string]*core.Requirement{}
 
 	for _, id := range sortedIDs {
-		bLR := plan.BaseRepo.Reqs[id]
 		oLR := plan.OursRepo.Reqs[id]
 		tLR := plan.TheirsRepo.Reqs[id]
 
@@ -841,20 +962,7 @@ func writeMergedRequirements(top string, plan *MergePlan, decisions map[string]C
 			continue
 		}
 
-		bHead := ""
-		if bLR != nil {
-			bHead = bLR.HeadID
-		}
-		var chosen *LoadedReq
-		if oLR == nil {
-			chosen = tLR
-		} else if tLR == nil {
-			chosen = oLR
-		} else if oLR.HeadID == bHead {
-			chosen = tLR
-		} else {
-			chosen = oLR
-		}
+		chosen := chooseSide(oLR, tLR, plan.common[id])
 		if err := copyRequirementFromStore(top, chosen.Store, id); err != nil {
 			return nil, nil, err
 		}

@@ -82,7 +82,7 @@ type cachedCfg struct {
 }
 
 // AnalyzeHistory evaluates soundness of all commits reachable from headCommit
-// (or from baseCommit..headCommit if baseCommit != "", including baseCommit itself).
+// (or from the base commits on, if any are given, including them).
 // Uses a single persistent `git --no-replace-objects cat-file --batch` reader and
 // caches per-requirement and per-snapshot validation by Git tree OID so unchanged
 // subtrees are parsed and verified only once across the entire history.
@@ -119,14 +119,14 @@ type historyAnalyzer struct {
 	inventories    map[string]*commitInventory
 }
 
-func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*HistoryReport, error) {
+func AnalyzeHistory(gitDir, gitCommonDir, headCommit string, baseCommits ...string) (*HistoryReport, error) {
 	rep := &HistoryReport{
 		Head:     headCommit,
 		ByCommit: make(map[string]*CommitSoundness),
 		Shallow:  isShallowRepo(gitDir, gitCommonDir),
 	}
 
-	nodes, inScope, err := collectHistoryNodes(gitDir, headCommit, baseCommit)
+	nodes, inScope, err := collectHistoryNodes(gitDir, headCommit, baseCommits)
 	if err != nil {
 		return nil, err
 	}
@@ -176,15 +176,18 @@ func isShallowRepo(gitDir, gitCommonDir string) bool {
 	return false
 }
 
-func collectHistoryNodes(gitDir, headCommit, baseCommit string) ([]historyCommitNode, map[string]bool, error) {
-	revRange := headCommit
-	if baseCommit != "" {
-		revRange = baseCommit + "^.." + headCommit
-		if _, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-parse", "--verify", baseCommit+"^"); err != nil {
-			revRange = headCommit
+func collectHistoryNodes(gitDir, headCommit string, baseCommits []string) ([]historyCommitNode, map[string]bool, error) {
+	args := []string{"--no-replace-objects", "rev-list", "--topo-order", "--reverse", "--parents", headCommit}
+	for _, base := range baseCommits {
+		// What leads to a base is left out. A base without parents keeps the whole history.
+		if base == "" {
+			continue
+		}
+		if _, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-parse", "--verify", base+"^"); err == nil {
+			args = append(args, "^"+base+"^")
 		}
 	}
-	out, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-list", "--topo-order", "--reverse", "--parents", revRange)
+	out, err := gitx.Run(gitDir, nil, args...)
 	if err != nil {
 		return nil, nil, err
 	}

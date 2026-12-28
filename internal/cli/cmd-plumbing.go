@@ -167,7 +167,7 @@ func (a *App) cmdPlumbingFetch(args []string) (int, error) {
 		return 2, errors.New("plumbing fetch takes no positional arguments")
 	}
 
-	r, err := repo.Open(a.WorkDir)
+	r, err := a.openBetweenWrites()
 	if err != nil {
 		return 2, err
 	}
@@ -176,7 +176,21 @@ func (a *App) cmdPlumbingFetch(args []string) (int, error) {
 			return 2, fmt.Errorf("fetch origin: %w", err)
 		}
 	}
-	notices := repo.FetchAllPartners(r)
+	notices, unreachable := repo.FetchAllPartners(r)
+	after, err := a.openBetweenWrites()
+	if err != nil {
+		return 2, err
+	}
+	if faults := repo.IncompletePartners(after, unreachable); len(faults) > 0 {
+		if !p.Bools["json"] {
+			// the partners are what the command found out, so they are output as well
+			for _, fault := range faults {
+				outf(a.Stdout, "partner %s\n", fault)
+			}
+			PrintFindingsText(a.Stdout, nil, notices)
+		}
+		return 2, fmt.Errorf("partners are incomplete: %s", strings.Join(faults, "; "))
+	}
 	if p.Bools["json"] {
 		out := map[string]any{"commit": nil}
 		if len(notices) > 0 {

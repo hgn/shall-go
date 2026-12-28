@@ -91,12 +91,13 @@ func PartnerDefaultTip(cacheDir string) (string, error) {
 }
 
 // FetchAllPartners fetches all direct partners, snapshot partners, and transitive partners.
-// Returns notices (remote-unreachable, remote-rewritten).
-func FetchAllPartners(r *Repository) []Finding {
+// Returns notices (remote-unreachable, remote-rewritten) and the resolved addresses that could
+// not be fetched.
+func FetchAllPartners(r *Repository) (notices []Finding, unreachable map[string]bool) {
 	if r.Config == nil || r.GitCommonDir == "" {
-		return nil
+		return nil, nil
 	}
-	var notices []Finding
+	unreachable = map[string]bool{}
 	visited := map[string]bool{}
 
 	type item struct {
@@ -128,6 +129,7 @@ func FetchAllPartners(r *Repository) []Finding {
 
 		fr := FetchPartner(r.GitCommonDir, it.baseDir, it.decl.Name, it.decl.URL, it.decl.Commit)
 		if fr.Unreachable {
+			unreachable[resolved] = true
 			notices = append(notices, Finding{
 				Code:    "remote-unreachable",
 				Message: fmt.Sprintf("could not fetch partner %q (%s): %v", it.decl.Name, it.decl.URL, fr.Err),
@@ -155,5 +157,22 @@ func FetchAllPartners(r *Repository) []Finding {
 			}
 		}
 	}
-	return notices
+	return notices, unreachable
+}
+
+// IncompletePartners describes the partners of the checked-out state, including the partners of
+// partners, that could not be fetched or are not there at the commit at which they are used
+// (wqqrtnsgmmphzjqj:76e569041bfe3688157d70de460eb8b845c07fa125a698d443e51678a19c9bec).
+// r has to be opened after the fetch.
+func IncompletePartners(r *Repository, unreachable map[string]bool) []string {
+	var faults []string
+	for _, p := range r.Partners {
+		switch {
+		case unreachable[p.Resolved]:
+			faults = append(faults, fmt.Sprintf("%q cannot be fetched (%s)", p.Name, p.URL))
+		case p.Missing:
+			faults = append(faults, fmt.Sprintf("%q is missing commit %s", p.Name, p.Commit))
+		}
+	}
+	return faults
 }

@@ -121,7 +121,7 @@ func (a *App) cmdRemoteAdd(name, rawURL, rawMsg string, jsonMode bool) (int, err
 		return 2, err
 	}
 	// Fetch transitive partners of the new partner
-	_ = repo.FetchAllPartners(after)
+	_, _ = repo.FetchAllPartners(after)
 	return a.outputRemoteMutate(jsonMode, after, &commit, nil)
 }
 

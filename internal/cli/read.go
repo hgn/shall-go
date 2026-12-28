@@ -33,6 +33,14 @@ func (a *App) openToRead() (*repo.Repository, error) {
 	return repo.Open(a.WorkDir)
 }
 
+// openBetweenWrites loads the repository while no write command changes it, for a command that
+// goes on to use the network and must not hold the lock meanwhile.
+func (a *App) openBetweenWrites() (*repo.Repository, error) {
+	r, err := a.openToRead()
+	a.finishReading()
+	return r, err
+}
+
 func (a *App) finishReading() {
 	a.reading.Release()
 	a.reading = nil

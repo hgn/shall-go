@@ -104,7 +104,7 @@ func fetchPartnersAndCheckClone(top string) (*repo.CheckResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	fetchNotices := repo.FetchAllPartners(r)
+	fetchNotices, _ := repo.FetchAllPartners(r)
 
 	// Reload with fetched partners and run full check + history (tvxqhvqpjxnvqsgp:ad83c1d5763ba6dc2a50f0e21d25e0e4e63528ae649167bef27dbde2fe7143bf)
 	r, err = repo.Open(top)

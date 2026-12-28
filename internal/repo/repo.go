@@ -102,6 +102,8 @@ type PartnerRepo struct {
 	Commit  string
 	Repo    *Repository
 	Missing bool
+	// Resolved is the address that a relative URL leads to.
+	Resolved string
 }
 
 // Open opens the Shall repository containing workDir.
@@ -254,9 +256,10 @@ func (r *Repository) loadPartners(remotes []core.RemoteDecl, baseDir, gitCommonD
 
 		cacheDir := PartnerCacheDir(gitCommonDir, resolvedURL)
 		pr := &PartnerRepo{
-			Name:   item.decl.Name,
-			URL:    item.decl.URL,
-			Commit: item.decl.Commit,
+			Name:     item.decl.Name,
+			URL:      item.decl.URL,
+			Commit:   item.decl.Commit,
+			Resolved: resolvedURL,
 		}
 		if !HasFileInCommit(cacheDir, item.decl.Commit, "shall.toml") {
 			pr.Missing = true

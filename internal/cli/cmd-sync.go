@@ -62,7 +62,7 @@ func (a *App) cmdSync(args []string) (int, error) {
 	}
 	remoteRef := "refs/remotes/origin/" + branch
 	prevRemoteCommit, prevRemoteRepo := loadPrevRemoteState(tx.Repo.Root, tx.Repo.GitCommonDir, remoteRef)
-	allNotices := repo.FetchAllPartners(tx.Repo)
+	allNotices, _ := repo.FetchAllPartners(tx.Repo)
 
 	sc := &syncContext{
 		tx:               tx,

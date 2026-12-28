@@ -334,3 +334,75 @@ func TestSafetyAndCheckRules(t *testing.T) {
 		t.Errorf("write command should succeed despite remote-missing: %d %s %s", code, out, errOut)
 	}
 }
+
+// Checks:
+// - pqnsqsxsxsknpjsh:38acf8b64a100220100ab1dfc38aa0332644bb0a868c4c460c3dcd1c5581d564
+// - gtyqngnxkwnxphwt:1c908647ff4de42d8bc34eb79a6c7a245ead2209c633a7672f1cb5737b9cc802
+// - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
+func TestMissingPartnerWithLinkOnlyReportsRemoteMissing(t *testing.T) {
+	t.Parallel()
+	partnerBare := filepath.Join(t.TempDir(), "partner.git")
+	mustGit(t, "", "init", "--bare", partnerBare)
+	partner := initTestRepo(t)
+	_, pOut, _ := runCLI(t, partner, "", "new", "--text", "Shared req", "-m", "add", "--json")
+	var pr struct {
+		Changed []struct {
+			ID string `json:"id"`
+		} `json:"changed"`
+	}
+	mustUnmarshal(t, []byte(pOut), &pr)
+	partnerReqID := pr.Changed[0].ID
+	if code, out, errOut := runCLI(t, partner, "", "sync", partnerBare); code != 0 {
+		t.Fatalf("partner sync failed: %d %s %s", code, out, errOut)
+	}
+
+	originBare := filepath.Join(t.TempDir(), "origin.git")
+	mustGit(t, "", "init", "--bare", originBare)
+	work := initTestRepo(t)
+	_, wOut, _ := runCLI(t, work, "", "new", "--text", "Local req", "-m", "add", "--json")
+	var wr struct {
+		Changed []struct {
+			ID string `json:"id"`
+		} `json:"changed"`
+	}
+	mustUnmarshal(t, []byte(wOut), &wr)
+	localReqID := wr.Changed[0].ID
+
+	if code, out, errOut := runCLI(t, work, "", "remote", "add", "sys", partnerBare); code != 0 {
+		t.Fatalf("remote add failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, work, "", "link", localReqID, "refines", partnerReqID, "-m", "link partner"); code != 0 {
+		t.Fatalf("link to partner req failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, work, "", "sync", originBare); code != 0 {
+		t.Fatalf("work sync failed: %d %s %s", code, out, errOut)
+	}
+
+	// Clone without fetching partners.
+	copyDir := filepath.Join(t.TempDir(), "copy")
+	mustGit(t, "", "clone", "-q", originBare, copyDir)
+	setupGitConfig(t, copyDir)
+
+	// check must report ONLY remote-missing (no link-target).
+	code, out, errOut := runCLI(t, copyDir, "", "check", "--json")
+	if code != 1 {
+		t.Fatalf("expected check exit 1, got %d: out=%s err=%s", code, out, errOut)
+	}
+	var chk struct {
+		Errors []struct {
+			Code string `json:"code"`
+		} `json:"errors"`
+	}
+	mustUnmarshal(t, []byte(out), &chk)
+	if len(chk.Errors) != 1 || chk.Errors[0].Code != "remote-missing" {
+		t.Fatalf("expected only remote-missing error, got: %s", out)
+	}
+
+	// Write commands and sync must NOT be blocked.
+	if code, out, errOut := runCLI(t, copyDir, "", "new", "--text", "Allowed write", "-m", "ok", "--json"); code != 0 {
+		t.Errorf("write command blocked by missing partner: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runCLI(t, copyDir, "", "sync", "--json"); code != 0 {
+		t.Errorf("sync blocked by missing partner: %d %s %s", code, out, errOut)
+	}
+}

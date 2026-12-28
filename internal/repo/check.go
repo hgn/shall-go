@@ -54,6 +54,7 @@ type checkState struct {
 	reqObjs             map[string]*core.Requirement
 	reqVersions         map[string]string
 	missingReqsReported map[string]bool
+	hasMissingPartner   bool
 }
 
 func newCheckState(r *Repository) *checkState {
@@ -199,6 +200,7 @@ func (c *checkState) checkPartners() {
 	// 5. Check partners: remote-missing (gtyqngnxkwnxphwt:1c908647ff4de42d8bc34eb79a6c7a245ead2209c633a7672f1cb5737b9cc802) and diverging (twrhnwmjxhpkwghq:154cc84b47096f5554ddc9d4a5838c73edbddf6f36cff838301445dc3c483342)
 	for _, p := range c.repo.Partners {
 		if p.Missing {
+			c.hasMissingPartner = true
 			c.addErr("remote-missing", fmt.Sprintf("partner %q has not been fetched at commit %s", p.Name, p.Commit))
 		}
 	}
@@ -252,7 +254,9 @@ func (c *checkState) checkRequirementLinks(id string, req *core.Requirement) {
 		}
 		targetLR, found := c.repo.FindRequirement(l.Target)
 		if !found {
-			if !c.misnamedReqIDs[l.Target] {
+			// When a partner is missing, a missing link target may live in that partner;
+			// report only remote-missing instead of a spurious link-target (pqnsqsxsxsknpjsh, mngysqshypmtzvpg).
+			if !c.misnamedReqIDs[l.Target] && !c.hasMissingPartner {
 				c.addErr("link-target", fmt.Sprintf("link %s from %s points to non-existent target", l, id), id)
 			}
 			continue

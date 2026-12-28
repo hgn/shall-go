@@ -399,6 +399,33 @@ func ValidateLogStructure(entries []LogEntry) error {
 	return nil
 }
 
+// EntriesUpTo returns the entry head and all its predecessors, the log as it was when head was its
+// newest entry. A merge adds the entries of the other side after those of the first predecessor,
+// so visiting the predecessors in their order restores the order of that time, whatever has been
+// merged since (whmwzxxrvzjxrgqk:8d9a97bfb998a2306beb2c8392705f70f485cf2151368b4bff1254eba580aba3).
+func EntriesUpTo(entries []LogEntry, head string) []LogEntry {
+	byID := make(map[string]LogEntry, len(entries))
+	for _, e := range entries {
+		byID[e.ID] = e
+	}
+	var out []LogEntry
+	seen := make(map[string]bool, len(entries))
+	var visit func(id string)
+	visit = func(id string) {
+		e, ok := byID[id]
+		if !ok || seen[id] {
+			return
+		}
+		seen[id] = true
+		for _, p := range e.Prev {
+			visit(p)
+		}
+		out = append(out, e)
+	}
+	visit(head)
+	return out
+}
+
 // ReplayedState holds the non-content state + version + modified date after replaying up to a log entry.
 type ReplayedState struct {
 	Version     string

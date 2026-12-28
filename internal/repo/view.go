@@ -321,16 +321,13 @@ func (r *Repository) ReconstructAtSnapshot(snap *LoadedSnapshot) (*Repository, [
 		if !ok {
 			return nil, nil, fmt.Errorf("version %s missing for %s at snapshot %s", ref.Version, core.FormatReqID(ref.ID), snap.Meta.Name)
 		}
-		// Log entries up to ref.Head and only versions present in snapLog (jrjjnhmwnwyhqjnp:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640)
-		var snapLog []core.LogEntry
+		// Only what led to ref.Head belongs to this state, the log may hold entries of other
+		// branches before it (jrjjnhmwnwyhqjnp:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640).
+		snapLog := core.EntriesUpTo(orig.Log, ref.Head)
 		snapVersions := make(map[string]core.Content)
-		for _, e := range orig.Log {
-			snapLog = append(snapLog, e)
+		for _, e := range snapLog {
 			if vc, ok := orig.Versions[e.Version]; ok {
 				snapVersions[e.Version] = vc
-			}
-			if e.ID == ref.Head {
-				break
 			}
 		}
 		snapVersions[ref.Version] = content

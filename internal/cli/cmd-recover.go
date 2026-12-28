@@ -37,12 +37,6 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		return 2, errors.New("repository has no commits")
 	}
 
-	releaseSig := gitx.GuardSignals()
-	defer releaseSig()
-	if gitx.IsInterrupted() {
-		return 2, gitx.ErrInterrupted
-	}
-
 	lock, err := repo.AcquireLock(common)
 	if err != nil {
 		return 2, err
@@ -73,6 +67,12 @@ func (a *App) cmdRecover(args []string) (int, error) {
 
 	if (targetCommit == head && len(discarded) == 0) || p.Bools["dry-run"] {
 		return a.outputRecover(p.Bools["json"], top, nil, targetCommit, takenBack, discarded)
+	}
+
+	releaseSig := gitx.GuardSignals()
+	defer releaseSig()
+	if gitx.IsInterrupted() {
+		return 2, gitx.ErrInterrupted
 	}
 
 	commitPtr, err := executeRecover(top, head, targetCommit, discarded, p)

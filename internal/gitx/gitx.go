@@ -19,13 +19,29 @@ func Run(dir string, env []string, args ...string) (string, error) {
 	return RunContext(context.Background(), dir, env, args...)
 }
 
-// RunContext executes git with the given context and args in dir and returns stdout.
-// Child git processes are placed in their own process group (Setpgid: true) so
-// terminal Ctrl-C (SIGINT to the process group) cannot kill git mid-index-write
-// and leave .git/index.lock or half-staged files behind (gknnrshnyqtjqqkp).
+// RunContext executes git in the foreground process group so SSH, GPG, and hooks
+// can access /dev/tty and Ctrl-C immediately interrupts network commands.
 func RunContext(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	return runGitContext(ctx, dir, env, false, args...)
+}
+
+// RunProtected executes a purely local, non-hook, non-GPG git command in its own
+// process group (Setpgid: true) so terminal Ctrl-C cannot kill it mid-index-write
+// and leave .git/index.lock or half-staged files behind (gknnrshnyqtjqqkp).
+func RunProtected(dir string, env []string, args ...string) (string, error) {
+	return RunProtectedContext(context.Background(), dir, env, args...)
+}
+
+// RunProtectedContext executes a protected local git command with the given context.
+func RunProtectedContext(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	return runGitContext(ctx, dir, env, true, args...)
+}
+
+func runGitContext(ctx context.Context, dir string, env []string, protected bool, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if protected {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}
 	if dir != "" {
 		cmd.Dir = dir
 	}
@@ -56,7 +72,6 @@ func RunBytes(dir string, env []string, args ...string) ([]byte, error) {
 // RunBytesContext executes git with the given context and returns raw stdout bytes.
 func RunBytesContext(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if dir != "" {
 		cmd.Dir = dir
 	}
@@ -199,7 +214,7 @@ var ShallPaths = []string{"shall.toml", "shall.index", ".gitattributes", "requir
 // Ref: tnynxypggknktznh
 func ShallUncommittedFiles(dir string) ([]string, error) {
 	args := append([]string{"status", "--porcelain=v1", "-z", "-uall", "--"}, ShallPaths...)
-	out, err := RunBytes(dir, nil, args...)
+	out, err := RunBytes(dir, []string{"GIT_OPTIONAL_LOCKS=0"}, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +264,7 @@ func shallPathsInHead(dir string, hasHead bool) (map[string]bool, error) {
 		return inHead, nil
 	}
 	args := append([]string{"ls-tree", "--name-only", "HEAD", "--"}, ShallPaths...)
-	out, err := Run(dir, nil, args...)
+	out, err := RunProtected(dir, nil, args...)
 	if err != nil {
 		return nil, fmt.Errorf("rollback inspect HEAD: %w", err)
 	}
@@ -264,20 +279,20 @@ func shallPathsInHead(dir string, hasHead bool) (map[string]bool, error) {
 func rollbackShallPath(dir, p string, hasHead, trackedInHead bool) []string {
 	var errs []string
 	if hasHead {
-		if _, err := Run(dir, nil, "reset", "-q", "HEAD", "--", p); err != nil {
+		if _, err := RunProtected(dir, nil, "reset", "-q", "HEAD", "--", p); err != nil {
 			errs = append(errs, err.Error())
 		}
 		if trackedInHead {
-			if _, err := Run(dir, nil, "checkout", "HEAD", "--", p); err != nil {
+			if _, err := RunProtected(dir, nil, "checkout", "HEAD", "--", p); err != nil {
 				errs = append(errs, err.Error())
 			}
 		}
-		if _, err := Run(dir, nil, "clean", "-fdq", "--", p); err != nil {
+		if _, err := RunProtected(dir, nil, "clean", "-fdq", "--", p); err != nil {
 			errs = append(errs, err.Error())
 		}
 		return errs
 	}
-	if _, err := Run(dir, nil, "rm", "-rf", "--cached", "--ignore-unmatch", "--", p); err != nil {
+	if _, err := RunProtected(dir, nil, "rm", "-rf", "--cached", "--ignore-unmatch", "--", p); err != nil {
 		errs = append(errs, err.Error())
 	}
 	if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
@@ -303,7 +318,7 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 		full := filepath.Join(dir, p)
 		_, statErr := os.Stat(full)
 		if statErr == nil {
-			if _, err := Run(dir, nil, "add", "-A", "--", p); err != nil {
+			if _, err := RunProtected(dir, nil, "add", "-A", "--", p); err != nil {
 				return "", err
 			}
 			commitPaths = append(commitPaths, p)
@@ -311,8 +326,8 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 		}
 		// Might have been deleted from working tree (e.g. recover)
 		if hasHead {
-			if lsOut, err := Run(dir, nil, "ls-tree", "HEAD", "--", p); err == nil && strings.TrimSpace(lsOut) != "" {
-				if _, err := Run(dir, nil, "add", "-A", "--", p); err != nil {
+			if lsOut, err := RunProtected(dir, nil, "ls-tree", "HEAD", "--", p); err == nil && strings.TrimSpace(lsOut) != "" {
+				if _, err := RunProtected(dir, nil, "add", "-A", "--", p); err != nil {
 					return "", err
 				}
 				commitPaths = append(commitPaths, p)

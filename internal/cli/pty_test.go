@@ -269,3 +269,122 @@ func TestUnwrapOSFileInIsTerminalAndWidth(t *testing.T) {
 		t.Errorf("TerminalWidth on wrapped PTY *os.File = %d, want 72", w)
 	}
 }
+
+// Checks:
+// - gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
+func TestGitSSHTerminalAccessAndCtrlCOnRealPTY(t *testing.T) {
+	binPath := buildShallBinary(t)
+
+	t.Run("git-ssh-reads-passphrase-from-tty", func(t *testing.T) {
+		bare := filepath.Join(t.TempDir(), "origin.git")
+		mustGit(t, "", "init", "--bare", bare)
+
+		dir := initTestRepo(t)
+		runCLI(t, dir, "", "new", "--text", "SSH req", "-m", "add")
+		// Configure origin via fake ssh URL; our GIT_SSH script prompts on /dev/tty and runs the local git command.
+		mustGit(t, dir, "remote", "add", "origin", "git@example.invalid:"+bare)
+
+		sshScript := filepath.Join(t.TempDir(), "fake-ssh.sh")
+		script := `#!/bin/sh
+# Prompt and read passphrase directly from /dev/tty.
+printf "SSH_PASS_PROMPT\n" > /dev/tty
+IFS= read -r pass < /dev/tty || exit 1
+if [ "$pass" != "secret" ]; then
+  echo "wrong passphrase: $pass" >&2
+  exit 1
+fi
+# Strip host argument ($1) and execute git-upload-pack/git-receive-pack locally.
+shift
+exec sh -c "$*"
+`
+		mustWriteFile(t, sshScript, []byte(script), 0755)
+
+		cmd, master, buf := startInPTY(t, binPath, dir, []string{"GIT_SSH=" + sshScript}, "sync")
+		doneCh := make(chan error, 1)
+		go func() { doneCh <- cmd.Wait() }()
+
+		answered := 0
+		deadline := time.After(5 * time.Second)
+	loop:
+		for {
+			prompts := strings.Count(buf.String(), "SSH_PASS_PROMPT")
+			for answered < prompts {
+				if _, err := io.WriteString(master, "secret\n"); err != nil {
+					t.Fatalf("write passphrase #%d to PTY: %v", answered+1, err)
+				}
+				answered++
+			}
+			select {
+			case err := <-doneCh:
+				if err != nil {
+					t.Fatalf("shall sync with GIT_SSH reading /dev/tty failed (answered=%d): %v (output=%q)", answered, err, buf.String())
+				}
+				if answered < 1 {
+					t.Fatalf("GIT_SSH never prompted on /dev/tty (output=%q)", buf.String())
+				}
+				break loop
+			case <-deadline:
+				if err := cmd.Process.Kill(); err != nil {
+					t.Errorf("kill hung ssh sync: %v", err)
+				}
+				if err := <-doneCh; err != nil {
+					t.Logf("wait after kill: %v", err)
+				}
+				t.Fatalf("timed out waiting for GIT_SSH sync (answered=%d, output=%q)", answered, buf.String())
+			case <-time.After(15 * time.Millisecond):
+			}
+		}
+	})
+
+	t.Run("ctrl-c-interrupts-hanging-git-ssh-promptly", func(t *testing.T) {
+		bare := filepath.Join(t.TempDir(), "origin.git")
+		mustGit(t, "", "init", "--bare", bare)
+
+		dir := initTestRepo(t)
+		runCLI(t, dir, "", "new", "--text", "Hang req", "-m", "add")
+		mustGit(t, dir, "remote", "add", "origin", "git@example.invalid:"+bare)
+
+		sshScript := filepath.Join(t.TempDir(), "hang-ssh.sh")
+		script := `#!/bin/sh
+echo "ssh-started" > /dev/tty
+sleep 60
+`
+		mustWriteFile(t, sshScript, []byte(script), 0755)
+
+		cmd, master, buf := startInPTY(t, binPath, dir, []string{"GIT_SSH=" + sshScript}, "sync")
+		if !waitForPTYOutput(t, buf, "ssh-started", 5*time.Second) {
+			if err := cmd.Process.Kill(); err != nil {
+				t.Errorf("kill hung ssh sync: %v", err)
+			}
+			if err := cmd.Wait(); err != nil {
+				t.Logf("wait after kill: %v", err)
+			}
+			t.Fatalf("hanging GIT_SSH script did not start: %q", buf.String())
+		}
+
+		start := time.Now()
+		if _, err := master.Write([]byte{0x03}); err != nil {
+			t.Fatalf("send Ctrl-C to PTY: %v", err)
+		}
+		doneCh := make(chan error, 1)
+		go func() { doneCh <- cmd.Wait() }()
+		select {
+		case err := <-doneCh:
+			elapsed := time.Since(start)
+			if err == nil {
+				t.Fatalf("expected non-zero exit after Ctrl-C, got 0")
+			}
+			if elapsed > 2*time.Second {
+				t.Errorf("shall sync took %v to terminate after Ctrl-C (want <= 2s)", elapsed)
+			}
+		case <-time.After(3 * time.Second):
+			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
+				t.Errorf("kill hung process group: %v", err)
+			}
+			if err := <-doneCh; err != nil {
+				t.Logf("wait after sigkill: %v", err)
+			}
+			t.Fatalf("shall sync did not terminate promptly after Ctrl-C (output=%q)", buf.String())
+		}
+	})
+}

@@ -25,37 +25,33 @@ type WriteTx struct {
 	committed  bool
 }
 
+func (tx *WriteTx) ensureSignalGuard() {
+	if tx != nil && tx.releaseSig == nil {
+		tx.releaseSig = gitx.GuardSignals()
+	}
+}
+
 // BeginWrite acquires the repository lock, checks clean Shall files and pre-check integrity.
+// Signal guarding is acquired lazily when local mutations begin so network calls and
+// interactive conflict dialogs stay immediately interruptible by Ctrl-C.
 // Caller MUST call tx.Close (typically via defer).
 // Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
 func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
-	releaseSig := gitx.GuardSignals()
-	if gitx.IsInterrupted() {
-		releaseSig()
-		return nil, nil, gitx.ErrInterrupted
-	}
 	top, common, err := gitx.FindRepoRoot(workDir)
 	if err != nil {
-		releaseSig()
 		return nil, nil, fmt.Errorf("not inside a Shall repository: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(top, "shall.toml")); err != nil {
-		releaseSig()
 		return nil, nil, errors.New("not a Shall repository (shall.toml not found)")
 	}
 	gitx.RenewHooksIfOutdated(top, common)
 	lock, err := AcquireLock(common)
 	if err != nil {
-		releaseSig()
 		return nil, nil, fmt.Errorf("acquire lock: %w", err)
 	}
 	fail := func(findings []Finding, err error) (*WriteTx, []Finding, error) {
 		lock.Release()
-		releaseSig()
 		return nil, findings, err
-	}
-	if gitx.IsInterrupted() {
-		return fail(nil, gitx.ErrInterrupted)
 	}
 
 	dirty, err := gitx.ShallUncommittedFiles(top)
@@ -98,23 +94,20 @@ func BeginWrite(workDir string) (*WriteTx, []Finding, error) {
 	if err != nil {
 		return fail(nil, err)
 	}
-	if gitx.IsInterrupted() {
-		return fail(nil, gitx.ErrInterrupted)
-	}
 
 	return &WriteTx{
-		Repo:       r,
-		Lock:       lock,
-		Date:       date,
-		Author:     author,
-		Agent:      agent,
-		releaseSig: releaseSig,
+		Repo:   r,
+		Lock:   lock,
+		Date:   date,
+		Author: author,
+		Agent:  agent,
 	}, nil, nil
 }
 
 // MarkDirty marks that the transaction has modified Shall files on disk so Close will roll back if uncommitted.
 func (tx *WriteTx) MarkDirty() {
 	if tx != nil {
+		tx.ensureSignalGuard()
 		tx.wrote = true
 	}
 }
@@ -145,6 +138,7 @@ func (tx *WriteTx) Rollback() error {
 	if tx == nil || tx.Repo == nil {
 		return nil
 	}
+	tx.ensureSignalGuard()
 	tx.wrote = false
 	return gitx.RollbackShallFiles(tx.Repo.Root)
 }
@@ -161,6 +155,7 @@ func (tx *WriteTx) RollbackWithErr(err error) error {
 // Commit reloads the repository, runs post-checks, and commits if valid.
 // On post-check failure or interruption, rolls back and returns any rollback error too.
 func (tx *WriteTx) Commit(message string) (string, *Repository, *CheckResult, error) {
+	tx.ensureSignalGuard()
 	if gitx.IsInterrupted() {
 		return "", nil, nil, tx.RollbackWithErr(gitx.ErrInterrupted)
 	}
@@ -186,6 +181,7 @@ func (tx *WriteTx) Commit(message string) (string, *Repository, *CheckResult, er
 
 // WriteConfig writes shall.toml to disk.
 func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
+	tx.ensureSignalGuard()
 	tx.wrote = true
 	b, err := core.FormatConfig(cfg)
 	if err != nil {
@@ -196,6 +192,7 @@ func (tx *WriteTx) WriteConfig(cfg *core.Config) error {
 
 // WriteTermFile writes terms/<hash>.toml to disk.
 func (tx *WriteTx) WriteTermFile(t *core.Term) error {
+	tx.ensureSignalGuard()
 	tx.wrote = true
 	dir := filepath.Join(tx.Repo.Root, "terms")
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -207,6 +204,7 @@ func (tx *WriteTx) WriteTermFile(t *core.Term) error {
 
 // WriteRequirementFiles writes requirement.toml, log.toml, optional old version file, and updates shall.index.
 func (tx *WriteTx) WriteRequirementFiles(req *core.Requirement, logEntries []core.LogEntry, saveOldVersion *core.Content, oldVerHash string) error {
+	tx.ensureSignalGuard()
 	tx.wrote = true
 	reqDir := filepath.Join(tx.Repo.Root, "requirements", req.ID)
 	if err := os.MkdirAll(reqDir, 0755); err != nil {

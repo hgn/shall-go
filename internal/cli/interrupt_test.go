@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"errors"
-	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,7 +39,19 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 		}
 	}
 
-	rng := rand.New(rand.NewSource(42))
+	// Measure baseline modify duration so delays cover before, during, and after commit.
+	baseStart := time.Now()
+	baseCmd := exec.CommandContext(t.Context(), binPath, "modify", id, "--text", "Baseline text", "-m", "baseline")
+	baseCmd.Dir = dir
+	if out, err := baseCmd.CombinedOutput(); err != nil {
+		t.Fatalf("baseline modify failed: %v\n%s", err, out)
+	}
+	baseline := time.Since(baseStart)
+	if baseline < 20*time.Millisecond {
+		baseline = 20 * time.Millisecond
+	}
+	maxDelay := time.Duration(float64(baseline) * 1.15)
+
 	committed := 0
 	rolledBack := 0
 
@@ -53,33 +64,37 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 		cmd := exec.CommandContext(t.Context(), binPath, "modify", id, "--text", "Updated text "+string(rune('A'+i%26))+" "+time.Now().Format(time.RFC3339Nano), "-m", "interrupt test")
 		cmd.Dir = dir
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		var outBuf strings.Builder
+		cmd.Stdout = &outBuf
+		cmd.Stderr = &outBuf
 		if err := cmd.Start(); err != nil {
 			t.Fatalf("run %d: start: %v", i, err)
 		}
 
-		// Random delay between 1ms and 45ms to hit every stage of write/stage/commit
-		delay := time.Duration(1+rng.Intn(45)) * time.Millisecond
-		time.Sleep(delay)
+		// Spread delays evenly across 0% to ~115% of the baseline modify duration.
+		delay := maxDelay * time.Duration(i) / time.Duration(max(runs-1, 1))
+		if delay > 0 {
+			time.Sleep(delay)
+		}
 
 		// Alternate SIGINT to whole process group (-pid, simulating Ctrl-C) and SIGTERM to process.
 		// Process may already have exited before the signal arrives; ignore ESRCH.
+		sigName := "SIGINT"
 		if i%2 == 0 {
 			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil && !errors.Is(err, syscall.ESRCH) {
 				t.Fatalf("run %d: kill SIGINT: %v", i, err)
 			}
 		} else {
+			sigName = "SIGTERM"
 			if err := syscall.Kill(cmd.Process.Pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
 				t.Fatalf("run %d: kill SIGTERM: %v", i, err)
 			}
 		}
-		if waitErr := cmd.Wait(); waitErr != nil {
-			// Interrupted exit is expected.
-			_ = waitErr.Error()
-		}
+		waitErr := cmd.Wait()
 
 		// 1. No .git/index.lock left behind
 		if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); err == nil {
-			t.Fatalf("run %d: .git/index.lock left behind after interruption", i)
+			t.Fatalf("run %d (%s after %v): .git/index.lock left behind (waitErr=%v, output=%q)", i, sigName, delay, waitErr, outBuf.String())
 		}
 
 		// 2. No uncommitted Shall files left behind

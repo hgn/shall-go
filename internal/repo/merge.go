@@ -437,10 +437,12 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		}
 	}
 
+	releaseSig := gitx.GuardSignals()
+	defer releaseSig()
 	if gitx.IsInterrupted() {
 		return "", nil, nil, gitx.ErrInterrupted
 	}
-	if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", newHead); err != nil {
+	if _, err := gitx.RunProtected(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", newHead); err != nil {
 		return "", nil, nil, err
 	}
 	after, err = Open(top)
@@ -470,10 +472,12 @@ func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string,
 			Findings: hRep.Errors,
 		}
 	}
+	releaseSig := gitx.GuardSignals()
+	defer releaseSig()
 	if gitx.IsInterrupted() {
 		return "", nil, nil, gitx.ErrInterrupted
 	}
-	if _, err := gitx.Run(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
+	if _, err := gitx.RunProtected(top, []string{"SHALL_COMMIT=1"}, "merge", "--ff-only", plan.TheirsCommit); err != nil {
 		return "", nil, nil, err
 	}
 	after, err := Open(top)

@@ -8,10 +8,11 @@ GORELEASER := go run github.com/goreleaser/goreleaser/v2@v2.20.7
 # the systems that .goreleaser.yaml builds for
 PLATFORMS := linux/amd64 linux/arm64 darwin/arm64 windows/amd64
 JOBS ?= 4
+SEEDS ?= 1-5
 
 .DELETE_ON_ERROR:
-.PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases anchors snapshot \
-	clean distclean
+.PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases scenarios anchors \
+	snapshot clean distclean
 
 all: build
 
@@ -24,6 +25,7 @@ help:
 	@echo "test       unit tests"
 	@echo "cover      unit tests with race detector, coverage must not fall"
 	@echo "cases      the shared cases of shall-tests"
+	@echo "scenarios  the stories of shall-tests with several people, SEEDS=1-20 for more"
 	@echo "anchors    every requirement named in the code is still current"
 	@echo "snapshot   build all release archives into dist/ without releasing"
 	@echo "clean      remove what was built"
@@ -31,7 +33,7 @@ help:
 build:
 	go build -trimpath -o bin/ ./cmd/shall
 
-check: lint platforms vuln cover cases anchors
+check: lint platforms vuln cover cases scenarios anchors
 
 lint:
 	@test -z "$$(gofmt -l cmd internal)" || { gofmt -d cmd internal; exit 1; }
@@ -61,6 +63,9 @@ cover:
 
 cases: build
 	tests/run.py -j $(JOBS) bin/shall
+
+scenarios: build
+	tests/run-scenarios.py -j $(JOBS) --seeds $(SEEDS) bin/shall
 
 anchors: build
 	git grep -hoE '[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}' -- cmd internal '*.md' | sort -u | \

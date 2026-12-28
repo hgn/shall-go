@@ -86,12 +86,41 @@ jobs:
     steps:
       - *checkout
       - *go
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - run: make cases
       - run: make anchors
         if: ${{ !cancelled() }}
+
+  # Several people and agents work in several repositories at the same time.
+  scenarios:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x86, runner: ubuntu-latest }
+          - { system: linux-arm, runner: ubuntu-24.04-arm }
+    name: scenarios (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *go
+      - *python
+      # the weekly run has time for more sequences of actions
+      - run: make scenarios SEEDS=${{ github.event_name == 'schedule' && '1-30' || '1-5' }}
+        env:
+          TMPDIR: ${{ runner.temp }}
+      # a failed scenario keeps its directory with a journal of all commands
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: scenarios-${{ matrix.system }}
+          path: ${{ runner.temp }}/shall-scenario-*/
+          include-hidden-files: true
+          retention-days: 14
 
   archives:
     runs-on: ubuntu-latest

@@ -61,18 +61,42 @@ func (a *App) cmdSync(args []string) (int, error) {
 	prevRemoteCommit, prevRemoteRepo := loadPrevRemoteState(tx.Repo.Root, tx.Repo.GitCommonDir, remoteRef)
 	allNotices := repo.FetchAllPartners(tx.Repo)
 
+	sc := &syncContext{
+		tx:               tx,
+		p:                p,
+		branch:           branch,
+		remoteRef:        remoteRef,
+		fetchTarget:      fetchTarget,
+		givenURL:         givenURL,
+		hasOrigin:        hasOrigin,
+		prevRemoteCommit: prevRemoteCommit,
+		prevRemoteRepo:   prevRemoteRepo,
+		allNotices:       &allNotices,
+	}
 	const maxSyncRetries = 3
 	for attempt := 0; attempt < maxSyncRetries; attempt++ {
-		done, exitCode, nextPrev, err := a.runSyncAttempt(tx, p, branch, remoteRef, fetchTarget, givenURL, hasOrigin, prevRemoteCommit, prevRemoteRepo, &allNotices)
+		done, exitCode, err := a.runSyncAttempt(sc)
 		if err != nil {
 			return exitCode, err
 		}
 		if done {
 			return exitCode, nil
 		}
-		prevRemoteCommit = nextPrev
 	}
 	return 2, errors.New("origin kept changing during sync; try again")
+}
+
+type syncContext struct {
+	tx               *repo.WriteTx
+	p                *ParsedArgs
+	branch           string
+	remoteRef        string
+	fetchTarget      string
+	givenURL         string
+	hasOrigin        bool
+	prevRemoteCommit string
+	prevRemoteRepo   *repo.Repository
+	allNotices       *[]repo.Finding
 }
 
 func resolveSyncOrigin(top, workDir string, args []string) (branch string, hasOrigin bool, givenURL, fetchTarget string, err error) {
@@ -111,55 +135,57 @@ func loadPrevRemoteState(top, common, remoteRef string) (string, *repo.Repositor
 	return prevCommit, opened
 }
 
-func (a *App) runSyncAttempt(tx *repo.WriteTx, p *ParsedArgs, branch, remoteRef, fetchTarget, givenURL string, hasOrigin bool, prevRemoteCommit string, prevRemoteRepo *repo.Repository, allNotices *[]repo.Finding) (done bool, exitCode int, nextPrev string, err error) {
-	top, common := tx.Repo.Root, tx.Repo.GitCommonDir
-	if err := fetchSyncOrigin(top, givenURL); err != nil {
-		return true, 2, "", err
+func (a *App) runSyncAttempt(sc *syncContext) (done bool, exitCode int, err error) {
+	top, common := sc.tx.Repo.Root, sc.tx.Repo.GitCommonDir
+	if err := fetchSyncOrigin(top, sc.givenURL); err != nil {
+		return true, 2, err
 	}
 	oursCommit, err := gitx.HeadCommit(top)
 	if err != nil {
-		return true, 2, "", err
+		return true, 2, err
 	}
 	theirsCommit := ""
-	if out, rerr := gitx.Run(top, nil, "rev-parse", "--verify", remoteRef); rerr == nil {
+	if out, rerr := gitx.Run(top, nil, "rev-parse", "--verify", sc.remoteRef); rerr == nil {
 		theirsCommit = strings.TrimSpace(out)
 	}
-	if prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, prevRemoteCommit, theirsCommit) {
-		if _, rerr := gitx.Run(top, nil, "update-ref", remoteRef, prevRemoteCommit); rerr != nil {
-			return true, 2, "", fmt.Errorf("origin history was rewritten and restoring %s failed: %w", remoteRef, rerr)
+	if sc.prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, sc.prevRemoteCommit, theirsCommit) {
+		if _, rerr := gitx.Run(top, nil, "update-ref", sc.remoteRef, sc.prevRemoteCommit); rerr != nil {
+			return true, 2, fmt.Errorf("origin history was rewritten and restoring %s failed: %w", sc.remoteRef, rerr)
 		}
-		return true, 2, "", fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(prevRemoteCommit, 8))
+		return true, 2, fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(sc.prevRemoteCommit, 8))
 	}
 
-	received, commitPtr, code, handled, err := a.handleSyncIncoming(tx, p, oursCommit, theirsCommit, prevRemoteRepo, allNotices)
+	received, commitPtr, code, handled, err := a.handleSyncIncoming(sc, oursCommit, theirsCommit)
 	if err != nil {
-		return true, code, "", err
+		return true, code, err
 	}
 	if handled {
-		return true, code, "", nil
+		return true, code, nil
 	}
 
 	newHead, err := gitx.HeadCommit(top)
 	if err != nil {
-		return true, 2, "", err
+		return true, 2, err
 	}
 	sent := countSyncSentCommits(top, theirsCommit, newHead)
 	if sent > 0 {
-		retry, pushErr := pushSyncedBranch(top, common, fetchTarget, branch, remoteRef, theirsCommit, newHead)
+		retry, pushErr := pushSyncedBranch(top, common, sc.fetchTarget, sc.branch, sc.remoteRef, theirsCommit, newHead)
 		if retry {
-			return false, 0, theirsCommit, nil
+			sc.prevRemoteCommit = theirsCommit
+			return false, 0, nil
 		}
 		if pushErr != nil {
-			return true, 2, "", pushErr
+			return true, 2, pushErr
 		}
 	}
-	if err := saveSyncOriginURL(top, givenURL, hasOrigin); err != nil {
-		return true, 2, "", err
+	if err := saveSyncOriginURL(top, sc.givenURL, sc.hasOrigin); err != nil {
+		return true, 2, err
 	}
-	return true, 0, "", a.outputSyncSuccess(top, p.Bools["json"], commitPtr, received, sent, *allNotices)
+	return true, 0, a.outputSyncSuccess(top, sc.p.Bools["json"], commitPtr, received, sent, *sc.allNotices)
 }
 
-func (a *App) handleSyncIncoming(tx *repo.WriteTx, p *ParsedArgs, oursCommit, theirsCommit string, prevRemoteRepo *repo.Repository, allNotices *[]repo.Finding) (int, *string, int, bool, error) {
+func (a *App) handleSyncIncoming(sc *syncContext, oursCommit, theirsCommit string) (int, *string, int, bool, error) {
+	p := sc.p
 	hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
 	if theirsCommit == "" || theirsCommit == oursCommit {
 		if hasDecisionFlags {
@@ -168,12 +194,12 @@ func (a *App) handleSyncIncoming(tx *repo.WriteTx, p *ParsedArgs, oursCommit, th
 		return 0, nil, 0, false, nil
 	}
 	received := 0
-	if cntOut, err := gitx.Run(tx.Repo.Root, nil, "rev-list", "--count", oursCommit+".."+theirsCommit); err == nil {
+	if cntOut, err := gitx.Run(sc.tx.Repo.Root, nil, "rev-list", "--count", oursCommit+".."+theirsCommit); err == nil {
 		if n, perr := strconv.Atoi(strings.TrimSpace(cntOut)); perr == nil {
 			received = n
 		}
 	}
-	commitPtr, code, handled, err := a.mergeSyncIncoming(tx, p, oursCommit, theirsCommit, prevRemoteRepo, hasDecisionFlags, p.Bools["json"], allNotices)
+	commitPtr, code, handled, err := a.mergeSyncIncoming(sc, oursCommit, theirsCommit, hasDecisionFlags)
 	return received, commitPtr, code, handled, err
 }
 
@@ -234,7 +260,8 @@ func originMovedNamedConflict(r *repo.Repository, prevRemote *repo.Repository, p
 	return false
 }
 
-func (a *App) mergeSyncIncoming(tx *repo.WriteTx, p *ParsedArgs, oursCommit, theirsCommit string, prevRemoteRepo *repo.Repository, hasDecisionFlags, jsonMode bool, allNotices *[]repo.Finding) (*string, int, bool, error) {
+func (a *App) mergeSyncIncoming(sc *syncContext, oursCommit, theirsCommit string, hasDecisionFlags bool) (*string, int, bool, error) {
+	tx, p, prevRemoteRepo, jsonMode, allNotices := sc.tx, sc.p, sc.prevRemoteRepo, sc.p.Bools["json"], sc.allNotices
 	top := tx.Repo.Root
 	common := tx.Repo.GitCommonDir
 
@@ -273,7 +300,12 @@ func (a *App) mergeSyncIncoming(tx *repo.WriteTx, p *ParsedArgs, oursCommit, the
 	if derr != nil {
 		return nil, 2, false, derr
 	}
-	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
+	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, repo.MergeOptions{
+		CommitMsg: msg,
+		Author:    tx.Author,
+		Agent:     tx.Agent,
+		Now:       authorDate,
+	})
 	if merr != nil {
 		return nil, 2, false, merr
 	}
@@ -316,7 +348,14 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 	if derr != nil {
 		return nil, 2, false, derr
 	}
-	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
+	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, repo.MergeOptions{
+		Decisions:     decisions,
+		TermDecisions: termDecisions,
+		CommitMsg:     msg,
+		Author:        tx.Author,
+		Agent:         tx.Agent,
+		Now:           authorDate,
+	})
 	if merr != nil {
 		if len(tempFiles) > 0 {
 			return nil, 2, false, fmt.Errorf("%w (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))

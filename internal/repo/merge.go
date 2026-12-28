@@ -379,10 +379,20 @@ func remoteMap(rems []core.RemoteDecl) map[string]core.RemoteDecl {
 	return m
 }
 
+// MergeOptions supplies conflict decisions and commit metadata for ExecuteMerge.
+type MergeOptions struct {
+	Decisions     map[string]ConflictDecision
+	TermDecisions map[string]TermConflictDecision
+	CommitMsg     string
+	Author        string
+	Agent         string
+	Now           time.Time
+}
+
 // ExecuteMerge applies a MergePlan (with decisions for all conflicts) and creates a Git merge commit
 // (or fast-forwards if plan.FastForward).
 // Ref: hwmttsnhmwzpspqw:4ed3a889b433a2bf5a1ee3784b7257e55f1da1bc061720f33020a4db3380a830, qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221, ggtwgzmmgqshyznz:e7c378229d797e1042354a7b4c71446008471be5d6b82565efee6b144ce72611, pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57, ptjrhvztzjxtrynx:7497891a1dc848b5b8df2b7165d0555239592b7292d8b90b26ccacc80a31a67e, nvtypphhwzkthjjy:07db53aff49482f73e3f052ccae27eacd6abec111a50b5658bea4c323045908f, vsjwkmmtxthjymxx:f068c4369f71a88f72ccc56556c9a4af403a96e5b20f2d6bc814e288342c4bf5, gvhnzxxrhgphpmsp:f4060299b911c4eef477123f14dfdb93b8eb25c771e42290c4f4b59917dec2ab, prynyqqjhgrhsgjg:a7b55bb44a377d3ce3f5193684247c4f7fc576bc1d3928fecd9f16f64977fa7e, hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e, tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21, pzwhgkwsxvmrynnr:5d2ce2f6d8a1461df7a0ba7a88c525e15b21067fe74d7fc38445992480d3577c
-func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, commitMsg, author, agent string, now time.Time) (commit string, after *Repository, notices []Finding, err error) {
+func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) (commit string, after *Repository, notices []Finding, err error) {
 	if plan.UpToDate {
 		r, rerr := Open(top)
 		return "", r, nil, rerr
@@ -390,13 +400,13 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 	if plan.FastForward {
 		return executeFastForwardMerge(top, gitCommonDir, plan)
 	}
-	if err := verifyMergeDecisions(plan, decisions, termDecisions); err != nil {
+	if err := verifyMergeDecisions(plan, opts.Decisions, opts.TermDecisions); err != nil {
 		return "", nil, nil, err
 	}
 
 	// Compute and validate the entire merge out-of-tree so a failed merge never
 	// touches the working tree, index, or HEAD (vvmtmygnmxvgpqnq, gknnrshnyqtjqqkp, ggtwgzmmgqshyznz).
-	stagingDir, err := stageAndValidateMergeFiles(top, gitCommonDir, plan, decisions, termDecisions, author, agent, now)
+	stagingDir, err := stageAndValidateMergeFiles(top, gitCommonDir, plan, opts)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -414,13 +424,13 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 		return "", nil, nil, err
 	}
 
-	dateStr := now.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
+	dateStr := opts.Now.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	commitEnv := []string{
 		"SHALL_COMMIT=1",
 		"GIT_AUTHOR_DATE=" + dateStr,
 		"GIT_COMMITTER_DATE=" + dateStr,
 	}
-	newHeadOut, err := gitx.Run(top, commitEnv, "commit-tree", finalTreeOID, "-p", plan.OursCommit, "-p", plan.TheirsCommit, "-m", commitMsg)
+	newHeadOut, err := gitx.Run(top, commitEnv, "commit-tree", finalTreeOID, "-p", plan.OursCommit, "-p", plan.TheirsCommit, "-m", opts.CommitMsg)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -501,7 +511,7 @@ func verifyMergeDecisions(plan *MergePlan, decisions map[string]ConflictDecision
 	return nil
 }
 
-func stageAndValidateMergeFiles(top, gitCommonDir string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) (string, error) {
+func stageAndValidateMergeFiles(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) (string, error) {
 	stagingDir, err := os.MkdirTemp("", "shall-merge-stage-*")
 	if err != nil {
 		return "", err
@@ -513,7 +523,7 @@ func stageAndValidateMergeFiles(top, gitCommonDir string, plan *MergePlan, decis
 			_ = os.RemoveAll(stagingDir)
 		}
 	}()
-	if err := writeMergedShallFiles(stagingDir, plan, decisions, termDecisions, author, agent, now); err != nil {
+	if err := writeMergedShallFiles(stagingDir, plan, opts.Decisions, opts.TermDecisions, opts.Author, opts.Agent, opts.Now); err != nil {
 		return "", err
 	}
 	stagedRepo, err := LoadFromStore(&FSStore{Root: stagingDir}, top, gitCommonDir, false)

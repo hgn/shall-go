@@ -116,7 +116,12 @@ func TestMergeProperties(t *testing.T) {
 			Message: "resolve conflict",
 		},
 	}
-	_, after, _, err := ExecuteMerge(dir, common, planAB, dec, nil, "merge sideB", "Test <t@example.org>", "", ts.Add(5*time.Minute))
+	_, after, _, err := ExecuteMerge(dir, common, planAB, MergeOptions{
+		Decisions: dec,
+		CommitMsg: "merge sideB",
+		Author:    "Test <t@example.org>",
+		Now:       ts.Add(5 * time.Minute),
+	})
 	if err != nil {
 		t.Fatalf("ExecuteMerge: %v", err)
 	}

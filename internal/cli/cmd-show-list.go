@@ -69,7 +69,17 @@ func (a *App) cmdShow(args []string) (int, error) {
 		return 0, WriteJSON(a.Stdout, out)
 	}
 
-	a.printShowText(viewRepo, lr, displayContent, displayVer, isCurrent, p.Bools["full"], p.Bools["log"], p.Bools["versions"], reqMap)
+	a.printShowText(showView{
+		repo:      viewRepo,
+		lr:        lr,
+		content:   displayContent,
+		version:   displayVer,
+		isCurrent: isCurrent,
+		full:      p.Bools["full"],
+		showLog:   p.Bools["log"],
+		showVers:  p.Bools["versions"],
+		reqMap:    reqMap,
+	})
 	if len(reqErrors) > 0 || len(notices) > 0 {
 		PrintFindingsText(a.Stdout, reqErrors, notices)
 	}
@@ -191,40 +201,52 @@ func buildViewAttachmentsNotice(fullID string, binding, illus []core.Attachment)
 	}}
 }
 
-func (a *App) printShowText(r *repo.Repository, lr *repo.LoadedReq, c core.Content, ver string, isCurrent, full, showLog, showVers bool, reqMap map[string]any) {
-	idLen := MinUniquePrefixLen(allRepoIDs(r), 8)
-	verHashes := make([]string, 0, len(lr.Versions))
-	for v := range lr.Versions {
-		verHashes = append(verHashes, v)
+type showView struct {
+	repo      *repo.Repository
+	lr        *repo.LoadedReq
+	content   core.Content
+	version   string
+	isCurrent bool
+	full      bool
+	showLog   bool
+	showVers  bool
+	reqMap    map[string]any
+}
+
+func (a *App) printShowText(v showView) {
+	idLen := MinUniquePrefixLen(allRepoIDs(v.repo), 8)
+	verHashes := make([]string, 0, len(v.lr.Versions))
+	for vh := range v.lr.Versions {
+		verHashes = append(verHashes, vh)
 	}
 	verLen := MinUniquePrefixLen(verHashes, 4)
 
-	header := fmt.Sprintf("%s:%s  [%s]", Shorten(lr.ID, idLen), Shorten(ver, verLen), lr.Req.Status)
-	if !isCurrent {
+	header := fmt.Sprintf("%s:%s  [%s]", Shorten(v.lr.ID, idLen), Shorten(v.version, verLen), v.lr.Req.Status)
+	if !v.isCurrent {
 		header += " (not current)"
 	}
-	if lr.Partner != "" {
-		header += fmt.Sprintf(" (partner: %s)", lr.Partner)
+	if v.lr.Partner != "" {
+		header += fmt.Sprintf(" (partner: %s)", v.lr.Partner)
 	}
 	outln(a.Stdout, header)
-	if len(lr.Req.Group) > 0 {
-		outf(a.Stdout, "group:     %s\n", core.FormatGroupPath(lr.Req.Group))
+	if len(v.lr.Req.Group) > 0 {
+		outf(a.Stdout, "group:     %s\n", core.FormatGroupPath(v.lr.Req.Group))
 	}
-	if len(lr.Req.Labels) > 0 {
-		outf(a.Stdout, "labels:    %s\n", strings.Join(lr.Req.Labels, ", "))
+	if len(v.lr.Req.Labels) > 0 {
+		outf(a.Stdout, "labels:    %s\n", strings.Join(v.lr.Req.Labels, ", "))
 	}
-	outf(a.Stdout, "modified:  %s\n", core.FormatTextDate(lr.Modified))
-	outf(a.Stdout, "\n%s\n", c.Text)
-	if c.Formal != "" {
-		outf(a.Stdout, "\nformal (%s):\n%s\n", c.FormalLanguage, c.Formal)
+	outf(a.Stdout, "modified:  %s\n", core.FormatTextDate(v.lr.Modified))
+	outf(a.Stdout, "\n%s\n", v.content.Text)
+	if v.content.Formal != "" {
+		outf(a.Stdout, "\nformal (%s):\n%s\n", v.content.FormalLanguage, v.content.Formal)
 	}
-	if full && lr.Req.Rationale != "" {
-		outf(a.Stdout, "\nrationale:\n%s\n", lr.Req.Rationale)
+	if v.full && v.lr.Req.Rationale != "" {
+		outf(a.Stdout, "\nrationale:\n%s\n", v.lr.Req.Rationale)
 	}
-	printShowAttachmentsText(a.Stdout, lr, "\nbinding attachments:", c.Attachments)
-	printShowAttachmentsText(a.Stdout, lr, "\nillustrations:", lr.Req.Attachments)
-	printShowLinksAndHistoryText(a.Stdout, r, lr, idLen, verLen, full, showLog, showVers)
-	if omitted, ok := reqMap["omitted"].([]string); ok && len(omitted) > 0 {
+	printShowAttachmentsText(a.Stdout, v.lr, "\nbinding attachments:", v.content.Attachments)
+	printShowAttachmentsText(a.Stdout, v.lr, "\nillustrations:", v.lr.Req.Attachments)
+	printShowLinksAndHistoryText(a.Stdout, v.repo, v.lr, idLen, verLen, v.full, v.showLog, v.showVers)
+	if omitted, ok := v.reqMap["omitted"].([]string); ok && len(omitted) > 0 {
 		outf(a.Stdout, "\nomitted: %s\n", strings.Join(omitted, ", "))
 	}
 }

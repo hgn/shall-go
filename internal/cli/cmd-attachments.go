@@ -56,7 +56,15 @@ func (a *App) cmdAttach(args []string) (int, error) {
 	if !isBinding {
 		setMap = map[string]any{"attachment": updated.Attachments}
 	}
-	return a.commitAndOutputReqMutation(tx, lr, updated, oldVer, oldContent, setMap, msg, p.Bools["json"])
+	return a.commitAndOutputReqMutation(tx, reqMutation{
+		lr:         lr,
+		updated:    updated,
+		oldVer:     oldVer,
+		oldContent: oldContent,
+		setMap:     setMap,
+		msg:        msg,
+		jsonMode:   p.Bools["json"],
+	})
 }
 
 func parseAttachFlags(args []string, stdin io.Reader) (*ParsedArgs, string, string, error) {
@@ -195,20 +203,30 @@ func writeAttachmentBlob(tx *repo.WriteTx, reqID, hash string, data []byte) erro
 	return nil
 }
 
-func (a *App) commitAndOutputReqMutation(tx *repo.WriteTx, lr *repo.LoadedReq, updated *core.Requirement, oldVer string, oldContent core.Content, setMap map[string]any, msg string, jsonMode bool) (int, error) {
-	newVer, err := updated.Content.Version()
+type reqMutation struct {
+	lr         *repo.LoadedReq
+	updated    *core.Requirement
+	oldVer     string
+	oldContent core.Content
+	setMap     map[string]any
+	msg        string
+	jsonMode   bool
+}
+
+func (a *App) commitAndOutputReqMutation(tx *repo.WriteTx, m reqMutation) (int, error) {
+	newVer, err := m.updated.Content.Version()
 	if err != nil {
 		return 2, tx.RollbackWithErr(err)
 	}
-	contentChanged := newVer != oldVer
+	contentChanged := newVer != m.oldVer
 	entry := core.LogEntry{
-		Prev:    []string{lr.HeadID},
+		Prev:    []string{m.lr.HeadID},
 		Version: newVer,
 		Date:    tx.Date,
 		Author:  tx.Author,
 		Agent:   tx.Agent,
-		Message: msg,
-		Set:     setMap,
+		Message: m.msg,
+		Set:     m.setMap,
 	}
 	eid, err := entry.ComputeID()
 	if err != nil {
@@ -216,18 +234,18 @@ func (a *App) commitAndOutputReqMutation(tx *repo.WriteTx, lr *repo.LoadedReq, u
 	}
 	entry.ID = eid
 
-	newLog := append(append([]core.LogEntry(nil), lr.Log...), entry)
+	newLog := append(append([]core.LogEntry(nil), m.lr.Log...), entry)
 	var saveOld *core.Content
 	var saveOldHash string
 	if contentChanged {
-		saveOld = &oldContent
-		saveOldHash = oldVer
+		saveOld = &m.oldContent
+		saveOldHash = m.oldVer
 	}
-	if err := tx.WriteRequirementFiles(updated, newLog, saveOld, saveOldHash); err != nil {
+	if err := tx.WriteRequirementFiles(m.updated, newLog, saveOld, saveOldHash); err != nil {
 		return 2, tx.RollbackWithErr(err)
 	}
 
-	commit, after, chk, err := tx.Commit(msg)
+	commit, after, chk, err := tx.Commit(m.msg)
 	if err != nil {
 		if chk != nil {
 			return 2, ErrWithFindings(err.Error(), chk.Errors)
@@ -237,23 +255,23 @@ func (a *App) commitAndOutputReqMutation(tx *repo.WriteTx, lr *repo.LoadedReq, u
 
 	var notices []repo.Finding
 	if contentChanged {
-		if aff := repo.ComputeAffectedNotice(after, map[string]bool{updated.ID: true}, map[string]bool{updated.ID: true}); aff != nil {
+		if aff := repo.ComputeAffectedNotice(after, map[string]bool{m.updated.ID: true}, map[string]bool{m.updated.ID: true}); aff != nil {
 			notices = append(notices, *aff)
 		}
 	}
-	notices = append(notices, repo.FilterLinkNotices(after, map[string]bool{updated.ID: true})...)
+	notices = append(notices, repo.FilterLinkNotices(after, map[string]bool{m.updated.ID: true})...)
 
 	sn := gitx.SyncNeeded(tx.Repo.Root)
-	if jsonMode {
-		fromVer := oldVer
+	if m.jsonMode {
+		fromVer := m.oldVer
 		return 0, WriteJSON(a.Stdout, mutateOutput{
 			Commit:     &commit,
-			Changed:    []changedItem{{ID: updated.ID, From: &fromVer, To: newVer, Status: updated.Status}},
+			Changed:    []changedItem{{ID: m.updated.ID, From: &fromVer, To: newVer, Status: m.updated.Status}},
 			Notices:    notices,
 			SyncNeeded: sn,
 		})
 	}
-	outf(a.Stdout, "%s:%s\n", Shorten(updated.ID, 8), Shorten(newVer, 4))
+	outf(a.Stdout, "%s:%s\n", Shorten(m.updated.ID, 8), Shorten(newVer, 4))
 	PrintFindingsText(a.Stdout, nil, notices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
@@ -315,7 +333,15 @@ func (a *App) cmdDetach(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	return a.commitAndOutputReqMutation(tx, lr, updated, oldVer, oldContent, setMap, msg, p.Bools["json"])
+	return a.commitAndOutputReqMutation(tx, reqMutation{
+		lr:         lr,
+		updated:    updated,
+		oldVer:     oldVer,
+		oldContent: oldContent,
+		setMap:     setMap,
+		msg:        msg,
+		jsonMode:   p.Bools["json"],
+	})
 }
 
 func removeAttachmentByName(req *core.Requirement, attName string) (map[string]any, error) {

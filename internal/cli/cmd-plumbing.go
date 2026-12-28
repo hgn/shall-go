@@ -310,7 +310,14 @@ func (a *App) executePlumbingMergePlan(tx *repo.WriteTx, plan *repo.MergePlan, p
 		if derr != nil {
 			return nil, nil, 2, false, derr
 		}
-		mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
+		mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, repo.MergeOptions{
+			Decisions:     decisions,
+			TermDecisions: termDecisions,
+			CommitMsg:     msg,
+			Author:        tx.Author,
+			Agent:         tx.Agent,
+			Now:           authorDate,
+		})
 		if merr != nil {
 			return nil, nil, 2, false, merr
 		}
@@ -329,7 +336,12 @@ func (a *App) executePlumbingMergePlan(tx *repo.WriteTx, plan *repo.MergePlan, p
 	if err != nil {
 		return nil, nil, 2, false, err
 	}
-	mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
+	mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, repo.MergeOptions{
+		CommitMsg: msg,
+		Author:    tx.Author,
+		Agent:     tx.Agent,
+		Now:       authorDate,
+	})
 	if merr != nil {
 		return nil, nil, 2, false, merr
 	}

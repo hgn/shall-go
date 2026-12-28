@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"reflect"
@@ -704,153 +705,181 @@ func (a *App) resolveConflicts(tx *repo.WriteTx, plan *repo.MergePlan, p *Parsed
 		return 1, nil, nil, "", nil, nil
 	}
 
-	// Interactive resolution (pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60, whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913, gqjszpqzsszpswxq:deebc8e2a51a317106fd402106095047e5206cb7803fbe2e6c91831376e1984e, pjhyhrknwmmvgsvg:4a9174f59176677589c77399a813c8eef3aa565fe99f407a355dcfb924d54d2d)
+	return a.resolveConflictsInteractive(tx, plan, p)
+}
+
+func reacquireLock(tx *repo.WriteTx) error {
+	lock, err := repo.AcquireLock(tx.Repo.GitCommonDir)
+	if err != nil {
+		return fmt.Errorf("re-acquire repository lock: %w", err)
+	}
+	tx.Lock = lock
+	return nil
+}
+
+func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bool, error)) (choice string, quit bool, err error) {
+	for {
+		if _, err := fmt.Fprint(out, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: "); err != nil {
+			return "", false, err
+		}
+		line, rerr := reader.ReadString('\n')
+		if rerr != nil {
+			return "", true, nil
+		}
+		switch strings.TrimSpace(strings.ToLower(line)) {
+		case "m", "mine":
+			return "mine", false, nil
+		case "t", "theirs":
+			return "theirs", false, nil
+		case "q", "quit":
+			return "", true, nil
+		case "e", "edit":
+			ok, eerr := onEdit()
+			if eerr != nil {
+				_, _ = fmt.Fprintf(out, "Editor error: %v\n", eerr)
+				continue
+			}
+			if ok {
+				return "edit", false, nil
+			}
+		default:
+			_, _ = fmt.Fprintln(out, "Please enter m, t, e, or q.")
+		}
+	}
+}
+
+func promptDecisionReason(reader *bufio.Reader, out io.Writer, flagMsg string) (msg string, quit bool, err error) {
+	if flagMsg != "" {
+		norm, nerr := core.NormalizeString(flagMsg)
+		if nerr != nil || norm == "" {
+			return "", false, errors.New("-m message must not be empty")
+		}
+		return norm, false, nil
+	}
+	for {
+		if _, err := fmt.Fprint(out, "Reason for decision: "); err != nil {
+			return "", false, err
+		}
+		line, rerr := reader.ReadString('\n')
+		if rerr != nil {
+			return "", true, nil
+		}
+		norm, nerr := core.NormalizeString(line)
+		if nerr != nil || norm == "" {
+			_, _ = fmt.Fprintln(out, "Reason must not be empty.")
+			continue
+		}
+		return norm, false, nil
+	}
+}
+
+func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs) (int, map[string]repo.ConflictDecision, map[string]repo.TermConflictDecision, string, []string, error) {
 	tx.Lock.Release()
+	tx.Lock = nil
+
 	reader := bufio.NewReader(a.Stdin)
 	decisions := map[string]repo.ConflictDecision{}
 	termDecisions := map[string]repo.TermConflictDecision{}
 	var decisionMsgs []string
 	var tempFiles []string
 
+	abort := func(code int, err error) (int, map[string]repo.ConflictDecision, map[string]repo.TermConflictDecision, string, []string, error) {
+		if lerr := reacquireLock(tx); lerr != nil {
+			if err != nil {
+				return 2, nil, nil, "", tempFiles, fmt.Errorf("%w (%w)", err, lerr)
+			}
+			return 2, nil, nil, "", tempFiles, lerr
+		}
+		return code, nil, nil, "", tempFiles, err
+	}
+
 	for _, c := range plan.Conflicts {
-		fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
+		_, _ = fmt.Fprintf(a.Stdout, "\nConflict on %s:\n", Shorten(c.ID, 8))
 		printConflictDiff(a.Stdout, plan.MergedConfig, c)
 
 		var chosen *core.Requirement
 		conflictTempPath := ""
-		for chosen == nil {
-			fmt.Fprint(a.Stdout, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: ")
-			line, err := reader.ReadString('\n')
-			if err != nil {
-				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 0, nil, nil, "", tempFiles, nil
+		choice, quit, err := promptConflictChoice(reader, a.Stdout, func() (bool, error) {
+			tf, res, eerr := editConflictInEditor(tx.Repo.Root, plan.MergedConfig, c, conflictTempPath)
+			if tf != "" && conflictTempPath == "" {
+				conflictTempPath = tf
+				tempFiles = append(tempFiles, tf)
 			}
-			ans := strings.TrimSpace(strings.ToLower(line))
-			switch ans {
-			case "m", "mine":
-				chosen = c.Mine.Req.Clone()
-			case "t", "theirs":
-				chosen = c.Theirs.Req.Clone()
-			case "q", "quit":
-				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 0, nil, nil, "", tempFiles, nil
-			case "e", "edit":
-				tf, res, eerr := editConflictInEditor(tx.Repo.Root, plan.MergedConfig, c, conflictTempPath)
-				if tf != "" && conflictTempPath == "" {
-					conflictTempPath = tf
-					tempFiles = append(tempFiles, tf)
-				}
-				if eerr != nil {
-					fmt.Fprintf(a.Stdout, "Editor error: %v\n", eerr)
-					continue
-				}
-				chosen = res
-			default:
-				fmt.Fprintln(a.Stdout, "Please enter m, t, e, or q.")
+			if eerr != nil {
+				return false, eerr
 			}
+			chosen = res
+			return true, nil
+		})
+		if err != nil {
+			return abort(2, err)
+		}
+		if quit {
+			return abort(0, nil)
+		}
+		switch choice {
+		case "mine":
+			chosen = c.Mine.Req.Clone()
+		case "theirs":
+			chosen = c.Theirs.Req.Clone()
 		}
 
-		msg := p.Flags["m"]
-		if msg == "" {
-			for msg == "" {
-				fmt.Fprint(a.Stdout, "Reason for decision: ")
-				line, err := reader.ReadString('\n')
-				if err != nil {
-					tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-					return 0, nil, nil, "", tempFiles, nil
-				}
-				norm, nerr := core.NormalizeString(line)
-				if nerr != nil || norm == "" {
-					fmt.Fprintln(a.Stdout, "Reason must not be empty.")
-					continue
-				}
-				msg = norm
-			}
-		} else {
-			var nerr error
-			msg, nerr = core.NormalizeString(msg)
-			if nerr != nil || msg == "" {
-				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 2, nil, nil, "", tempFiles, errors.New("-m message must not be empty")
-			}
+		msg, quit, err := promptDecisionReason(reader, a.Stdout, p.Flags["m"])
+		if err != nil {
+			return abort(2, err)
+		}
+		if quit {
+			return abort(0, nil)
 		}
 		decisions[c.ID] = repo.ConflictDecision{ID: c.ID, Req: chosen, Message: msg}
 		decisionMsgs = append(decisionMsgs, msg)
 	}
 
 	for _, tc := range plan.TermConflicts {
-		fmt.Fprintf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
+		_, _ = fmt.Fprintf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
 		printTermConflictDiff(a.Stdout, tc)
 
 		var chosen *core.Term
 		conflictTempPath := ""
-		for chosen == nil {
-			fmt.Fprint(a.Stdout, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: ")
-			line, err := reader.ReadString('\n')
-			if err != nil {
-				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 0, nil, nil, "", tempFiles, nil
+		choice, quit, err := promptConflictChoice(reader, a.Stdout, func() (bool, error) {
+			tf, res, eerr := editTermConflictInEditor(tx.Repo.Root, tc, conflictTempPath)
+			if tf != "" && conflictTempPath == "" {
+				conflictTempPath = tf
+				tempFiles = append(tempFiles, tf)
 			}
-			ans := strings.TrimSpace(strings.ToLower(line))
-			switch ans {
-			case "m", "mine":
-				chosen = tc.Mine.Term.Clone()
-			case "t", "theirs":
-				chosen = tc.Theirs.Term.Clone()
-			case "q", "quit":
-				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 0, nil, nil, "", tempFiles, nil
-			case "e", "edit":
-				tf, res, eerr := editTermConflictInEditor(tx.Repo.Root, tc, conflictTempPath)
-				if tf != "" && conflictTempPath == "" {
-					conflictTempPath = tf
-					tempFiles = append(tempFiles, tf)
-				}
-				if eerr != nil {
-					fmt.Fprintf(a.Stdout, "Editor error: %v\n", eerr)
-					continue
-				}
-				chosen = res
-			default:
-				fmt.Fprintln(a.Stdout, "Please enter m, t, e, or q.")
+			if eerr != nil {
+				return false, eerr
 			}
+			chosen = res
+			return true, nil
+		})
+		if err != nil {
+			return abort(2, err)
+		}
+		if quit {
+			return abort(0, nil)
+		}
+		switch choice {
+		case "mine":
+			chosen = tc.Mine.Term.Clone()
+		case "theirs":
+			chosen = tc.Theirs.Term.Clone()
 		}
 
-		msg := p.Flags["m"]
-		if msg == "" {
-			for msg == "" {
-				fmt.Fprint(a.Stdout, "Reason for decision: ")
-				line, err := reader.ReadString('\n')
-				if err != nil {
-					tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-					return 0, nil, nil, "", tempFiles, nil
-				}
-				norm, nerr := core.NormalizeString(line)
-				if nerr != nil || norm == "" {
-					fmt.Fprintln(a.Stdout, "Reason must not be empty.")
-					continue
-				}
-				msg = norm
-			}
-		} else {
-			var nerr error
-			msg, nerr = core.NormalizeString(msg)
-			if nerr != nil || msg == "" {
-				tx.Lock, _ = repo.AcquireLock(tx.Repo.GitCommonDir)
-				return 2, nil, nil, "", tempFiles, errors.New("-m message must not be empty")
-			}
+		msg, quit, err := promptDecisionReason(reader, a.Stdout, p.Flags["m"])
+		if err != nil {
+			return abort(2, err)
+		}
+		if quit {
+			return abort(0, nil)
 		}
 		termDecisions[tc.Hash] = repo.TermConflictDecision{Hash: tc.Hash, Term: chosen, Message: msg}
 		decisionMsgs = append(decisionMsgs, msg)
 	}
 
-	// Re-acquire lock before committing
-	lock, lerr := repo.AcquireLock(tx.Repo.GitCommonDir)
-	if lerr != nil {
-		return 2, nil, nil, "", tempFiles, lerr
+	if err := reacquireLock(tx); err != nil {
+		return 2, nil, nil, "", tempFiles, err
 	}
-	tx.Lock = lock
-
 	commitMsg := p.Flags["m"]
 	if commitMsg == "" {
 		commitMsg = strings.Join(decisionMsgs, "; ")

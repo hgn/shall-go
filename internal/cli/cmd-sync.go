@@ -149,7 +149,7 @@ func (a *App) runSyncAttempt(sc *syncContext) (done bool, exitCode int, err erro
 		theirsCommit = strings.TrimSpace(out)
 	}
 	if sc.prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, sc.prevRemoteCommit, theirsCommit) {
-		if _, rerr := gitx.Run(top, nil, "update-ref", sc.remoteRef, sc.prevRemoteCommit); rerr != nil {
+		if _, rerr := gitx.RunProtected(top, nil, "update-ref", sc.remoteRef, sc.prevRemoteCommit); rerr != nil {
 			return true, 2, fmt.Errorf("origin history was rewritten and restoring %s failed: %w", sc.remoteRef, rerr)
 		}
 		return true, 2, fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(sc.prevRemoteCommit, 8))
@@ -404,7 +404,7 @@ func pushSyncedBranch(top, common, pushTarget, branch, remoteRef, theirsCommit, 
 		}
 		return false, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
 	}
-	if _, uerr := gitx.Run(top, nil, "update-ref", remoteRef, newHead); uerr != nil {
+	if _, uerr := gitx.RunProtected(top, nil, "update-ref", remoteRef, newHead); uerr != nil {
 		return false, fmt.Errorf("update tracking ref %s: %w", remoteRef, uerr)
 	}
 	return false, nil

@@ -94,9 +94,11 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 		}
 		waitErr := cmd.Wait()
 
-		// 1. No .git/index.lock left behind
-		if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); err == nil {
-			t.Fatalf("run %d (%s after %v): .git/index.lock left behind (waitErr=%v, output=%q)", i, sigName, delay, waitErr, outBuf.String())
+		// 1. No .git/index.lock or .git/HEAD.lock left behind
+		for _, lockName := range []string{"index.lock", "HEAD.lock"} {
+			if _, err := os.Stat(filepath.Join(dir, ".git", lockName)); err == nil {
+				t.Fatalf("run %d (%s after %v): .git/%s left behind (waitErr=%v, output=%q)", i, sigName, delay, lockName, waitErr, outBuf.String())
+			}
 		}
 
 		// 2. No uncommitted Shall files left behind
@@ -125,4 +127,46 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 		t.Fatalf("modify after %d interruptions failed: %d %s %s", runs, code, out, errOut)
 	}
 	t.Logf("interrupt test: %d runs clean (committed=%d, rolledBack=%d)", runs, committed, rolledBack)
+}
+
+// Checks:
+// - ktqjkksgmrkwppnt:da09b195606e02871f99cdae7cb254aae12f327e294a9fc21204e2ee51af52c9
+func TestGitCommitLeavesNoHeadLockOnSIGINT(t *testing.T) {
+	binPath := filepath.Join(t.TempDir(), "shall")
+	buildCmd := exec.CommandContext(t.Context(), "go", "build", "-o", binPath, "../../cmd/shall")
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("build shall binary: %v\n%s", err, out)
+	}
+
+	dir := initTestRepo(t)
+	// Interrupt 30 rapid `shall new` runs across the commit window and verify no HEAD.lock/index.lock or dirty files remain.
+	for i := range 30 {
+		cmd := exec.CommandContext(t.Context(), binPath, "new", "--text", "Req "+string(rune('A'+i%26)), "-m", "add")
+		cmd.Dir = dir
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		var outBuf strings.Builder
+		cmd.Stdout = &outBuf
+		cmd.Stderr = &outBuf
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("run %d: start: %v", i, err)
+		}
+		time.Sleep(time.Duration(i) * time.Millisecond)
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
+			t.Fatalf("run %d: kill -SIGINT: %v", i, err)
+		}
+		_ = cmd.Wait()
+
+		for _, lockName := range []string{"HEAD.lock", "index.lock"} {
+			if _, err := os.Stat(filepath.Join(dir, ".git", lockName)); err == nil {
+				t.Fatalf("run %d: .git/%s left behind (output=%q)", i, lockName, outBuf.String())
+			}
+		}
+		dirty, err := gitx.ShallUncommittedFiles(dir)
+		if err != nil || len(dirty) > 0 {
+			t.Fatalf("run %d: dirty Shall files after SIGINT: %v (err=%v)", i, dirty, err)
+		}
+	}
+	if code, out, errOut := runCLI(t, dir, "", "check", "--json"); code != 0 {
+		t.Fatalf("check after SIGINT runs failed: %d %s %s", code, out, errOut)
+	}
 }

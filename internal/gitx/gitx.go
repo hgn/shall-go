@@ -255,7 +255,8 @@ func ShallUncommittedFiles(dir string) ([]string, error) {
 // without touching non-Shall files, and returns any error encountered.
 // Ref: gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
 func RollbackShallFiles(dir string) error {
-	hasHead := HasCommits(dir)
+	_, headErr := RunProtected(dir, nil, "rev-parse", "--verify", "HEAD")
+	hasHead := headErr == nil
 	inHead, err := shallPathsInHead(dir, hasHead)
 	if err != nil {
 		return err
@@ -360,10 +361,53 @@ func StageAndCommit(dir, message string, date time.Time) (string, error) {
 		"GIT_COMMITTER_DATE=" + dateStr,
 	}
 	args := append([]string{"commit", "--only", "-m", message, "--"}, commitPaths...)
-	if _, err := Run(dir, env, args...); err != nil {
+	if commitNeedsTerminal(dir) {
+		if _, err := Run(dir, env, args...); err != nil {
+			return "", err
+		}
+	} else {
+		if _, err := RunProtected(dir, env, args...); err != nil {
+			return "", err
+		}
+	}
+	out, err := RunProtected(dir, nil, "rev-parse", "HEAD")
+	if err != nil {
 		return "", err
 	}
-	return HeadCommit(dir)
+	return strings.TrimSpace(out), nil
+}
+
+// commitNeedsTerminal returns true if git commit may need /dev/tty (GPG signing
+// enabled or a non-Shall commit hook is installed). Otherwise git commit can run
+// protected from terminal SIGINT so Ctrl-C never leaves .git/HEAD.lock behind.
+func commitNeedsTerminal(dir string) bool {
+	if out, err := RunProtected(dir, nil, "config", "--bool", "commit.gpgsign"); err == nil && strings.TrimSpace(out) == "true" {
+		return true
+	}
+	commonOut, err := RunProtected(dir, nil, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return false
+	}
+	common := strings.TrimSpace(commonOut)
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(dir, common)
+	}
+	hooksDir := filepath.Join(common, "hooks")
+	currentHook := "#!/bin/sh\n" + hookScriptSnippet
+	for _, name := range []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"} {
+		p := filepath.Join(hooksDir, name)
+		info, statErr := os.Stat(p)
+		if statErr != nil || info.IsDir() {
+			continue
+		}
+		if name == "pre-commit" {
+			if b, rerr := os.ReadFile(p); rerr == nil && string(b) == currentHook {
+				continue
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // SyncNeededInfo holds unsent and unmerged commit counts relative to origin.

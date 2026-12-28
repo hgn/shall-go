@@ -430,7 +430,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) 
 		"GIT_AUTHOR_DATE=" + dateStr,
 		"GIT_COMMITTER_DATE=" + dateStr,
 	}
-	newHeadOut, err := gitx.Run(top, commitEnv, "commit-tree", finalTreeOID, "-p", plan.OursCommit, "-p", plan.TheirsCommit, "-m", opts.CommitMsg)
+	newHeadOut, err := gitx.RunProtected(top, commitEnv, "commit-tree", finalTreeOID, "-p", plan.OursCommit, "-p", plan.TheirsCommit, "-m", opts.CommitMsg)
 	if err != nil {
 		return "", nil, nil, err
 	}

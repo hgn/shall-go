@@ -360,3 +360,77 @@ sleep 60
 		}
 	})
 }
+
+// Checks:
+// - gnpkkmvmysvpyynj:11c0dbd045c6f965c8a74b3cc32b3274df96ab9b79c38180d370609714d04c33
+// - ykxyszswwxvjzwnr:613b3eb4c79e770e24b6eeb1c037ac12c76f0f9ad2c9489736616d23cdc0aad4
+// - zzqzppzpmpjpzvxp:0d24f55d98b4d95a8b7743477a5eaf71418586de14630062f0afa29bd422a380
+func TestSyncDialogCtrlCActsLikeQuit(t *testing.T) {
+	binPath := buildShallBinary(t)
+
+	setupConflict := func(t *testing.T) string {
+		t.Helper()
+		bare := filepath.Join(t.TempDir(), "origin.git")
+		mustGit(t, "", "init", "--bare", bare)
+		dirA := initTestRepo(t)
+		_, newOut, _ := runCLI(t, dirA, "", "new", "--text", "Base", "-m", "base", "--json")
+		var r struct {
+			Changed []struct {
+				ID string `json:"id"`
+			} `json:"changed"`
+		}
+		mustUnmarshal(t, []byte(newOut), &r)
+		id := r.Changed[0].ID
+		if code, out, errOut := runCLI(t, dirA, "", "sync", bare); code != 0 {
+			t.Fatalf("initial sync failed: %d %s %s", code, out, errOut)
+		}
+		dirB := filepath.Join(t.TempDir(), "cloneB")
+		if code, out, errOut := runCLI(t, t.TempDir(), "", "clone", bare, dirB); code != 0 {
+			t.Fatalf("clone failed: %d %s %s", code, out, errOut)
+		}
+		setupGitConfig(t, dirB)
+		runCLI(t, dirB, "", "modify", id, "--text", "Side B", "-m", "b")
+		if code, out, errOut := runCLI(t, dirB, "", "sync"); code != 0 {
+			t.Fatalf("sync B failed: %d %s %s", code, out, errOut)
+		}
+		runCLI(t, dirA, "", "modify", id, "--text", "Side A", "-m", "a")
+		return dirA
+	}
+
+	t.Run("ctrl-c-on-answer-exits-1", func(t *testing.T) {
+		dirA := setupConflict(t)
+		cmd, master, buf := startInPTY(t, binPath, dirA, []string{"SHALL_AGENT="}, "sync")
+		if !waitForPTYOutput(t, buf, "Choose [m]ine", 5*time.Second) {
+			t.Fatalf("did not prompt: %q", buf.String())
+		}
+		if _, err := master.Write([]byte{0x03}); err != nil {
+			t.Fatalf("write Ctrl-C: %v", err)
+		}
+		err := cmd.Wait()
+		if code := exitCodeOf(err); code != 1 {
+			t.Fatalf("expected exit 1 on Ctrl-C during answer prompt, got %d (err=%v, out=%q)", code, err, buf.String())
+		}
+	})
+
+	t.Run("ctrl-c-on-message-after-empty-reprompt-exits-1", func(t *testing.T) {
+		dirA := setupConflict(t)
+		cmd, master, buf := startInPTY(t, binPath, dirA, []string{"SHALL_AGENT="}, "sync")
+		if !waitForPTYOutput(t, buf, "Choose [m]ine", 5*time.Second) {
+			t.Fatalf("did not prompt: %q", buf.String())
+		}
+		// Choose mine, send empty message (must re-prompt), then send Ctrl-C.
+		if _, err := io.WriteString(master, "m\n\n"); err != nil {
+			t.Fatalf("write m + empty msg: %v", err)
+		}
+		if !waitForPTYOutput(t, buf, "Reason must not be empty.", 5*time.Second) {
+			t.Fatalf("did not re-prompt on empty reason: %q", buf.String())
+		}
+		if _, err := master.Write([]byte{0x03}); err != nil {
+			t.Fatalf("write Ctrl-C: %v", err)
+		}
+		err := cmd.Wait()
+		if code := exitCodeOf(err); code != 1 {
+			t.Fatalf("expected exit 1 on Ctrl-C during message prompt, got %d (err=%v, out=%q)", code, err, buf.String())
+		}
+	})
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"reflect"
 	"sort"
 	"strconv"
@@ -807,14 +808,55 @@ func reacquireLock(tx *repo.WriteTx) error {
 	return nil
 }
 
-// Ref: vhjjwpstkptkqsxm:99fc7b58ddb96cfb5757911cab4b4b29998be561093f2dccd6130900e9211f3d
-func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bool, error)) (choice string, quit bool, err error) {
+type dialogReader struct {
+	r     *bufio.Reader
+	sigCh chan os.Signal
+}
+
+func (d *dialogReader) readLine() (string, bool) {
+	select {
+	case <-d.sigCh:
+		return "", false
+	default:
+	}
+	type readRes struct {
+		line string
+		err  error
+	}
+	ch := make(chan readRes, 1)
+	go func() {
+		line, err := d.r.ReadString('\n')
+		ch <- readRes{line: line, err: err}
+	}()
+	select {
+	case <-d.sigCh:
+		return "", false
+	case res := <-ch:
+		if res.err != nil {
+			return "", false
+		}
+		return res.line, true
+	}
+}
+
+func (d *dialogReader) drainSignals() {
+	for {
+		select {
+		case <-d.sigCh:
+		default:
+			return
+		}
+	}
+}
+
+// Ref: vhjjwpstkptkqsxm:99fc7b58ddb96cfb5757911cab4b4b29998be561093f2dccd6130900e9211f3d, gnpkkmvmysvpyynj:11c0dbd045c6f965c8a74b3cc32b3274df96ab9b79c38180d370609714d04c33
+func promptConflictChoice(reader *dialogReader, out io.Writer, onEdit func() (bool, error)) (choice string, quit bool, err error) {
 	for {
 		if _, err := fmt.Fprint(out, "Choose [m]ine, [t]heirs, [e]dit, or [q]uit: "); err != nil {
 			return "", false, err
 		}
-		line, rerr := reader.ReadString('\n')
-		if rerr != nil {
+		line, ok := reader.readLine()
+		if !ok {
 			return "", true, nil
 		}
 		switch strings.TrimSpace(strings.ToLower(line)) {
@@ -826,6 +868,7 @@ func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bo
 			return "", true, nil
 		case "e":
 			ok, eerr := onEdit()
+			reader.drainSignals()
 			if eerr != nil {
 				outf(out, "Editor error: %v\n", eerr)
 				continue
@@ -839,7 +882,8 @@ func promptConflictChoice(reader *bufio.Reader, out io.Writer, onEdit func() (bo
 	}
 }
 
-func promptDecisionReason(reader *bufio.Reader, out io.Writer, flagMsg string) (msg string, quit bool, err error) {
+// Ref: zzqzppzpmpjpzvxp:0d24f55d98b4d95a8b7743477a5eaf71418586de14630062f0afa29bd422a380, gnpkkmvmysvpyynj:11c0dbd045c6f965c8a74b3cc32b3274df96ab9b79c38180d370609714d04c33
+func promptDecisionReason(reader *dialogReader, out io.Writer, flagMsg string) (msg string, quit bool, err error) {
 	if flagMsg != "" {
 		norm, nerr := core.NormalizeString(flagMsg)
 		if nerr != nil || norm == "" {
@@ -851,8 +895,8 @@ func promptDecisionReason(reader *bufio.Reader, out io.Writer, flagMsg string) (
 		if _, err := fmt.Fprint(out, "Reason for decision: "); err != nil {
 			return "", false, err
 		}
-		line, rerr := reader.ReadString('\n')
-		if rerr != nil {
+		line, ok := reader.readLine()
+		if !ok {
 			return "", true, nil
 		}
 		norm, nerr := core.NormalizeString(line)
@@ -864,11 +908,15 @@ func promptDecisionReason(reader *bufio.Reader, out io.Writer, flagMsg string) (
 	}
 }
 
+// Ref: ykxyszswwxvjzwnr:613b3eb4c79e770e24b6eeb1c037ac12c76f0f9ad2c9489736616d23cdc0aad4
 func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs) (int, map[string]repo.ConflictDecision, map[string]repo.TermConflictDecision, string, []string, error) {
 	tx.Lock.Release()
 	tx.Lock = nil
 
-	reader := bufio.NewReader(a.Stdin)
+	sigCh := make(chan os.Signal, 4)
+	signal.Notify(sigCh, os.Interrupt)
+	defer signal.Stop(sigCh)
+	reader := &dialogReader{r: bufio.NewReader(a.Stdin), sigCh: sigCh}
 	decisions := map[string]repo.ConflictDecision{}
 	termDecisions := map[string]repo.TermConflictDecision{}
 	var decisionMsgs []string
@@ -918,7 +966,7 @@ func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan
 	return 0, decisions, termDecisions, commitMsg, tempFiles, nil
 }
 
-func (a *App) promptSingleReqConflict(reader *bufio.Reader, root string, cfg *core.Config, c repo.Conflict, flagMsg string, tempFiles *[]string) (repo.ConflictDecision, bool, error) {
+func (a *App) promptSingleReqConflict(reader *dialogReader, root string, cfg *core.Config, c repo.Conflict, flagMsg string, tempFiles *[]string) (repo.ConflictDecision, bool, error) {
 	outf(a.Stdout, "\nConflict on %s:\n", core.FormatShortReqID(c.ID, 8))
 	printConflictDiff(a.Stdout, cfg, c)
 
@@ -952,7 +1000,7 @@ func (a *App) promptSingleReqConflict(reader *bufio.Reader, root string, cfg *co
 	return repo.ConflictDecision{ID: c.ID, Req: chosen, Message: msg}, false, nil
 }
 
-func (a *App) promptSingleTermConflict(reader *bufio.Reader, root string, tc repo.TermConflict, flagMsg string, tempFiles *[]string) (repo.TermConflictDecision, bool, error) {
+func (a *App) promptSingleTermConflict(reader *dialogReader, root string, tc repo.TermConflict, flagMsg string, tempFiles *[]string) (repo.TermConflictDecision, bool, error) {
 	outf(a.Stdout, "\nTerm conflict on %q:\n", tc.Mine.Term.Term)
 	printTermConflictDiff(a.Stdout, tc)
 

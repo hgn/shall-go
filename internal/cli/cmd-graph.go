@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -81,7 +80,6 @@ func (a *App) cmdGraph(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	// pynthvrmqjvmrwvw: shall graph always writes HTML; together with --json it fails.
 	if p.Bools["json"] {
 		return 2, errors.New("shall graph always writes HTML and does not support --json")
 	}
@@ -93,17 +91,16 @@ func (a *App) cmdGraph(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-
 	viewRepo := r
 	snapLabel := ""
 	if p.HasFlag("snapshot") {
-		snap, err := r.ResolveSnapshot(p.Flags["snapshot"])
-		if err != nil {
-			return 2, err
+		snap, serr := r.ResolveSnapshot(p.Flags["snapshot"])
+		if serr != nil {
+			return 2, serr
 		}
-		sr, _, err := r.ReconstructAtSnapshot(snap)
-		if err != nil {
-			return 2, err
+		sr, _, rerr := r.ReconstructAtSnapshot(snap)
+		if rerr != nil {
+			return 2, rerr
 		}
 		viewRepo = sr
 		snapLabel = snap.Meta.Name
@@ -113,215 +110,12 @@ func (a *App) cmdGraph(args []string) (int, error) {
 	if cfg == nil {
 		cfg = core.DefaultConfig()
 	}
-
-	// kqzpjxkwtjhxxwjm: validate --group, --labels, --filter identically to shall list
-	var filterGroup []string
-	if p.HasFlag("group") {
-		gp, err := core.ParseGroupPath(p.Flags["group"])
-		if err != nil || len(gp) == 0 {
-			return 2, fmt.Errorf("invalid group %q", p.Flags["group"])
-		}
-		if !cfg.HasGroup(gp) {
-			return 2, fmt.Errorf("group %q is not declared", p.Flags["group"])
-		}
-		filterGroup = gp
+	matched, _, err := selectFilteredRequirements(viewRepo, cfg, p)
+	if err != nil {
+		return 2, err
 	}
 
-	var filterLabels []string
-	if p.HasFlag("labels") {
-		raw := strings.TrimSpace(p.Flags["labels"])
-		if raw == "" {
-			return 2, errors.New("--labels must not be empty")
-		}
-		seenL := map[string]bool{}
-		for _, l := range strings.Split(raw, ",") {
-			l = strings.TrimSpace(l)
-			if !core.IsValidName(l) || !cfg.HasLabel(l) {
-				return 2, fmt.Errorf("label %q is not declared", l)
-			}
-			if seenL[l] {
-				return 2, fmt.Errorf("label %q given more than once", l)
-			}
-			seenL[l] = true
-			filterLabels = append(filterLabels, l)
-		}
-	}
-
-	var celEval func(map[string]any) (bool, error)
-	if p.HasFlag("filter") {
-		fn, err := compileCELFilter(p.Flags["filter"])
-		if err != nil {
-			return 2, err
-		}
-		celEval = fn
-	}
-
-	var allReqs []*repo.LoadedReq
-	for _, lr := range viewRepo.Reqs {
-		if lr.Req == nil {
-			continue
-		}
-		allReqs = append(allReqs, lr)
-	}
-	sort.Slice(allReqs, func(i, j int) bool {
-		gi, gj := allReqs[i].Req.Group, allReqs[j].Req.Group
-		if len(gi) == 0 && len(gj) > 0 {
-			return false
-		}
-		if len(gi) > 0 && len(gj) == 0 {
-			return true
-		}
-		if cmp := core.CompareGroupPaths(gi, gj); cmp != 0 {
-			return cmp < 0
-		}
-		return allReqs[i].ID < allReqs[j].ID
-	})
-
-	var matched []*repo.LoadedReq
-	for _, lr := range allReqs {
-		if len(filterGroup) > 0 && !core.GroupHasPrefix(lr.Req.Group, filterGroup) {
-			continue
-		}
-		if len(filterLabels) > 0 && !hasAllLabels(lr.Req.Labels, filterLabels) {
-			continue
-		}
-		if celEval != nil {
-			reqMap := repo.BuildReqMap(viewRepo, cfg, lr, lr.Req.Content, lr.Version, repo.ViewOptions{ForCEL: true})
-			ok, ferr := celEval(reqMap)
-			if ferr != nil {
-				return 2, fmt.Errorf("filter error on %s: %w", lr.ID, ferr)
-			}
-			if !ok {
-				continue
-			}
-		}
-		if !p.Bools["all"] && (lr.Req.Status == core.StatusRejected || lr.Req.Status == core.StatusRetired) {
-			continue
-		}
-		matched = append(matched, lr)
-	}
-
-	shownSet := make(map[string]bool, len(matched))
-	for _, lr := range matched {
-		shownSet[lr.ID] = true
-	}
-
-	// Build payload including outside/partner linked requirements (tgrpgyjvwmvhnxvs)
-	outside := map[string]graphOutsideReq{}
-	addOutside := func(id string) {
-		if shownSet[id] {
-			return
-		}
-		if _, exists := outside[id]; exists {
-			return
-		}
-		if lr, ok := viewRepo.FindRequirement(id); ok && lr != nil && lr.Req != nil {
-			outside[id] = graphOutsideReq{
-				ID:      lr.ID,
-				Text:    lr.Req.Content.Text,
-				Status:  lr.Req.Status,
-				Partner: lr.Partner,
-			}
-		} else {
-			outside[id] = graphOutsideReq{
-				ID:   id,
-				Text: "(missing requirement)",
-			}
-		}
-	}
-
-	// Collect custom field names sorted
-	var customNames []string
-	for name := range cfg.Fields {
-		customNames = append(customNames, name)
-	}
-	sort.Strings(customNames)
-
-	reqs := make([]graphReq, 0, len(matched))
-	for _, lr := range matched {
-		req := lr.Req
-		grp := req.Group
-		if grp == nil {
-			grp = []string{}
-		}
-		lbls := req.Labels
-		if lbls == nil {
-			lbls = []string{}
-		}
-
-		links := make([]graphLink, 0, len(req.Links))
-		for _, l := range req.Links {
-			links = append(links, graphLink{Type: l.Type, Target: l.Target})
-			addOutside(l.Target)
-		}
-
-		bls := viewRepo.ComputeBacklinks(lr.ID)
-		backlinks := make([]graphBacklink, 0, len(bls))
-		for _, b := range bls {
-			backlinks = append(backlinks, graphBacklink{Type: b.Type, Source: b.Source})
-			addOutside(b.Source)
-		}
-
-		var customs []graphCustomField
-		for _, name := range customNames {
-			decl := cfg.Fields[name]
-			if decl.Retired {
-				continue
-			}
-			var val any
-			var present bool
-			if decl.Content {
-				val, present = req.Content.Custom[name]
-			} else {
-				val, present = req.Custom[name]
-			}
-			if !present {
-				val = decl.Default
-			}
-			customs = append(customs, graphCustomField{Name: name, Value: val})
-		}
-
-		var atts []graphAttachment
-		for _, att := range req.Content.Attachments {
-			atts = append(atts, graphAttachment{
-				Name:        att.Name,
-				Type:        att.Type,
-				Description: att.Description,
-				Binding:     true,
-			})
-		}
-		for _, att := range req.Attachments {
-			atts = append(atts, graphAttachment{
-				Name:        att.Name,
-				Type:        att.Type,
-				Description: att.Description,
-				Binding:     false,
-			})
-		}
-
-		reqs = append(reqs, graphReq{
-			ID:             lr.ID,
-			Version:        lr.Version,
-			Status:         req.Status,
-			Modified:       core.FormatUTCDate(lr.Modified),
-			Group:          grp,
-			Labels:         lbls,
-			Text:           req.Content.Text,
-			Formal:         req.Content.Formal,
-			FormalLanguage: req.Content.FormalLanguage,
-			Rationale:      req.Rationale,
-			Custom:         customs,
-			Attachments:    atts,
-			Links:          links,
-			Backlinks:      backlinks,
-		})
-	}
-
-	payload := graphPayload{
-		Snapshot:     snapLabel,
-		Requirements: reqs,
-		Outside:      outside,
-	}
+	payload := buildGraphPayload(viewRepo, cfg, matched, snapLabel)
 
 	// json.Marshal escapes <, >, & as \u003c, \u003e, \u0026 so </script> can never break out (pwpzjwygxghxwykq).
 	rawJSON, err := json.Marshal(payload)
@@ -332,11 +126,108 @@ func (a *App) cmdGraph(args []string) (int, error) {
 	rawJSON = bytes.ReplaceAll(rawJSON, []byte("\u2029"), []byte(`\u2029`))
 
 	html := strings.Replace(graphHTMLTemplate, "__SHALL_GRAPH_DATA__", string(rawJSON), 1)
-	_, err = a.Stdout.Write([]byte(html))
-	if err != nil {
+	if _, err := a.Stdout.Write([]byte(html)); err != nil {
 		return 2, err
 	}
 	return 0, nil
+}
+
+func buildGraphPayload(viewRepo *repo.Repository, cfg *core.Config, matched []*repo.LoadedReq, snapLabel string) graphPayload {
+	shownSet := make(map[string]bool, len(matched))
+	for _, lr := range matched {
+		shownSet[lr.ID] = true
+	}
+	outside := map[string]graphOutsideReq{}
+	addOutside := func(id string) {
+		if shownSet[id] {
+			return
+		}
+		if _, exists := outside[id]; exists {
+			return
+		}
+		if lr, ok := viewRepo.FindRequirement(id); ok && lr != nil && lr.Req != nil {
+			outside[id] = graphOutsideReq{ID: lr.ID, Text: lr.Req.Content.Text, Status: lr.Req.Status, Partner: lr.Partner}
+		} else {
+			outside[id] = graphOutsideReq{ID: id, Text: "(missing requirement)"}
+		}
+	}
+
+	customNames := make([]string, 0, len(cfg.Fields))
+	for name := range cfg.Fields {
+		customNames = append(customNames, name)
+	}
+	sort.Strings(customNames)
+
+	reqs := make([]graphReq, 0, len(matched))
+	for _, lr := range matched {
+		reqs = append(reqs, buildGraphReq(viewRepo, cfg, lr, customNames, addOutside))
+	}
+	return graphPayload{Snapshot: snapLabel, Requirements: reqs, Outside: outside}
+}
+
+func buildGraphReq(viewRepo *repo.Repository, cfg *core.Config, lr *repo.LoadedReq, customNames []string, addOutside func(string)) graphReq {
+	req := lr.Req
+	grp := req.Group
+	if grp == nil {
+		grp = []string{}
+	}
+	lbls := req.Labels
+	if lbls == nil {
+		lbls = []string{}
+	}
+
+	links := make([]graphLink, 0, len(req.Links))
+	for _, l := range req.Links {
+		links = append(links, graphLink{Type: l.Type, Target: l.Target})
+		addOutside(l.Target)
+	}
+	bls := viewRepo.ComputeBacklinks(lr.ID)
+	backlinks := make([]graphBacklink, 0, len(bls))
+	for _, b := range bls {
+		backlinks = append(backlinks, graphBacklink{Type: b.Type, Source: b.Source})
+		addOutside(b.Source)
+	}
+
+	var customs []graphCustomField
+	for _, name := range customNames {
+		decl := cfg.Fields[name]
+		if decl.Retired {
+			continue
+		}
+		val, present := req.Custom[name]
+		if decl.Content {
+			val, present = req.Content.Custom[name]
+		}
+		if !present {
+			val = decl.Default
+		}
+		customs = append(customs, graphCustomField{Name: name, Value: val})
+	}
+
+	var atts []graphAttachment
+	for _, att := range req.Content.Attachments {
+		atts = append(atts, graphAttachment{Name: att.Name, Type: att.Type, Description: att.Description, Binding: true})
+	}
+	for _, att := range req.Attachments {
+		atts = append(atts, graphAttachment{Name: att.Name, Type: att.Type, Description: att.Description, Binding: false})
+	}
+
+	return graphReq{
+		ID:             lr.ID,
+		Version:        lr.Version,
+		Status:         req.Status,
+		Modified:       core.FormatUTCDate(lr.Modified),
+		Group:          grp,
+		Labels:         lbls,
+		Text:           req.Content.Text,
+		Formal:         req.Content.Formal,
+		FormalLanguage: req.Content.FormalLanguage,
+		Rationale:      req.Rationale,
+		Custom:         customs,
+		Attachments:    atts,
+		Links:          links,
+		Backlinks:      backlinks,
+	}
 }
 
 const graphHTMLTemplate = `<!DOCTYPE html>

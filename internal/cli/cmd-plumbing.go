@@ -249,8 +249,7 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	top := tx.Repo.Root
-	common := tx.Repo.GitCommonDir
+	top, common := tx.Repo.Root, tx.Repo.GitCommonDir
 	oursCommit, err := gitx.HeadCommit(top)
 	if err != nil {
 		return 2, err
@@ -259,94 +258,22 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-
 	plan, err := repo.PlanMerge(top, common, oursCommit, theirsCommit)
 	if err != nil {
 		return 2, err
 	}
 
-	var commitPtr *string
-	var allNotices []repo.Finding
-	hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
-
-	if plan.UpToDate {
-		if hasDecisionFlags {
-			return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
-		}
+	commitPtr, allNotices, exitCode, handled, err := a.executePlumbingMergePlan(tx, plan, p, jsonMode)
+	if err != nil {
+		return exitCode, err
 	}
-	if !plan.UpToDate {
-		if plan.HasConflicts() {
-			// jzmyrnvyppvpvkjg:626711fa34e46a5e8f476a40fd8d7f5acbfd3f5a94c46389e77873f742b6da70: plumbing merge never asks
-			code, decisions, termDecisions, msg, _, derr := a.resolveConflicts(tx, plan, p, false)
-			if derr != nil {
-				return 2, derr
-			}
-			if code == 1 {
-				conflictsJSON := buildConflictsJSON(plan)
-				termConflictsJSON := buildTermConflictsJSON(plan)
-				sn := gitx.SyncNeeded(top)
-				if jsonMode {
-					out := map[string]any{
-						"commit":         nil,
-						"conflicts":      conflictsJSON,
-						"term-conflicts": termConflictsJSON,
-					}
-					if sn != nil {
-						out["sync-needed"] = sn
-					}
-					return 1, WriteJSON(a.Stdout, out)
-				}
-				outf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts)+len(plan.TermConflicts))
-				PrintSyncNeededText(a.Stdout, sn)
-				return 1, nil
-			}
-			authorDate, derr := gitx.AuthorDate()
-			if derr != nil {
-				return 2, derr
-			}
-			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
-			if merr != nil {
-				return 2, merr
-			}
-			commitPtr = &mc
-			allNotices = append(allNotices, mNotices...)
-			allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
-		} else {
-			if hasDecisionFlags {
-				return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
-			}
-			msg := p.Flags["m"]
-			if msg == "" {
-				msg = "plumbing merge " + p.Args[0]
-			} else {
-				msg, err = core.NormalizeString(msg)
-				if err != nil || msg == "" {
-					return 2, errors.New("-m message must not be empty")
-				}
-			}
-			authorDate, derr := gitx.AuthorDate()
-			if derr != nil {
-				return 2, derr
-			}
-			mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
-			if merr != nil {
-				return 2, merr
-			}
-			if !plan.FastForward && mc != "" {
-				commitPtr = &mc
-			}
-			allNotices = append(allNotices, mNotices...)
-			allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
-		}
+	if handled {
+		return exitCode, nil
 	}
 
 	sn := gitx.SyncNeeded(top)
 	if jsonMode {
-		out := map[string]any{
-			"commit":         commitPtr,
-			"conflicts":      []any{},
-			"term-conflicts": []any{},
-		}
+		out := map[string]any{"commit": commitPtr, "conflicts": []any{}, "term-conflicts": []any{}}
 		if len(allNotices) > 0 {
 			out["notices"] = allNotices
 		}
@@ -359,6 +286,77 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	PrintFindingsText(a.Stdout, nil, allNotices)
 	PrintSyncNeededText(a.Stdout, sn)
 	return 0, nil
+}
+
+func (a *App) executePlumbingMergePlan(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs, jsonMode bool) (*string, []repo.Finding, int, bool, error) {
+	hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
+	if plan.UpToDate {
+		if hasDecisionFlags {
+			return nil, nil, 2, false, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
+		}
+		return nil, nil, 0, false, nil
+	}
+
+	top, common := tx.Repo.Root, tx.Repo.GitCommonDir
+	if plan.HasConflicts() {
+		code, decisions, termDecisions, msg, _, derr := a.resolveConflicts(tx, plan, p, false)
+		if derr != nil {
+			return nil, nil, 2, false, derr
+		}
+		if code == 1 {
+			return nil, nil, 1, true, a.outputPlumbingMergeConflicts(top, plan, jsonMode)
+		}
+		authorDate, derr := gitx.AuthorDate()
+		if derr != nil {
+			return nil, nil, 2, false, derr
+		}
+		mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
+		if merr != nil {
+			return nil, nil, 2, false, merr
+		}
+		notices := append(mNotices, computeIncomingAffected(tx.Repo, after)...)
+		return &mc, notices, 0, false, nil
+	}
+
+	if hasDecisionFlags {
+		return nil, nil, 2, false, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
+	}
+	msg, err := normalizeOrDefaultMsg(p.Flags["m"], "plumbing merge "+p.Args[0])
+	if err != nil {
+		return nil, nil, 2, false, errors.New("-m message must not be empty")
+	}
+	authorDate, err := gitx.AuthorDate()
+	if err != nil {
+		return nil, nil, 2, false, err
+	}
+	mc, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
+	if merr != nil {
+		return nil, nil, 2, false, merr
+	}
+	var commitPtr *string
+	if !plan.FastForward && mc != "" {
+		commitPtr = &mc
+	}
+	notices := append(mNotices, computeIncomingAffected(tx.Repo, after)...)
+	return commitPtr, notices, 0, false, nil
+}
+
+func (a *App) outputPlumbingMergeConflicts(top string, plan *repo.MergePlan, jsonMode bool) error {
+	sn := gitx.SyncNeeded(top)
+	if jsonMode {
+		out := map[string]any{
+			"commit":         nil,
+			"conflicts":      buildConflictsJSON(plan),
+			"term-conflicts": buildTermConflictsJSON(plan),
+		}
+		if sn != nil {
+			out["sync-needed"] = sn
+		}
+		return WriteJSON(a.Stdout, out)
+	}
+	outf(a.Stdout, "%d conflict(s) found.\n", len(plan.Conflicts)+len(plan.TermConflicts))
+	PrintSyncNeededText(a.Stdout, sn)
+	return nil
 }
 
 type applyReqState struct {
@@ -558,72 +556,18 @@ func (st *applyBatchState) applyOpAttach(lineNo int, opArgs []string) error {
 	if err != nil {
 		return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
 	}
-	filePath := opP.Args[1]
-	if !filepath.IsAbs(filePath) {
-		filePath = filepath.Join(st.workDir, filePath)
-	}
-	data, err := os.ReadFile(filePath)
-	if err != nil {
-		return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-	}
-	attName := opP.Flags["name"]
-	if attName == "" {
-		attName, err = core.DeriveAttachmentName(opP.Args[1])
-		if err != nil {
-			return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-		}
-	}
-	attType := opP.Flags["type"]
-	if attType == "" {
-		attType, err = core.MediaTypeFromFilename(opP.Args[1])
-		if err != nil {
-			return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-		}
-	}
 	desc, err := core.NormalizeString(opP.Flags["description"])
 	if err != nil || desc == "" {
 		return fmt.Errorf("operation %d (attach): invalid description", lineNo+1)
 	}
-	hash := core.SHA256Bytes(data)
-	newAtt := core.Attachment{Name: attName, Type: attType, Hash: hash, Description: desc}
-	rs.attBlobs[hash] = data
-	if opP.Bools["content"] {
-		for _, x := range rs.cur.Attachments {
-			if x.Name == attName {
-				return fmt.Errorf("operation %d (attach): %q exists as illustration", lineNo+1, attName)
-			}
-		}
-		rep := false
-		for i, x := range rs.cur.Content.Attachments {
-			if x.Name == attName {
-				rs.cur.Content.Attachments[i] = newAtt
-				rep = true
-				break
-			}
-		}
-		if !rep {
-			rs.cur.Content.Attachments = append(rs.cur.Content.Attachments, newAtt)
-		}
-		core.SortAttachments(rs.cur.Content.Attachments)
-	} else {
-		for _, x := range rs.cur.Content.Attachments {
-			if x.Name == attName {
-				return fmt.Errorf("operation %d (attach): %q exists as binding attachment", lineNo+1, attName)
-			}
-		}
-		rep := false
-		for i, x := range rs.cur.Attachments {
-			if x.Name == attName {
-				rs.cur.Attachments[i] = newAtt
-				rep = true
-				break
-			}
-		}
-		if !rep {
-			rs.cur.Attachments = append(rs.cur.Attachments, newAtt)
-		}
-		core.SortAttachments(rs.cur.Attachments)
+	data, newAtt, err := readAttachmentInput(st.workDir, nil, opP, desc)
+	if err != nil {
+		return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
 	}
+	if _, err := upsertAttachment(rs.cur, newAtt, opP.Bools["content"]); err != nil {
+		return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
+	}
+	rs.attBlobs[newAtt.Hash] = data
 	rs.changed = true
 	return nil
 }
@@ -663,7 +607,6 @@ func (st *applyBatchState) applyOpDetach(lineNo int, opArgs []string) error {
 }
 
 func (st *applyBatchState) writeChanges(msg string) ([]changedItem, map[string]bool, map[string]bool, map[string]bool, error) {
-	tx := st.tx
 	changedItems := []changedItem{}
 	changedIDs := map[string]bool{}
 	triggerIDs := map[string]bool{}
@@ -674,99 +617,113 @@ func (st *applyBatchState) writeChanges(msg string) ([]changedItem, map[string]b
 		if !rs.changed {
 			continue
 		}
-		if len(rs.attBlobs) > 0 {
-			tx.MarkDirty()
-			attDir := filepath.Join(tx.Repo.Root, "requirements", id, "attachments")
-			if err := os.MkdirAll(attDir, 0755); err != nil {
-				return nil, nil, nil, nil, tx.RollbackWithErr(err)
-			}
-			for h, data := range rs.attBlobs {
-				if err := os.WriteFile(filepath.Join(attDir, h), data, 0644); err != nil {
-					return nil, nil, nil, nil, tx.RollbackWithErr(err)
-				}
-			}
-		}
-
-		newVer, err := rs.cur.Content.Version()
+		item, wrote, err := st.writeSingleChange(id, rs, msg, triggerIDs, contentChangedIDs)
 		if err != nil {
-			return nil, nil, nil, nil, tx.RollbackWithErr(err)
+			return nil, nil, nil, nil, st.tx.RollbackWithErr(err)
 		}
-
-		if rs.isNew {
-			setMap := map[string]any{
-				"status":    rs.cur.Status,
-				"group":     nonNilStrings(rs.cur.Group),
-				"labels":    nonNilStrings(rs.cur.Labels),
-				"rationale": rs.cur.Rationale,
-			}
-			for k, v := range rs.cur.Custom {
-				setMap[k] = v
-			}
-			entry := core.LogEntry{
-				Prev:    []string{},
-				Version: newVer,
-				Date:    tx.Date,
-				Author:  tx.Author,
-				Agent:   tx.Agent,
-				Message: msg,
-				Set:     setMap,
-			}
-			eid, err := entry.ComputeID()
-			if err != nil {
-				return nil, nil, nil, nil, tx.RollbackWithErr(err)
-			}
-			entry.ID = eid
-			if err := tx.WriteRequirementFiles(rs.cur, []core.LogEntry{entry}, nil, ""); err != nil {
-				return nil, nil, nil, nil, tx.RollbackWithErr(err)
-			}
-			changedItems = append(changedItems, changedItem{ID: id, From: nil, To: newVer, Status: rs.cur.Status})
+		if wrote {
+			changedItems = append(changedItems, item)
 			changedIDs[id] = true
-			continue
 		}
-
-		setMap, linkAdd, linkRemove := diffForApplyEntry(rs.orig, rs.cur)
-		if newVer == rs.origVer && len(setMap) == 0 && len(linkAdd) == 0 && len(linkRemove) == 0 {
-			continue
-		}
-		entry := core.LogEntry{
-			Prev:       []string{rs.origHead},
-			Version:    newVer,
-			Date:       tx.Date,
-			Author:     tx.Author,
-			Agent:      tx.Agent,
-			Message:    msg,
-			LinkAdd:    linkAdd,
-			LinkRemove: linkRemove,
-			Set:        setMap,
-		}
-		eid, err := entry.ComputeID()
-		if err != nil {
-			return nil, nil, nil, nil, tx.RollbackWithErr(err)
-		}
-		entry.ID = eid
-		newLog := append(append([]core.LogEntry(nil), rs.origLog...), entry)
-		var saveOld *core.Content
-		var saveOldHash string
-		if newVer != rs.origVer {
-			oc := rs.orig.Content.Clone()
-			saveOld = &oc
-			saveOldHash = rs.origVer
-			triggerIDs[id] = true
-			contentChangedIDs[id] = true
-		}
-		becameEnded := (rs.orig.Status != core.StatusRejected && rs.orig.Status != core.StatusRetired) &&
-			(rs.cur.Status == core.StatusRejected || rs.cur.Status == core.StatusRetired)
-		if becameEnded {
-			triggerIDs[id] = true
-		}
-		if err := tx.WriteRequirementFiles(rs.cur, newLog, saveOld, saveOldHash); err != nil {
-			return nil, nil, nil, nil, tx.RollbackWithErr(err)
-		}
-		fromVer := rs.origVer
-		changedItems = append(changedItems, changedItem{ID: id, From: &fromVer, To: newVer, Status: rs.cur.Status})
-		changedIDs[id] = true
 	}
 	return changedItems, changedIDs, triggerIDs, contentChangedIDs, nil
+}
+
+func (st *applyBatchState) writeSingleChange(id string, rs *applyReqState, msg string, triggerIDs, contentChangedIDs map[string]bool) (changedItem, bool, error) {
+	tx := st.tx
+	if len(rs.attBlobs) > 0 {
+		tx.MarkDirty()
+		attDir := filepath.Join(tx.Repo.Root, "requirements", id, "attachments")
+		if err := os.MkdirAll(attDir, 0755); err != nil {
+			return changedItem{}, false, err
+		}
+		for h, data := range rs.attBlobs {
+			if err := os.WriteFile(filepath.Join(attDir, h), data, 0644); err != nil {
+				return changedItem{}, false, err
+			}
+		}
+	}
+	newVer, err := rs.cur.Content.Version()
+	if err != nil {
+		return changedItem{}, false, err
+	}
+	if rs.isNew {
+		return st.writeAppliedNewReq(id, rs, newVer, msg)
+	}
+	return st.writeAppliedModifiedReq(id, rs, newVer, msg, triggerIDs, contentChangedIDs)
+}
+
+func (st *applyBatchState) writeAppliedNewReq(id string, rs *applyReqState, newVer, msg string) (changedItem, bool, error) {
+	tx := st.tx
+	setMap := map[string]any{
+		"status":    rs.cur.Status,
+		"group":     nonNilStrings(rs.cur.Group),
+		"labels":    nonNilStrings(rs.cur.Labels),
+		"rationale": rs.cur.Rationale,
+	}
+	for k, v := range rs.cur.Custom {
+		setMap[k] = v
+	}
+	entry := core.LogEntry{
+		Prev:    []string{},
+		Version: newVer,
+		Date:    tx.Date,
+		Author:  tx.Author,
+		Agent:   tx.Agent,
+		Message: msg,
+		Set:     setMap,
+	}
+	eid, err := entry.ComputeID()
+	if err != nil {
+		return changedItem{}, false, err
+	}
+	entry.ID = eid
+	if err := tx.WriteRequirementFiles(rs.cur, []core.LogEntry{entry}, nil, ""); err != nil {
+		return changedItem{}, false, err
+	}
+	return changedItem{ID: id, From: nil, To: newVer, Status: rs.cur.Status}, true, nil
+}
+
+func (st *applyBatchState) writeAppliedModifiedReq(id string, rs *applyReqState, newVer, msg string, triggerIDs, contentChangedIDs map[string]bool) (changedItem, bool, error) {
+	tx := st.tx
+	setMap, linkAdd, linkRemove := diffForApplyEntry(rs.orig, rs.cur)
+	if newVer == rs.origVer && len(setMap) == 0 && len(linkAdd) == 0 && len(linkRemove) == 0 {
+		return changedItem{}, false, nil
+	}
+	entry := core.LogEntry{
+		Prev:       []string{rs.origHead},
+		Version:    newVer,
+		Date:       tx.Date,
+		Author:     tx.Author,
+		Agent:      tx.Agent,
+		Message:    msg,
+		LinkAdd:    linkAdd,
+		LinkRemove: linkRemove,
+		Set:        setMap,
+	}
+	eid, err := entry.ComputeID()
+	if err != nil {
+		return changedItem{}, false, err
+	}
+	entry.ID = eid
+	newLog := append(append([]core.LogEntry(nil), rs.origLog...), entry)
+	var saveOld *core.Content
+	var saveOldHash string
+	if newVer != rs.origVer {
+		oc := rs.orig.Content.Clone()
+		saveOld = &oc
+		saveOldHash = rs.origVer
+		triggerIDs[id] = true
+		contentChangedIDs[id] = true
+	}
+	if becameEndedStatus(rs.orig.Status, rs.cur.Status) {
+		triggerIDs[id] = true
+	}
+	if err := tx.WriteRequirementFiles(rs.cur, newLog, saveOld, saveOldHash); err != nil {
+		return changedItem{}, false, err
+	}
+	fromVer := rs.origVer
+	return changedItem{ID: id, From: &fromVer, To: newVer, Status: rs.cur.Status}, true, nil
 }
 
 // cmdPlumbingApply implements `shall plumbing apply -m <message> [--json]`.
@@ -914,88 +871,93 @@ func equalAttachments(a, b []core.Attachment) bool {
 	return true
 }
 
-// parseBatchLines parses `shall plumbing apply` stdin according to nsqtmrgqvgjtztqw:09d76722d322c7c452ad230cc25fb7154df29fc53c38661f573842d53042a7ee:
-// words separated by spaces, quoted with ' or ", \" and \\ inside double quotes,
-// quoted words may span lines, empty lines and lines starting with # are ignored.
+type batchLineScanner struct {
+	result      [][]string
+	curLine     []string
+	curWord     strings.Builder
+	inWord      bool
+	inSingle    bool
+	inDouble    bool
+	atLineStart bool
+}
+
+func (s *batchLineScanner) flushWord() {
+	if s.inWord {
+		s.curLine = append(s.curLine, s.curWord.String())
+		s.curWord.Reset()
+		s.inWord = false
+	}
+}
+
+func (s *batchLineScanner) flushLine() {
+	s.flushWord()
+	if len(s.curLine) > 0 {
+		s.result = append(s.result, s.curLine)
+		s.curLine = nil
+	}
+	s.atLineStart = true
+}
+
+func (s *batchLineScanner) feedUnquoted(input string, i int) int {
+	ch := input[i]
+	if s.atLineStart && ch == '#' {
+		for i < len(input) && input[i] != '\n' {
+			i++
+		}
+		return i
+	}
+	if ch == '\n' {
+		s.flushLine()
+		return i
+	}
+	if ch == ' ' || ch == '\t' {
+		s.flushWord()
+		return i
+	}
+	s.atLineStart = false
+	switch ch {
+	case '\'':
+		s.inSingle = true
+		s.inWord = true
+	case '"':
+		s.inDouble = true
+		s.inWord = true
+	default:
+		s.curWord.WriteByte(ch)
+		s.inWord = true
+	}
+	return i
+}
+
+// parseBatchLines parses `shall plumbing apply` stdin according to nsqtmrgqvgjtztqw:09d76722d322c7c452ad230cc25fb7154df29fc53c38661f573842d53042a7ee.
 func parseBatchLines(input string) ([][]string, error) {
 	input = strings.ReplaceAll(input, "\r\n", "\n")
-	var result [][]string
-	var curLine []string
-	var curWord strings.Builder
-	inWord := false
-	inSingle := false
-	inDouble := false
-	atLineStart := true
-
+	s := &batchLineScanner{atLineStart: true}
 	for i := 0; i < len(input); i++ {
 		ch := input[i]
-		if !inSingle && !inDouble {
-			if atLineStart && ch == '#' {
-				// Skip comment to end of line
-				for i < len(input) && input[i] != '\n' {
-					i++
-				}
-				continue
-			}
-			if ch == '\n' {
-				if inWord {
-					curLine = append(curLine, curWord.String())
-					curWord.Reset()
-					inWord = false
-				}
-				if len(curLine) > 0 {
-					result = append(result, curLine)
-					curLine = nil
-				}
-				atLineStart = true
-				continue
-			}
-			if ch == ' ' || ch == '\t' {
-				if inWord {
-					curLine = append(curLine, curWord.String())
-					curWord.Reset()
-					inWord = false
-				}
-				continue
-			}
-			atLineStart = false
+		switch {
+		case !s.inSingle && !s.inDouble:
+			i = s.feedUnquoted(input, i)
+		case s.inSingle:
 			if ch == '\'' {
-				inSingle = true
-				inWord = true
-				continue
-			}
-			if ch == '"' {
-				inDouble = true
-				inWord = true
-				continue
-			}
-			curWord.WriteByte(ch)
-			inWord = true
-		} else if inSingle {
-			if ch == '\'' {
-				inSingle = false
+				s.inSingle = false
 			} else {
-				curWord.WriteByte(ch)
+				s.curWord.WriteByte(ch)
 			}
-		} else if inDouble {
+		default:
 			if ch == '\\' && i+1 < len(input) && (input[i+1] == '"' || input[i+1] == '\\') {
 				i++
-				curWord.WriteByte(input[i])
+				s.curWord.WriteByte(input[i])
 			} else if ch == '"' {
-				inDouble = false
+				s.inDouble = false
 			} else {
-				curWord.WriteByte(ch)
+				s.curWord.WriteByte(ch)
 			}
 		}
 	}
-	if inSingle || inDouble {
+	if s.inSingle || s.inDouble {
 		return nil, errors.New("unterminated quote in plumbing apply input")
 	}
-	if inWord {
-		curLine = append(curLine, curWord.String())
-	}
-	if len(curLine) > 0 {
-		result = append(result, curLine)
-	}
-	return result, nil
+	s.flushLine()
+	return s.result, nil
 }

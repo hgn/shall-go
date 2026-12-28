@@ -28,123 +28,19 @@ func (a *App) cmdDiff(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	jsonMode := p.Bools["json"]
 
-	hasSinceSnap := p.HasFlag("since-snapshot")
-	hasSinceCommit := p.HasFlag("since-commit")
-	hasSinceBranch := p.HasFlag("since-branch")
-	hasUntilSnap := p.HasFlag("until-snapshot")
-	hasUntilCommit := p.HasFlag("until-commit")
-	hasUntilBranch := p.HasFlag("until-branch")
-	sinceCount := boolCount(hasSinceSnap, hasSinceCommit, hasSinceBranch)
-	untilCount := boolCount(hasUntilSnap, hasUntilCommit, hasUntilBranch)
-	hasStateOpts := sinceCount > 0 || untilCount > 0
+	sinceCount := boolCount(p.HasFlag("since-snapshot"), p.HasFlag("since-commit"), p.HasFlag("since-branch"))
+	untilCount := boolCount(p.HasFlag("until-snapshot"), p.HasFlag("until-commit"), p.HasFlag("until-branch"))
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
 		return 2, err
 	}
 
-	if hasStateOpts {
-		// yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163: state options cannot be combined with positional anchor arguments
-		if len(p.Args) > 0 {
-			return 2, errors.New("diff state options cannot be combined with anchor arguments")
-		}
-		// mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1: exactly one --since-* option, at most one --until-* option
-		if sinceCount > 1 {
-			return 2, errors.New("only one of --since-snapshot, --since-commit, and --since-branch may be given")
-		}
-		if sinceCount == 0 {
-			return 2, errors.New("diff requires --since-snapshot, --since-commit, or --since-branch")
-		}
-		if untilCount > 1 {
-			return 2, errors.New("only one of --until-snapshot, --until-commit, and --until-branch may be given")
-		}
-
-		var r1 *repo.Repository
-		var errs1 []repo.Finding
-		var fromRef map[string]any
-		switch {
-		case hasSinceSnap:
-			snap, serr := r.ResolveSnapshot(p.Flags["since-snapshot"])
-			if serr != nil {
-				return 2, serr
-			}
-			r1, errs1, err = r.ReconstructAtSnapshot(snap)
-			if err != nil {
-				return 2, err
-			}
-			fromRef = map[string]any{"snapshot": snap.Meta.ID}
-		case hasSinceCommit:
-			cr, hash, cerr := openCommitForCompare(r, p.Flags["since-commit"])
-			if cerr != nil {
-				return 2, cerr
-			}
-			r1 = cr
-			fromRef = map[string]any{"commit": hash}
-		case hasSinceBranch:
-			commitHash, berr := gitx.ResolveBranchCommit(r.Root, p.Flags["since-branch"])
-			if berr != nil {
-				return 2, berr
-			}
-			cr, hash, cerr := openExactCommitForCompare(r, commitHash)
-			if cerr != nil {
-				return 2, cerr
-			}
-			r1 = cr
-			fromRef = map[string]any{"commit": hash}
-		}
-
-		var r2 *repo.Repository
-		var errs2 []repo.Finding
-		var toRef any
-		switch {
-		case hasUntilSnap:
-			snap, serr := r.ResolveSnapshot(p.Flags["until-snapshot"])
-			if serr != nil {
-				return 2, serr
-			}
-			r2, errs2, err = r.ReconstructAtSnapshot(snap)
-			if err != nil {
-				return 2, err
-			}
-			toRef = map[string]any{"snapshot": snap.Meta.ID}
-		case hasUntilCommit:
-			cr, hash, cerr := openCommitForCompare(r, p.Flags["until-commit"])
-			if cerr != nil {
-				return 2, cerr
-			}
-			r2 = cr
-			toRef = map[string]any{"commit": hash}
-		case hasUntilBranch:
-			commitHash, berr := gitx.ResolveBranchCommit(r.Root, p.Flags["until-branch"])
-			if berr != nil {
-				return 2, berr
-			}
-			cr, hash, cerr := openExactCommitForCompare(r, commitHash)
-			if cerr != nil {
-				return 2, cerr
-			}
-			r2 = cr
-			toRef = map[string]any{"commit": hash}
-		default:
-			// mysvssjtspntjzsh:6bf0d217d23eb77792bf31257449acb8f279329aa70d5268f4126e1ae782ada1: without a second state, compare with the checked-out commit; to is null in JSON (mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4)
-			head, herr := gitx.HeadCommit(r.Root)
-			if herr != nil {
-				return 2, herr
-			}
-			cr, _, cerr := openExactCommitForCompare(r, head)
-			if cerr != nil {
-				return 2, cerr
-			}
-			r2 = cr
-			toRef = nil
-		}
-
-		return a.diffStates(r1, r2, fromRef, toRef, append(errs1, errs2...), jsonMode)
+	if sinceCount > 0 || untilCount > 0 {
+		return a.runStateDiff(r, p, sinceCount, untilCount)
 	}
 
-	// yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163: positional arguments are two anchors
 	if len(p.Args) != 2 {
 		return 2, errors.New("usage: shall diff --since-snapshot|--since-commit|--since-branch <ref> [--until-snapshot|--until-commit|--until-branch <ref>] | shall diff <anchor> <anchor>")
 	}
@@ -156,7 +52,79 @@ func (a *App) cmdDiff(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	return a.diffAnchors(r, a1, a2, jsonMode)
+	return a.diffAnchors(r, a1, a2, p.Bools["json"])
+}
+
+func (a *App) runStateDiff(r *repo.Repository, p *ParsedArgs, sinceCount, untilCount int) (int, error) {
+	if len(p.Args) > 0 {
+		return 2, errors.New("diff state options cannot be combined with anchor arguments")
+	}
+	if sinceCount > 1 {
+		return 2, errors.New("only one of --since-snapshot, --since-commit, and --since-branch may be given")
+	}
+	if sinceCount == 0 {
+		return 2, errors.New("diff requires --since-snapshot, --since-commit, or --since-branch")
+	}
+	if untilCount > 1 {
+		return 2, errors.New("only one of --until-snapshot, --until-commit, and --until-branch may be given")
+	}
+
+	r1, errs1, fromRef, err := resolveCompareState(r, p, "since-")
+	if err != nil {
+		return 2, err
+	}
+	var r2 *repo.Repository
+	var errs2 []repo.Finding
+	var toRef any
+	if untilCount > 0 {
+		var toMap map[string]any
+		r2, errs2, toMap, err = resolveCompareState(r, p, "until-")
+		if err != nil {
+			return 2, err
+		}
+		toRef = toMap
+	} else {
+		head, herr := gitx.HeadCommit(r.Root)
+		if herr != nil {
+			return 2, herr
+		}
+		r2, _, err = openExactCommitForCompare(r, head)
+		if err != nil {
+			return 2, err
+		}
+	}
+	return a.diffStates(r1, r2, fromRef, toRef, append(errs1, errs2...), p.Bools["json"])
+}
+
+func resolveCompareState(r *repo.Repository, p *ParsedArgs, prefix string) (*repo.Repository, []repo.Finding, map[string]any, error) {
+	switch {
+	case p.HasFlag(prefix + "snapshot"):
+		snap, err := r.ResolveSnapshot(p.Flags[prefix+"snapshot"])
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		sr, sErrs, err := r.ReconstructAtSnapshot(snap)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return sr, sErrs, map[string]any{"snapshot": snap.Meta.ID}, nil
+	case p.HasFlag(prefix + "commit"):
+		cr, hash, err := openCommitForCompare(r, p.Flags[prefix+"commit"])
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return cr, nil, map[string]any{"commit": hash}, nil
+	default:
+		commitHash, err := gitx.ResolveBranchCommit(r.Root, p.Flags[prefix+"branch"])
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		cr, hash, err := openExactCommitForCompare(r, commitHash)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return cr, nil, map[string]any{"commit": hash}, nil
+	}
 }
 
 func boolCount(bs ...bool) int {
@@ -262,116 +230,20 @@ func (a *App) diffAnchors(r *repo.Repository, a1, a2 *resolvedAnchor, jsonMode b
 	return 0, nil
 }
 
+type diffChangedItem struct {
+	ID     string   `json:"id"`
+	From   string   `json:"from"`
+	To     string   `json:"to"`
+	Fields []string `json:"fields"`
+}
+
+type diffAffectedItem struct {
+	ID    string      `json:"id"`
+	Links []core.Link `json:"links"`
+}
+
 func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef any, allErrs []repo.Finding, jsonMode bool) (int, error) {
-	var newIDs []string
-	var missingIDs []string
-	type diffChanged struct {
-		ID     string   `json:"id"`
-		From   string   `json:"from"`
-		To     string   `json:"to"`
-		Fields []string `json:"fields"`
-	}
-	var changedList []diffChanged
-
-	// Track IDs whose content differs or that became rejected/retired (including partners, trjgqnpghhqythtx:5945a3e864f884accc800902ce08fa4a4d6b86436c94b946131a138db98421bc)
-	triggerTargets := map[string]bool{}
-	sameContent := map[string]bool{}
-
-	for id := range r2.Reqs {
-		if _, ok := r1.Reqs[id]; !ok {
-			newIDs = append(newIDs, id)
-		}
-	}
-	for id := range r1.Reqs {
-		if _, ok := r2.Reqs[id]; !ok {
-			missingIDs = append(missingIDs, id)
-		}
-	}
-
-	for id, lr1 := range r1.Reqs {
-		lr2, ok := r2.Reqs[id]
-		if !ok || lr1.Req == nil || lr2.Req == nil {
-			continue
-		}
-		fields := diffNonContentFields(lr1.Req, lr2.Req)
-		contentDiff := lr1.Version != lr2.Version
-		if !contentDiff {
-			sameContent[id] = true
-		}
-		if contentDiff || len(fields) > 0 {
-			if fields == nil {
-				fields = []string{}
-			}
-			changedList = append(changedList, diffChanged{
-				ID:     id,
-				From:   lr1.Version,
-				To:     lr2.Version,
-				Fields: fields,
-			})
-		}
-		becameEnded := (lr1.Req.Status != core.StatusRejected && lr1.Req.Status != core.StatusRetired) &&
-			(lr2.Req.Status == core.StatusRejected || lr2.Req.Status == core.StatusRetired)
-		if contentDiff || becameEnded {
-			triggerTargets[id] = true
-		}
-	}
-
-	// Include partners when looking for the cause of affected (trjgqnpghhqythtx:5945a3e864f884accc800902ce08fa4a4d6b86436c94b946131a138db98421bc)
-	for id, pr1 := range r1.PartnerReqs {
-		pr2, ok := r2.PartnerReqs[id]
-		if !ok || pr1.Req == nil || pr2.Req == nil {
-			continue
-		}
-		becameEnded := (pr1.Req.Status != core.StatusRejected && pr1.Req.Status != core.StatusRetired) &&
-			(pr2.Req.Status == core.StatusRejected || pr2.Req.Status == core.StatusRetired)
-		if pr1.Version != pr2.Version || becameEnded {
-			triggerTargets[id] = true
-		}
-	}
-
-	// Affected: content same in both states, draft or active in second state,
-	// refines or depends-on a requirement in triggerTargets (hvwthhpvwyhwrqkh:9f6c420cb0ddccf842627335c5fd7ba12ba5794effe739a89d2db6d9d12bb11f, gtpnjzytstjvhhtz:5b7ada49dcb1baad42b6e7fdad4f3e627186c18043d5ec2396dc201a5c022c57)
-	type diffAffected struct {
-		ID    string      `json:"id"`
-		Links []core.Link `json:"links"`
-	}
-	var affectedList []diffAffected
-	for id, lr2 := range r2.Reqs {
-		if !sameContent[id] || lr2.Req == nil {
-			continue
-		}
-		if lr2.Req.Status != core.StatusDraft && lr2.Req.Status != core.StatusActive {
-			continue
-		}
-		var causing []core.Link
-		for _, l := range lr2.Req.Links {
-			if (l.Type == core.LinkRefines || l.Type == core.LinkDependsOn) && triggerTargets[l.Target] {
-				causing = append(causing, l)
-			}
-		}
-		if len(causing) > 0 {
-			core.SortLinks(causing)
-			affectedList = append(affectedList, diffAffected{ID: id, Links: causing})
-		}
-	}
-
-	sort.Strings(newIDs)
-	sort.Strings(missingIDs)
-	sort.Slice(changedList, func(i, j int) bool { return changedList[i].ID < changedList[j].ID })
-	sort.Slice(affectedList, func(i, j int) bool { return affectedList[i].ID < affectedList[j].ID })
-
-	if newIDs == nil {
-		newIDs = []string{}
-	}
-	if missingIDs == nil {
-		missingIDs = []string{}
-	}
-	if changedList == nil {
-		changedList = []diffChanged{}
-	}
-	if affectedList == nil {
-		affectedList = []diffAffected{}
-	}
+	newIDs, missingIDs, changedList, affectedList := computeStateDiff(r1, r2)
 
 	if jsonMode {
 		out := map[string]any{
@@ -388,6 +260,87 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 		return 0, WriteJSON(a.Stdout, out)
 	}
 
+	a.printStateDiffText(newIDs, missingIDs, changedList, affectedList, allErrs)
+	return 0, nil
+}
+
+func computeStateDiff(r1, r2 *repo.Repository) ([]string, []string, []diffChangedItem, []diffAffectedItem) {
+	newIDs, missingIDs := []string{}, []string{}
+	for id := range r2.Reqs {
+		if _, ok := r1.Reqs[id]; !ok {
+			newIDs = append(newIDs, id)
+		}
+	}
+	for id := range r1.Reqs {
+		if _, ok := r2.Reqs[id]; !ok {
+			missingIDs = append(missingIDs, id)
+		}
+	}
+
+	changedList := []diffChangedItem{}
+	triggerTargets := map[string]bool{}
+	sameContent := map[string]bool{}
+	for id, lr1 := range r1.Reqs {
+		lr2, ok := r2.Reqs[id]
+		if !ok || lr1.Req == nil || lr2.Req == nil {
+			continue
+		}
+		fields := diffNonContentFields(lr1.Req, lr2.Req)
+		contentDiff := lr1.Version != lr2.Version
+		if !contentDiff {
+			sameContent[id] = true
+		}
+		if contentDiff || len(fields) > 0 {
+			if fields == nil {
+				fields = []string{}
+			}
+			changedList = append(changedList, diffChangedItem{ID: id, From: lr1.Version, To: lr2.Version, Fields: fields})
+		}
+		if contentDiff || becameEndedStatus(lr1.Req.Status, lr2.Req.Status) {
+			triggerTargets[id] = true
+		}
+	}
+	for id, pr1 := range r1.PartnerReqs {
+		pr2, ok := r2.PartnerReqs[id]
+		if ok && pr1.Req != nil && pr2.Req != nil && (pr1.Version != pr2.Version || becameEndedStatus(pr1.Req.Status, pr2.Req.Status)) {
+			triggerTargets[id] = true
+		}
+	}
+
+	affectedList := collectDiffAffected(r2, sameContent, triggerTargets)
+	sort.Strings(newIDs)
+	sort.Strings(missingIDs)
+	sort.Slice(changedList, func(i, j int) bool { return changedList[i].ID < changedList[j].ID })
+	sort.Slice(affectedList, func(i, j int) bool { return affectedList[i].ID < affectedList[j].ID })
+	return newIDs, missingIDs, changedList, affectedList
+}
+
+func becameEndedStatus(before, after string) bool {
+	return (before != core.StatusRejected && before != core.StatusRetired) &&
+		(after == core.StatusRejected || after == core.StatusRetired)
+}
+
+func collectDiffAffected(r2 *repo.Repository, sameContent, triggerTargets map[string]bool) []diffAffectedItem {
+	affectedList := []diffAffectedItem{}
+	for id, lr2 := range r2.Reqs {
+		if !sameContent[id] || lr2.Req == nil || (lr2.Req.Status != core.StatusDraft && lr2.Req.Status != core.StatusActive) {
+			continue
+		}
+		var causing []core.Link
+		for _, l := range lr2.Req.Links {
+			if (l.Type == core.LinkRefines || l.Type == core.LinkDependsOn) && triggerTargets[l.Target] {
+				causing = append(causing, l)
+			}
+		}
+		if len(causing) > 0 {
+			core.SortLinks(causing)
+			affectedList = append(affectedList, diffAffectedItem{ID: id, Links: causing})
+		}
+	}
+	return affectedList
+}
+
+func (a *App) printStateDiffText(newIDs, missingIDs []string, changedList []diffChangedItem, affectedList []diffAffectedItem, allErrs []repo.Finding) {
 	if len(newIDs) > 0 {
 		outf(a.Stdout, "New (%d):\n", len(newIDs))
 		for _, id := range newIDs {
@@ -422,7 +375,6 @@ func (a *App) diffStates(r1, r2 *repo.Repository, fromRef map[string]any, toRef 
 	if len(allErrs) > 0 {
 		PrintFindingsText(a.Stdout, allErrs, nil)
 	}
-	return 0, nil
 }
 
 // diffNonContentFields compares all non-content fields between r1 and r2.

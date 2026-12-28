@@ -182,70 +182,23 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 	}
 	defer tx.Close()
 
-	idx := -1
-	for i, rem := range tx.Repo.Config.Remotes {
-		if rem.Name == name {
-			idx = i
-			break
-		}
+	idx, rem, err := findPartnerConfigIndex(tx.Repo.Config.Remotes, name)
+	if err != nil {
+		return 2, err
 	}
-	if idx < 0 {
-		return 2, fmt.Errorf("partner %q does not exist", name)
+	newCommit, err := resolvePartnerUpdateCommit(tx.Repo, rem, targetRef, acceptRewritten)
+	if err != nil {
+		return 2, err
 	}
-	rem := tx.Repo.Config.Remotes[idx]
-
-	// Fetch latest from partner
-	fr := repo.FetchPartner(tx.Repo.GitCommonDir, tx.Repo.Root, rem.Name, rem.URL, rem.Commit)
-	resolved := repo.ResolvePartnerURL(tx.Repo.Root, rem.URL)
-	cacheDir := repo.PartnerCacheDir(tx.Repo.GitCommonDir, resolved)
-
-	var newCommit string
-	if targetRef == "" {
-		if fr.Unreachable {
-			return 2, fmt.Errorf("cannot fetch partner %q: %w", name, fr.Err)
-		}
-		tip, err := repo.PartnerDefaultTip(cacheDir)
-		if err != nil {
-			return 2, err
-		}
-		newCommit = tip
-	} else {
-		// Resolve commit strictly by hex ID in partner cache (pwmjmnqmjztrhkzs:78989a239e42ddbf4b3f3a5342e7e7d69de527361eb019b9238c97039bd585bb)
-		resolvedCommit, err := gitx.ResolveCommitID(cacheDir, targetRef)
-		if err != nil {
-			return 2, fmt.Errorf("partner %q: %w", name, err)
-		}
-		newCommit = resolvedCommit
-	}
-
 	if newCommit == rem.Commit {
 		return a.outputRemoteMutate(jsonMode, tx.Repo, nil, nil)
 	}
 
-	// qwwzjywwvthpmyjr:401a57c56478f467a53ac86f2804522b91a2529b1fdf9b1d8e8f5b9220002f28: refuse commit neither before nor after recorded commit unless --accept-rewritten
-	isBefore := gitx.IsAncestor(cacheDir, newCommit, rem.Commit)
-	isAfter := gitx.IsAncestor(cacheDir, rem.Commit, newCommit)
-	if !isBefore && !isAfter && !acceptRewritten {
-		return 2, fmt.Errorf("commit %s is neither ancestor nor descendant of recorded commit %s (use --accept-rewritten)", Shorten(newCommit, 8), Shorten(rem.Commit, 8))
-	}
-
-	// Record old partner requirement versions/statuses to compute affected notice (jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727)
-	oldPartnerReqs := map[string]struct{ ver, status string }{}
-	for id, pr := range tx.Repo.PartnerReqs {
-		if pr.Req != nil {
-			oldPartnerReqs[id] = struct{ ver, status string }{pr.Version, pr.Req.Status}
-		}
-	}
-
+	oldPartnerReqs := snapshotPartnerReqStates(tx.Repo.PartnerReqs)
 	tx.Repo.Config.Remotes[idx].Commit = newCommit
-	msg := rawMsg
-	if msg == "" {
-		msg = fmt.Sprintf("remote update %s %s", name, Shorten(newCommit, 8))
-	} else {
-		msg, err = core.NormalizeString(msg)
-		if err != nil || msg == "" {
-			return 2, errors.New("message must not be empty")
-		}
+	msg, err := normalizeOrDefaultMsg(rawMsg, fmt.Sprintf("remote update %s %s", name, Shorten(newCommit, 8)))
+	if err != nil {
+		return 2, err
 	}
 
 	if err := tx.WriteConfig(tx.Repo.Config); err != nil {
@@ -259,7 +212,75 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 		return 2, err
 	}
 
-	// Compute affected notice for local requirements depending on changed/ended partner requirements (jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727)
+	notices := computePartnerUpdateNotices(oldPartnerReqs, after)
+	return a.outputRemoteMutate(jsonMode, after, &commit, notices)
+}
+
+func findPartnerConfigIndex(remotes []core.RemoteDecl, name string) (int, core.RemoteDecl, error) {
+	for i, rem := range remotes {
+		if rem.Name == name {
+			return i, rem, nil
+		}
+	}
+	return -1, core.RemoteDecl{}, fmt.Errorf("partner %q does not exist", name)
+}
+
+func resolvePartnerUpdateCommit(r *repo.Repository, rem core.RemoteDecl, targetRef string, acceptRewritten bool) (string, error) {
+	fr := repo.FetchPartner(r.GitCommonDir, r.Root, rem.Name, rem.URL, rem.Commit)
+	cacheDir := repo.PartnerCacheDir(r.GitCommonDir, repo.ResolvePartnerURL(r.Root, rem.URL))
+
+	var newCommit string
+	if targetRef == "" {
+		if fr.Unreachable {
+			return "", fmt.Errorf("cannot fetch partner %q: %w", rem.Name, fr.Err)
+		}
+		tip, err := repo.PartnerDefaultTip(cacheDir)
+		if err != nil {
+			return "", err
+		}
+		newCommit = tip
+	} else {
+		resolvedCommit, err := gitx.ResolveCommitID(cacheDir, targetRef)
+		if err != nil {
+			return "", fmt.Errorf("partner %q: %w", rem.Name, err)
+		}
+		newCommit = resolvedCommit
+	}
+	if newCommit == rem.Commit {
+		return newCommit, nil
+	}
+	isBefore := gitx.IsAncestor(cacheDir, newCommit, rem.Commit)
+	isAfter := gitx.IsAncestor(cacheDir, rem.Commit, newCommit)
+	if !isBefore && !isAfter && !acceptRewritten {
+		return "", fmt.Errorf("commit %s is neither ancestor nor descendant of recorded commit %s (use --accept-rewritten)", Shorten(newCommit, 8), Shorten(rem.Commit, 8))
+	}
+	return newCommit, nil
+}
+
+type partnerReqSnapshot struct{ ver, status string }
+
+func snapshotPartnerReqStates(reqs map[string]*repo.LoadedReq) map[string]partnerReqSnapshot {
+	out := make(map[string]partnerReqSnapshot, len(reqs))
+	for id, pr := range reqs {
+		if pr.Req != nil {
+			out[id] = partnerReqSnapshot{ver: pr.Version, status: pr.Req.Status}
+		}
+	}
+	return out
+}
+
+func normalizeOrDefaultMsg(rawMsg, defaultMsg string) (string, error) {
+	if rawMsg == "" {
+		return defaultMsg, nil
+	}
+	msg, err := core.NormalizeString(rawMsg)
+	if err != nil || msg == "" {
+		return "", errors.New("message must not be empty")
+	}
+	return msg, nil
+}
+
+func computePartnerUpdateNotices(oldPartnerReqs map[string]partnerReqSnapshot, after *repo.Repository) []repo.Finding {
 	trigger := map[string]bool{}
 	for id, pr := range after.PartnerReqs {
 		if pr.Req == nil {
@@ -269,18 +290,14 @@ func (a *App) cmdRemoteUpdate(name, targetRef string, acceptRewritten bool, rawM
 		if !existed {
 			continue
 		}
-		becameEnded := (old.status != core.StatusRejected && old.status != core.StatusRetired) &&
-			(pr.Req.Status == core.StatusRejected || pr.Req.Status == core.StatusRetired)
-		if old.ver != pr.Version || becameEnded {
+		if old.ver != pr.Version || becameEndedStatus(old.status, pr.Req.Status) {
 			trigger[id] = true
 		}
 	}
-	var notices []repo.Finding
 	if aff := repo.ComputeAffectedNotice(after, trigger, nil); aff != nil {
-		notices = append(notices, *aff)
+		return []repo.Finding{*aff}
 	}
-
-	return a.outputRemoteMutate(jsonMode, after, &commit, notices)
+	return nil
 }
 
 func (a *App) outputRemoteMutate(jsonMode bool, r *repo.Repository, commit *string, notices []repo.Finding) (int, error) {

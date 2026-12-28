@@ -57,7 +57,7 @@ func (a *App) cmdClone(args []string) (int, error) {
 }
 
 func resolveCloneTargetDir(workDir, rawURL string, args []string) (string, error) {
-	targetDir := ""
+	var targetDir string
 	if len(args) == 2 {
 		targetDir = args[1]
 	} else {

@@ -47,15 +47,36 @@ func (a *App) cmdTermList(args []string) (int, error) {
 	if len(p.Args) > 0 {
 		return 2, fmt.Errorf("unexpected argument %q for shall term", p.Args[0])
 	}
-	showAll := p.Bools["all"]
-	jsonMode := p.Bools["json"]
+	showAll, jsonMode := p.Bools["all"], p.Bools["json"]
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
 		return 2, err
 	}
 
-	// Own terms sorted by lowercase form (nhrzstmngzwqnvyq:9281a40748c0f38c41603817a3bb682eea5ab08d09f8f746654233b93749ef59, mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353)
+	result, removedCount := collectVisibleTerms(r, showAll)
+	termErrs := collectAllTermErrors(r)
+
+	if jsonMode {
+		items := make([]map[string]any, 0, len(result))
+		for _, lt := range result {
+			items = append(items, termToJSON(lt.Term, lt.Partner, false))
+		}
+		out := map[string]any{"terms": items, "removed": removedCount}
+		if len(termErrs) > 0 {
+			out["errors"] = termErrs
+		}
+		return 0, WriteJSON(a.Stdout, out)
+	}
+
+	printTermsTable(a.Stdout, result, showAll)
+	if len(termErrs) > 0 {
+		PrintFindingsText(a.Stdout, termErrs, nil)
+	}
+	return 0, nil
+}
+
+func collectVisibleTerms(r *repo.Repository, showAll bool) ([]*repo.LoadedTerm, int) {
 	var ownTerms []*repo.LoadedTerm
 	for _, lt := range r.Terms {
 		if lt.Term != nil {
@@ -68,64 +89,39 @@ func (a *App) cmdTermList(args []string) (int, error) {
 
 	var result []*repo.LoadedTerm
 	removedCount := 0
-	for _, lt := range ownTerms {
-		if !showAll && lt.Term.Status == core.TermStatusRemoved {
-			removedCount++
-			continue
+	appendTerms := func(list []*repo.LoadedTerm) {
+		for _, lt := range list {
+			if lt.Term == nil {
+				continue
+			}
+			if !showAll && lt.Term.Status == core.TermStatusRemoved {
+				removedCount++
+				continue
+			}
+			result = append(result, lt)
 		}
-		result = append(result, lt)
 	}
-	for _, lt := range r.PartnerTerms {
-		if lt.Term == nil {
-			continue
-		}
-		if !showAll && lt.Term.Status == core.TermStatusRemoved {
-			removedCount++
-			continue
-		}
-		result = append(result, lt)
-	}
+	appendTerms(ownTerms)
+	appendTerms(r.PartnerTerms)
+	return result, removedCount
+}
 
-	// yjvwjkypxzzrnzpq: report errors of damaged/invalid own and partner terms and still succeed
-	chk := r.Check()
+func collectAllTermErrors(r *repo.Repository) []repo.Finding {
 	var termErrs []repo.Finding
-	for _, e := range chk.Errors {
-		if len(e.Terms) > 0 || strings.Contains(e.Message, "terms/") {
-			termErrs = append(termErrs, e)
-		}
-	}
-	for _, pr := range r.Partners {
-		if pr.Repo == nil {
-			continue
-		}
-		pchk := pr.Repo.Check()
-		for _, e := range pchk.Errors {
+	addFrom := func(chk *repo.CheckResult) {
+		for _, e := range chk.Errors {
 			if len(e.Terms) > 0 || strings.Contains(e.Message, "terms/") {
 				termErrs = append(termErrs, e)
 			}
 		}
 	}
-
-	if jsonMode {
-		items := make([]map[string]any, 0, len(result))
-		for _, lt := range result {
-			items = append(items, termToJSON(lt.Term, lt.Partner, false))
+	addFrom(r.Check())
+	for _, pr := range r.Partners {
+		if pr.Repo != nil {
+			addFrom(pr.Repo.Check())
 		}
-		out := map[string]any{
-			"terms":   items,
-			"removed": removedCount,
-		}
-		if len(termErrs) > 0 {
-			out["errors"] = termErrs
-		}
-		return 0, WriteJSON(a.Stdout, out)
 	}
-
-	printTermsTable(a.Stdout, result, showAll)
-	if len(termErrs) > 0 {
-		PrintFindingsText(a.Stdout, termErrs, nil)
-	}
-	return 0, nil
+	return termErrs
 }
 
 func (a *App) cmdTermShow(args []string) (int, error) {
@@ -143,8 +139,7 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 	if err != nil || query == "" {
 		return 2, errors.New("term name must not be empty")
 	}
-	includeLog := p.Bools["log"]
-	jsonMode := p.Bools["json"]
+	includeLog, jsonMode := p.Bools["log"], p.Bools["json"]
 
 	r, err := repo.Open(a.WorkDir)
 	if err != nil {
@@ -152,62 +147,25 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 	}
 
 	var matches []*repo.LoadedTerm
-	// Own term first (mttpmgjzrrgryqyn:a0472b147040cdb4d197e6794495e16b9d00ec3da5a67b55eb24a164766c7353, qzpwxkgkgmwhkqjt:90b318e6283c6892bc71729f68647257a3dbc0432db2c9b41c9a326ab9789376)
 	if m := findTermInMap(r.Terms, query); m != nil {
 		matches = append(matches, m)
 	}
-	// Partner terms in partner search order
-	partnerGroups := groupPartnerTermsByPartner(r.PartnerTerms)
-	for _, grp := range partnerGroups {
+	for _, grp := range groupPartnerTermsByPartner(r.PartnerTerms) {
 		if m := findTermInSlice(grp, query); m != nil {
 			matches = append(matches, m)
 		}
 	}
-
 	if len(matches) == 0 {
 		return 2, fmt.Errorf("term %q not found", query)
 	}
 
-	// yjvwjkypxzzrnzpq: report errors concerning matched own and partner terms and still succeed
-	chk := r.Check()
-	matchedLower := map[string]bool{core.TermLower(query): true}
-	for _, lt := range matches {
-		if lt.Term != nil {
-			matchedLower[core.TermLower(lt.Term.Term)] = true
-		}
-	}
-	var termErrs []repo.Finding
-	for _, e := range chk.Errors {
-		for _, tn := range e.Terms {
-			if matchedLower[core.TermLower(tn)] {
-				termErrs = append(termErrs, e)
-				break
-			}
-		}
-	}
-	for _, pr := range r.Partners {
-		if pr.Repo == nil {
-			continue
-		}
-		pchk := pr.Repo.Check()
-		for _, e := range pchk.Errors {
-			for _, tn := range e.Terms {
-				if matchedLower[core.TermLower(tn)] {
-					termErrs = append(termErrs, e)
-					break
-				}
-			}
-		}
-	}
-
+	termErrs := collectMatchedTermErrors(r, query, matches)
 	if jsonMode {
 		items := make([]map[string]any, 0, len(matches))
 		for _, lt := range matches {
 			items = append(items, termToJSON(lt.Term, lt.Partner, includeLog))
 		}
-		out := map[string]any{
-			"terms": items,
-		}
+		out := map[string]any{"terms": items}
 		if len(termErrs) > 0 {
 			out["errors"] = termErrs
 		}
@@ -226,55 +184,37 @@ func (a *App) cmdTermShow(args []string) (int, error) {
 	return 0, nil
 }
 
+func collectMatchedTermErrors(r *repo.Repository, query string, matches []*repo.LoadedTerm) []repo.Finding {
+	matchedLower := map[string]bool{core.TermLower(query): true}
+	for _, lt := range matches {
+		if lt.Term != nil {
+			matchedLower[core.TermLower(lt.Term.Term)] = true
+		}
+	}
+	var termErrs []repo.Finding
+	addMatching := func(chk *repo.CheckResult) {
+		for _, e := range chk.Errors {
+			for _, tn := range e.Terms {
+				if matchedLower[core.TermLower(tn)] {
+					termErrs = append(termErrs, e)
+					break
+				}
+			}
+		}
+	}
+	addMatching(r.Check())
+	for _, pr := range r.Partners {
+		if pr.Repo != nil {
+			addMatching(pr.Repo.Check())
+		}
+	}
+	return termErrs
+}
+
 func (a *App) cmdTermAdd(args []string) (int, error) {
-	p, err := ParseFlags(args, []FlagSpec{
-		{Name: "description"},
-		{Name: "abbreviation"},
-		{Name: "m"},
-		{Name: "json", IsBool: true},
-	}, false, a.Stdin, false)
+	p, termStr, descStr, abbrStr, msg, err := parseTermAddArgs(args, a.Stdin)
 	if err != nil {
 		return 2, err
-	}
-	if len(p.Args) != 1 {
-		return 2, errors.New("usage: shall term add <term> --description <text> [--abbreviation <text>] -m <message>")
-	}
-	if !p.HasFlag("description") {
-		return 2, errors.New("term add requires --description")
-	}
-	if !p.HasFlag("m") {
-		return 2, errors.New("term add requires -m <message>")
-	}
-	termStr, err := core.NormalizeString(p.Args[0])
-	if err != nil {
-		return 2, err
-	}
-	if err := core.ValidateTermName(termStr, 128, "term"); err != nil {
-		return 2, err
-	}
-	descStr, err := core.NormalizeString(p.Flags["description"])
-	if err != nil {
-		return 2, err
-	}
-	if err := core.ValidateTermDescription(descStr); err != nil {
-		return 2, err
-	}
-	abbrStr := ""
-	if p.HasFlag("abbreviation") {
-		abbrStr, err = core.NormalizeString(p.Flags["abbreviation"])
-		if err != nil {
-			return 2, err
-		}
-		if err := core.ValidateTermName(abbrStr, 32, "abbreviation"); err != nil {
-			return 2, err
-		}
-		if core.TermLower(abbrStr) == core.TermLower(termStr) {
-			return 2, fmt.Errorf("abbreviation %q must differ from term %q", abbrStr, termStr)
-		}
-	}
-	msg, err := core.NormalizeString(p.Flags["m"])
-	if err != nil || msg == "" {
-		return 2, errors.New("message must not be empty")
 	}
 
 	tx, findings, err := repo.BeginWrite(a.WorkDir)
@@ -283,113 +223,77 @@ func (a *App) cmdTermAdd(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	// Check if term or abbreviation collides with any active term (mkhvwvyymyzqpntw:b2547c431c3cf4d7b9609df185249b25f617e6a66cd4571ccf3fd7fc82f0acf2, prnykxptsypzvnhp:55d9027b9b4b0f01ac8f4fa919b9bd0f11057f930764cc052f462bcca9963cb2, strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a, xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5)
 	if conflict := findActiveTermConflict(tx.Repo.Terms, "", termStr, abbrStr); conflict != nil {
-		terms := []string{conflict.Term.Term}
-		if termStr != conflict.Term.Term {
-			terms = append(terms, termStr)
-		}
-		return 2, ErrWithFindings(
-			fmt.Sprintf("name already used by active term %q", conflict.Term.Term),
-			[]repo.Finding{{
-				Code:    "term-duplicate",
-				Message: fmt.Sprintf("name already used by active term %q", conflict.Term.Term),
-				IDs:     []string{},
-				Terms:   terms,
-			}},
-		)
+		return 2, termDuplicateErr(fmt.Sprintf("name already used by active term %q", conflict.Term.Term), conflict.Term.Term, termStr)
 	}
 
 	hash := core.TermHash(termStr)
 	var t *core.Term
 	if existing, ok := tx.Repo.Terms[hash]; ok && existing.Term != nil {
-		// rqrkzwwxxjyqgmpr:ee0eaf204db2613d397602f87cab7aca4e336a57e5dcb49d306eef64bdb61d86: reactivate removed term with new spelling, description, abbreviation; log continues
 		t = existing.Term.Clone()
-		t.Term = termStr
-		t.Status = core.TermStatusActive
-		t.Description = descStr
-		t.Abbreviation = abbrStr
+		t.Term, t.Status, t.Description, t.Abbreviation = termStr, core.TermStatusActive, descStr, abbrStr
 	} else {
-		t = &core.Term{
-			Term:         termStr,
-			Status:       core.TermStatusActive,
-			Description:  descStr,
-			Abbreviation: abbrStr,
-		}
+		t = &core.Term{Term: termStr, Status: core.TermStatusActive, Description: descStr, Abbreviation: abbrStr}
 	}
-	t.Entries = append(t.Entries, core.TermLogEntry{
-		Date:         tx.Date,
-		Author:       tx.Author,
-		Agent:        tx.Agent,
-		Message:      msg,
-		Term:         t.Term,
-		Status:       t.Status,
-		Description:  t.Description,
-		Abbreviation: t.Abbreviation,
-	})
-
-	if err := tx.WriteTermFile(t); err != nil {
-		return 2, tx.RollbackWithErr(err)
-	}
-	commit, after, chk, err := tx.Commit(msg)
-	if err != nil {
-		if chk != nil {
-			return 2, ErrWithFindings(err.Error(), chk.Errors)
-		}
-		return 2, err
-	}
-	return a.outputTermChange(p.Bools["json"], after.Root, &commit, t)
+	return a.appendAndCommitTerm(tx, t, msg, p.Bools["json"])
 }
 
-func (a *App) cmdTermModify(args []string) (int, error) {
-	p, err := ParseFlags(args, []FlagSpec{
+func parseTermAddArgs(args []string, stdin io.Reader) (p *ParsedArgs, termStr, descStr, abbrStr, msg string, err error) {
+	p, err = ParseFlags(args, []FlagSpec{
 		{Name: "description"},
 		{Name: "abbreviation"},
 		{Name: "m"},
 		{Name: "json", IsBool: true},
-	}, false, a.Stdin, false)
+	}, false, stdin, false)
 	if err != nil {
-		return 2, err
+		return nil, "", "", "", "", err
 	}
 	if len(p.Args) != 1 {
-		return 2, errors.New("usage: shall term modify <term> [--description <text>] [--abbreviation <text>] -m <message>")
+		return nil, "", "", "", "", errors.New("usage: shall term add <term> --description <text> [--abbreviation <text>] -m <message>")
 	}
-	if !p.HasFlag("description") && !p.HasFlag("abbreviation") {
-		return 2, errors.New("term modify requires --description and/or --abbreviation")
+	if !p.HasFlag("description") {
+		return nil, "", "", "", "", errors.New("term add requires --description")
 	}
 	if !p.HasFlag("m") {
-		return 2, errors.New("term modify requires -m <message>")
+		return nil, "", "", "", "", errors.New("term add requires -m <message>")
 	}
-	query, err := core.NormalizeString(p.Args[0])
-	if err != nil || query == "" {
-		return 2, errors.New("term name must not be empty")
+	termStr, err = core.NormalizeString(p.Args[0])
+	if err != nil {
+		return nil, "", "", "", "", err
 	}
-	msg, err := core.NormalizeString(p.Flags["m"])
-	if err != nil || msg == "" {
-		return 2, errors.New("message must not be empty")
+	if err = core.ValidateTermName(termStr, 128, "term"); err != nil {
+		return nil, "", "", "", "", err
 	}
-
-	var newDesc string
-	if p.HasFlag("description") {
-		newDesc, err = core.NormalizeString(p.Flags["description"])
-		if err != nil {
-			return 2, err
-		}
-		if err := core.ValidateTermDescription(newDesc); err != nil {
-			return 2, err
-		}
+	descStr, err = core.NormalizeString(p.Flags["description"])
+	if err != nil {
+		return nil, "", "", "", "", err
 	}
-	var newAbbr string
+	if err = core.ValidateTermDescription(descStr); err != nil {
+		return nil, "", "", "", "", err
+	}
 	if p.HasFlag("abbreviation") {
-		newAbbr, err = core.NormalizeString(p.Flags["abbreviation"])
+		abbrStr, err = core.NormalizeString(p.Flags["abbreviation"])
 		if err != nil {
-			return 2, err
+			return nil, "", "", "", "", err
 		}
-		if newAbbr != "" {
-			if err := core.ValidateTermName(newAbbr, 32, "abbreviation"); err != nil {
-				return 2, err
-			}
+		if err = core.ValidateTermName(abbrStr, 32, "abbreviation"); err != nil {
+			return nil, "", "", "", "", err
 		}
+		if core.TermLower(abbrStr) == core.TermLower(termStr) {
+			return nil, "", "", "", "", fmt.Errorf("abbreviation %q must differ from term %q", abbrStr, termStr)
+		}
+	}
+	msg, err = core.NormalizeString(p.Flags["m"])
+	if err != nil || msg == "" {
+		return nil, "", "", "", "", errors.New("message must not be empty")
+	}
+	return p, termStr, descStr, abbrStr, msg, nil
+}
+
+func (a *App) cmdTermModify(args []string) (int, error) {
+	p, query, newDesc, newAbbr, msg, err := parseTermModifyArgs(args, a.Stdin)
+	if err != nil {
+		return 2, err
 	}
 
 	tx, findings, err := repo.BeginWrite(a.WorkDir)
@@ -410,35 +314,95 @@ func (a *App) cmdTermModify(args []string) (int, error) {
 		changed = true
 	}
 	if p.HasFlag("abbreviation") && t.Abbreviation != newAbbr {
-		if newAbbr != "" {
-			if core.TermLower(newAbbr) == core.TermLower(t.Term) {
-				return 2, fmt.Errorf("abbreviation %q must differ from term %q", newAbbr, t.Term)
-			}
-			if conflict := findActiveTermConflict(tx.Repo.Terms, lt.Hash, "", newAbbr); conflict != nil {
-				terms := []string{conflict.Term.Term}
-				if t.Term != conflict.Term.Term {
-					terms = append(terms, t.Term)
-				}
-				return 2, ErrWithFindings(
-					fmt.Sprintf("abbreviation %q already used by active term %q", newAbbr, conflict.Term.Term),
-					[]repo.Finding{{
-						Code:    "term-duplicate",
-						Message: fmt.Sprintf("abbreviation %q already used by active term %q", newAbbr, conflict.Term.Term),
-						IDs:     []string{},
-						Terms:   terms,
-					}},
-				)
-			}
+		if err := validateTermModifyAbbr(tx.Repo.Terms, lt.Hash, t.Term, newAbbr); err != nil {
+			return 2, err
 		}
 		t.Abbreviation = newAbbr
 		changed = true
 	}
-
-	// xkyzqjxskzgzjzkt:322e63ee1c4256cd06566ae070403f1749ef6ae5150d5d4cd442a4815fb345fc: a command that changes nothing adds no log entry
 	if !changed {
 		return a.outputTermChange(p.Bools["json"], tx.Repo.Root, nil, t)
 	}
+	return a.appendAndCommitTerm(tx, t, msg, p.Bools["json"])
+}
 
+func parseTermModifyArgs(args []string, stdin io.Reader) (p *ParsedArgs, query, newDesc, newAbbr, msg string, err error) {
+	p, err = ParseFlags(args, []FlagSpec{
+		{Name: "description"},
+		{Name: "abbreviation"},
+		{Name: "m"},
+		{Name: "json", IsBool: true},
+	}, false, stdin, false)
+	if err != nil {
+		return nil, "", "", "", "", err
+	}
+	if len(p.Args) != 1 {
+		return nil, "", "", "", "", errors.New("usage: shall term modify <term> [--description <text>] [--abbreviation <text>] -m <message>")
+	}
+	if !p.HasFlag("description") && !p.HasFlag("abbreviation") {
+		return nil, "", "", "", "", errors.New("term modify requires --description and/or --abbreviation")
+	}
+	if !p.HasFlag("m") {
+		return nil, "", "", "", "", errors.New("term modify requires -m <message>")
+	}
+	query, err = core.NormalizeString(p.Args[0])
+	if err != nil || query == "" {
+		return nil, "", "", "", "", errors.New("term name must not be empty")
+	}
+	msg, err = core.NormalizeString(p.Flags["m"])
+	if err != nil || msg == "" {
+		return nil, "", "", "", "", errors.New("message must not be empty")
+	}
+	if p.HasFlag("description") {
+		newDesc, err = core.NormalizeString(p.Flags["description"])
+		if err != nil {
+			return nil, "", "", "", "", err
+		}
+		if err = core.ValidateTermDescription(newDesc); err != nil {
+			return nil, "", "", "", "", err
+		}
+	}
+	if p.HasFlag("abbreviation") {
+		newAbbr, err = core.NormalizeString(p.Flags["abbreviation"])
+		if err != nil {
+			return nil, "", "", "", "", err
+		}
+		if newAbbr != "" {
+			if err = core.ValidateTermName(newAbbr, 32, "abbreviation"); err != nil {
+				return nil, "", "", "", "", err
+			}
+		}
+	}
+	return p, query, newDesc, newAbbr, msg, nil
+}
+
+func validateTermModifyAbbr(terms map[string]*repo.LoadedTerm, selfHash, selfTerm, newAbbr string) error {
+	if newAbbr == "" {
+		return nil
+	}
+	if core.TermLower(newAbbr) == core.TermLower(selfTerm) {
+		return fmt.Errorf("abbreviation %q must differ from term %q", newAbbr, selfTerm)
+	}
+	if conflict := findActiveTermConflict(terms, selfHash, "", newAbbr); conflict != nil {
+		return termDuplicateErr(fmt.Sprintf("abbreviation %q already used by active term %q", newAbbr, conflict.Term.Term), conflict.Term.Term, selfTerm)
+	}
+	return nil
+}
+
+func termDuplicateErr(msg, conflictTerm, selfTerm string) error {
+	terms := []string{conflictTerm}
+	if selfTerm != conflictTerm {
+		terms = append(terms, selfTerm)
+	}
+	return ErrWithFindings(msg, []repo.Finding{{
+		Code:    "term-duplicate",
+		Message: msg,
+		IDs:     []string{},
+		Terms:   terms,
+	}})
+}
+
+func (a *App) appendAndCommitTerm(tx *repo.WriteTx, t *core.Term, msg string, jsonMode bool) (int, error) {
 	t.Entries = append(t.Entries, core.TermLogEntry{
 		Date:         tx.Date,
 		Author:       tx.Author,
@@ -449,7 +413,6 @@ func (a *App) cmdTermModify(args []string) (int, error) {
 		Description:  t.Description,
 		Abbreviation: t.Abbreviation,
 	})
-
 	if err := tx.WriteTermFile(t); err != nil {
 		return 2, tx.RollbackWithErr(err)
 	}
@@ -460,7 +423,7 @@ func (a *App) cmdTermModify(args []string) (int, error) {
 		}
 		return 2, err
 	}
-	return a.outputTermChange(p.Bools["json"], after.Root, &commit, t)
+	return a.outputTermChange(jsonMode, after.Root, &commit, t)
 }
 
 func (a *App) cmdTermRemove(args []string) (int, error) {

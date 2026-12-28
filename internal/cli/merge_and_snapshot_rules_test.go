@@ -18,6 +18,7 @@ import (
 // - mvrqrknvrykvzmzh:0493e2a34ca245e237bed3312fb25fdb0a74540967afbf36444ac453aa989174
 // - nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b
 func TestBuild7SafetyAndJSONRules(t *testing.T) {
+	t.Parallel()
 	// 1. szjvjtjpkryjmryg:3e2b61b7c8f2af00a76e82d577a546d860d8ebfabfbfd6e4d520285b7fea4448: write command commits ONLY Shall files, leaving staged/unstaged/untracked foreign files untouched
 	t.Run("write-command-preserves-staged-foreign-file", func(t *testing.T) {
 		dir := initTestRepo(t)
@@ -203,6 +204,7 @@ func TestBuild7SafetyAndJSONRules(t *testing.T) {
 // - tyjxqvtxzhxyvpns:f14116e1571574e6b82c419d5dbffacce2aff50d871ef49b55a620d547a67e18
 // - hpjzxypshvmrxzsy:890f749322432a38c9094eb2ac6a08122d986ad687eb35859cbf6d70cd1e2a45
 func TestDiffAndOutdatedCommitAndBranchOptions(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	// Create a pre-shall commit? Already initialized; create a branch with a non-shall orphan commit to test hjvgxvwqqskhkgrg:8149ea0a94ef5f4feb21ddf0370ad7982e27e91d4be79b56730d473be42ba1eb
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "A v1", "-m", "a1", "--json")

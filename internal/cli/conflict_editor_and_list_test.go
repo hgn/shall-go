@@ -17,6 +17,7 @@ import (
 // - gknnrshnyqtjqqkp:fa8f7d6e4661123bea55aed2cb439e531050fc7c2a859a4d0d8ffdbaa3fb095f
 // - htrmwhmhkhzyqtsp:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
 func TestMergeCycleFailureCleansUpAndReportsErrors(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	newID := func(text string) string {
 		code, out, errOut := runCLI(t, dir, "", "new", "--text", text, "-m", "add", "--json")
@@ -205,6 +206,7 @@ exit 0
 // Checks:
 // - mtxmnwqpnpjjnsmv:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1
 func TestCheckHistoryPerformance(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	// Create 40 commits adding requirements
 	for i := 0; i < 40; i++ {
@@ -228,6 +230,7 @@ func TestCheckHistoryPerformance(t *testing.T) {
 // Checks:
 // - gyyyhjxkrzwnjsjp:e77db0d2e59717c2deb442ad72bf77aad2f60c6d49184fa8158ef51465ca0497
 func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "Keep visible", "-m", "add", "--json")
 	if code != 0 {
@@ -275,6 +278,7 @@ func TestShowAndListWithUnknownKeyInRequirementToml(t *testing.T) {
 // Checks:
 // - zqwxgzrtppnpgwjt:cbac508009d1c5180910edf6cb2927c71b5887dcfa771d9a1d48502fa9f3d142
 func TestSyncMineWithoutConflictFails(t *testing.T) {
+	t.Parallel()
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
 
@@ -308,6 +312,7 @@ func TestSyncMineWithoutConflictFails(t *testing.T) {
 // Checks:
 // - jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727
 func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
+	t.Parallel()
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir)
 
@@ -368,6 +373,7 @@ func TestSyncAndMergeReportAffectedOnFastForward(t *testing.T) {
 // Checks:
 // - jrjjnhmwnwyhqjnp:a0bf219836f820e3a8c2b1bce81c59c20b93d29d3db96035a985aa5726d67640
 func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, out, _ := runCLI(t, dir, "", "new", "--text", "Version 1", "-m", "v1", "--json")
 	var r struct {
@@ -403,6 +409,7 @@ func TestOutdatedAgainstSnapshotNewerAnchorIsUnknown(t *testing.T) {
 // Checks:
 // - nqjvwvnjpxhqgrkq:6b3d86e402525075b4a039a82b801e60056f15621dc0797e84d1ca4bddabe250
 func TestRemoteJSONIncludesNewest(t *testing.T) {
+	t.Parallel()
 	partnerDir := initTestRepo(t)
 	mainDir := initTestRepo(t)
 	code, out, errOut := runCLI(t, mainDir, "", "remote", "add", "up", partnerDir, "--json")

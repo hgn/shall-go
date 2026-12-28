@@ -21,6 +21,7 @@ import (
 // - kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b
 // - gqjszpqzsszpswxq:deebc8e2a51a317106fd402106095047e5206cb7803fbe2e6c91831376e1984e
 func TestConcurrentSyncAndPushFailureScenarios(t *testing.T) {
+	t.Parallel()
 	// 1. Push failure keeps finished merge locally, next sync sends it (hjqmsktynsymtpwm, pqstrnpryqytnsrp)
 	t.Run("push-failure-keeps-merge-and-next-sync-sends", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
@@ -224,6 +225,7 @@ func (s *safeBuffer) String() string {
 // - grjmxsxskwqmwmpj:ee8c03ceb67bd043caadc1b2469e4140891272acd83cf1e4ebd24942df21817d
 // - vjmpvzymgwmypswv:5e248095edfea3d6808a162713a4ebce7b781e84c2c72a930f56a94927bf4870
 func TestNewReqIDFormatAndUniqueness(t *testing.T) {
+	t.Parallel()
 	partner := initTestRepo(t)
 	_, pOut, _ := runCLI(t, partner, "", "new", "--text", "Partner req", "-m", "p", "--json")
 	var pr struct {

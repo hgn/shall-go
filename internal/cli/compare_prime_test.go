@@ -23,6 +23,7 @@ import (
 // - tyjxqvtxzhxyvpns:f14116e1571574e6b82c419d5dbffacce2aff50d871ef49b55a620d547a67e18
 // - ktyzmrjywphsgjtv:aeced08ea90ad76e141e6512677c672085e137fe380e2b5dd4152542ac993762
 func TestSnapshotDiffAndOutdated(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "label", "add", "hlr")
 	runCLI(t, dir, "", "label", "add", "llr")
@@ -137,6 +138,7 @@ func TestSnapshotDiffAndOutdated(t *testing.T) {
 // - nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda
 // - mpjhwypntjkwxpxw:13e34a0c7d79bd9bdac8827c6fac674b8ed30dec07bc9b467850271282aa6f30
 func TestPrime(t *testing.T) {
+	t.Parallel()
 	if len(primeStaticText) > 5000 {
 		t.Errorf("prime static text exceeds 5000 chars: %d", len(primeStaticText))
 	}

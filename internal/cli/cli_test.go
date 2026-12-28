@@ -86,6 +86,7 @@ func initTestRepo(t *testing.T) string {
 // - stprsngmxjgtjqwn:1e4f741139722894a1fffc0cbffb07871d0b245c7b8bb2e6ac74eb4bae1e0d8a
 // - htrmwhmhkhzyqtsp:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
 func TestInitAndCheck(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 
 	// Re-running init changes nothing (commit: null)
@@ -160,6 +161,7 @@ func TestInitAndCheck(t *testing.T) {
 // - qnzmnsktzmmqzgnr:cd523612dc08a73a15c39b3e0b12aed2805da957100d5d9f7aeccb3d8a5afac6
 // - zvkmsngpvmjqgsww:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e
 func TestHelpVersionAndFlagValidation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	code, out, _ := runCLI(t, dir, "", "--version")
 	if code != 0 || !strings.Contains(out, "0.1") {

@@ -17,6 +17,7 @@ import (
 // Checks:
 // - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
 func TestCheckSingleCause450e9791(t *testing.T) {
+	t.Parallel()
 	runCheck := func(t *testing.T, dir string) []struct {
 		Code    string   `json:"code"`
 		Message string   `json:"message"`
@@ -245,6 +246,7 @@ func TestCheckSingleCause450e9791(t *testing.T) {
 // Checks:
 // - mqsqwpssnpvnvpvy:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
 func TestDefaultCommitMessages4797c699(t *testing.T) {
+	t.Parallel()
 	t.Run("field-add-includes-options", func(t *testing.T) {
 		dir := initTestRepo(t)
 		code, out, errOut := runCLI(t, dir, "", "field", "add", "x-prio", "--type", "integer", "--default", "1", "--content", "--json")
@@ -291,6 +293,7 @@ func TestDefaultCommitMessages4797c699(t *testing.T) {
 // Checks:
 // - pqprpyjgsjvymtzz:2d2b095325e9c413be81b882fe1cf51c4429591a33e4def92c316bac0912a834
 func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
+	t.Parallel()
 	bare := filepath.Join(t.TempDir(), "remote.git")
 	if _, err := gitx.Run("", nil, "init", "--bare", bare); err != nil {
 		t.Fatal(err)
@@ -375,6 +378,7 @@ func TestSyncConflictShowsAllDifferingFields67686e20(t *testing.T) {
 // Checks:
 // - htrmwhmhkhzyqtsp:47e9e2bcfacc683209e0d0c0e6dc5e0444dd35086e383592b8b6e553f94dc70d
 func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "new", "--text", "Valid", "-m", "add", "--json")
 	if code != 0 {
@@ -418,6 +422,7 @@ func TestShowInvalidTOMLReportsErrors1a84c141(t *testing.T) {
 // Checks:
 // - gjkgyypxmvgyzsxk:619ed683574c89ec3da7af2d1c6f6d7117f281081d5ba62a92a765ce3f05dee2
 func TestPerf1000Requirements0230ee6d(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	const n = 1000
 	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

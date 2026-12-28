@@ -19,6 +19,7 @@ import (
 // - xqxxgjxqthgprgxy:985200e799f8eb03682cb9e27d2c05d2d673f3c3ec361878e7e0d00b11ce7b4f
 // - yjvwjkypxzzrnzpq:b283f042ad8c231684c6632946762cd4b36d584ec40d569370329ff7c6265915
 func TestClarificationsD69E(t *testing.T) {
+	t.Parallel()
 	// 1. xptskngzxmppmhyy: plumbing branch refuses a name starting with origin/
 	t.Run("plumbing-branch-refuses-origin-prefix", func(t *testing.T) {
 		dir := initTestRepo(t)

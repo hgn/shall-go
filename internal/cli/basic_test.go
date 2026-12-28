@@ -18,6 +18,7 @@ import (
 // - gkwyygkgvgrgmzqt:d0e36e7c2801a6668aac80f9a67920965f46f3d84a91515ae7b3c244f3f264ce
 // - qnrnzvpwzxwwgkpp:f3303911c0f0b7ab3aa4e6cc7ba307358cce14ca90e15cb301b8704743bb8e7b
 func TestGroupLabelField(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 
 	// Add nested group -> declares parent automatically
@@ -96,6 +97,7 @@ func TestGroupLabelField(t *testing.T) {
 // - zprxgyvhpwtnswvm:b14de2b5b4cde49183eea126edd95941e25851c23a6a18bb69387fe64b6aaeb5
 // - vgmrrpxxhyssrnpk:555479cb790f6286b6c6f8fc049c2de75cd3912d75f748a99922f2e18c67de16
 func TestNewModifyShowListAndFilter(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "gui:left")
 	runCLI(t, dir, "", "label", "add", "hlr")

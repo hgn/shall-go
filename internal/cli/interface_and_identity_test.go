@@ -26,6 +26,7 @@ import (
 // - yjzrnjwjhmyhvmkv:1354d4b54596261a4e10384431aee337ffdee2b06470372e16a95af925a78b57
 // - yvthprmxngwykngq:b0ac6fbdef721ccc0af3307f6f91cce852dda5fee019270a9ca73c9190d21dd5
 func TestCommandsGeneralCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "sys:sub", "-m", "add group")
 	runCLI(t, dir, "", "label", "add", "hlr", "-m", "add hlr")
@@ -118,6 +119,7 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 // - pswqwyyhyyntthys:68c400f1e639f59eaa0a2d5d629692fbdf2a45a17e018137630c74ab5e2d0f60
 // - whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913
 func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
+	t.Parallel()
 	// 1. zthxkmph: sync also fetches partner commits referenced by snapshots
 	partner := initTestRepo(t)
 	runCLI(t, partner, "", "new", "--text", "Partner v1", "-m", "p1")
@@ -209,6 +211,7 @@ func TestExchangeSyncAndInteractiveConflictsCoverage(t *testing.T) {
 // - wwzqgsrpkjyxjwkj:618b25b3f97b66144fa968f9a8e3a998bd2cd05a8be1faab93dac957a5589828
 // - zvwvyxxwhghqwpxq:1ee69e1626bf1fc7a77aecd0dee2911a6bc6c2f47a018d094e47ac4a8d0f159d
 func TestIdentityCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", "V1 text", "-m", "add", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
@@ -405,6 +408,7 @@ func TestInterfaceJSONCoverage(t *testing.T) {
 // - xtswmrntrpttjyyh:4a8790a28d45ae4ebe83a7ceb60a26be441241b3f25e71ab3f686f51ea7a63aa
 // - zvvryrsqvxrhyyjh:3661badaaad7222bb29edc5f9b1fb1adfc310452653d1d632f26a089f1e1ad9f
 func TestInterfaceTextCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	longText := "This is a very long requirement text that definitely exceeds one hundred characters in width so that it gets truncated in the table output."
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", longText, "-m", "add long", "--json")

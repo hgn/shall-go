@@ -18,6 +18,7 @@ import (
 // - mynyxtpsrxjmttmj:7016e931e0038b890e57a90d0ea75465066b85c95a4041f503aee99408b613e4
 // - yqqhpyttzmrvqmgz:76c7a8c8222bcb1e2f19f8750f08e6821389330a9901519c7878c5e8890a4163
 func TestCommitAndBranchRefRules(t *testing.T) {
+	t.Parallel()
 	bare := filepath.Join(t.TempDir(), "remote.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", bare)
 	dir := initTestRepo(t)
@@ -128,6 +129,7 @@ func TestCommitAndBranchRefRules(t *testing.T) {
 // - qtsxsqvkwqtxqtyr:2a8288cbda11c780e9df716b80b8c1f4a7fd938860edeece6cc115e3e23c124e
 // - nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda
 func TestGlossaryTermsCRUDPartnersAndPrime(t *testing.T) {
+	t.Parallel()
 	// Verify exact hash example from jyqswvxkwzssqsmm:81848ebf0a557722538915015f0d2200cd8378521752ef6fca6537ad499a9319
 	const wantHash = "dccf3ec0e25743f77243d99cefe45e39d8fc9411124583c6aa4cdc638e834e05"
 	if got := core.TermHash("Linkes Hauptsystem"); got != wantHash {
@@ -266,6 +268,7 @@ func TestGlossaryTermsCRUDPartnersAndPrime(t *testing.T) {
 // - nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b
 // - ntsgqqyxtkxkvnym:011633fb0635010f17417ce289e2fa69df2cea724db43b7bc8879ecf3a341308
 func TestTermChecksHistoryAndRecovery(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First letter.", "--abbreviation", "A", "-m", "add alpha")
 	h := core.TermHash("Alpha")
@@ -329,6 +332,7 @@ func TestTermChecksHistoryAndRecovery(t *testing.T) {
 // - vyqqmppjzpmgjpxp:5e4cf6a7068c42e51733041e8438d37c042e48602b22ca884506e8be5ea7a868
 // - hnqqpnyhykgtqrnq:ba2bb9c8a197d1934e93e24deddc0a3c8ba9e7a160d88b3114f1545212c897d3
 func TestTermMergeAndConflicts(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "term", "add", "Beta", "--description", "Base desc.", "-m", "add beta")
 	runCLI(t, dir, "", "term", "add", "Gamma", "--description", "Base gamma.", "-m", "add gamma")
@@ -424,6 +428,7 @@ func TestTermMergeAndConflicts(t *testing.T) {
 // - yjvwjkypxzzrnzpq:b283f042ad8c231684c6632946762cd4b36d584ec40d569370329ff7c6265915
 // - ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584
 func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
+	t.Parallel()
 	// 1. Default terms created by shall init (ryvhrqzqtsnmyxwt:b6d50c7c011c87e0c822d887944b2927c0bd3e18b56ee854e82ce3ca92213e69, kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18, hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b)
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "term", "--json")

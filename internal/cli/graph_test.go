@@ -26,6 +26,7 @@ import (
 // - ywttntwwwkwhsrtj:bccdf28e6e94ee304334e118a14d5c5bb5fb2d7a459a55dd90b73e23acf74abf
 // - xtzvhkpmpmxvzrjx:68b745f460bbf07d23c17655550f730354f3c4fe01468eded556946253f82e81
 func TestShallGraphCommand(t *testing.T) {
+	t.Parallel()
 	// 1. --json fails with JSON error (pynthvrmqjvmrwvw)
 	dir := initTestRepo(t)
 	code, out, _ := runCLI(t, dir, "", "graph", "--json")

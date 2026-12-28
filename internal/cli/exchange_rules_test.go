@@ -33,6 +33,7 @@ import (
 // - wntwqhrvhsvnywhs:bcc0503719f86635c9cea98e797b558bc1b84ce7df984700b4e2ed3a5131109d
 // - ynkspzjtvrnwqkkk:3ef50d226ccbf74e97d03c7a2caed80795359c682c29647b7e600b63c1abf664
 func TestExchangeSyncAndConflictRules(t *testing.T) {
+	t.Parallel()
 	// 1. sync without origin or URL fails (gxyrwkhyxgpghgpz:ef18fc4bbf87690d33dc87260a5c256081a044aeab6b58476bd0b68140adce07)
 	dirA := initTestRepo(t)
 	if code, _, _ := runCLI(t, dirA, "", "sync", "--json"); code != 2 {
@@ -161,6 +162,7 @@ func TestExchangeSyncAndConflictRules(t *testing.T) {
 // - wnjmrwjhjvgtzmjk:81fb2377a9aa6e7a531ffaac00fd3dfd38a89c66b40d06d150f3467050da9233
 // - wjkkygxynzvppttj:75a08438d8bc199e09720c238aaaa72b566120eeb1b262a081f2c521d87b86b7
 func TestExchangeMergeDeclarationsSnapshotsAndPartners(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "g1")
 	runCLI(t, dir, "", "group", "add", "g2")

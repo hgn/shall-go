@@ -131,6 +131,7 @@ func TestBuild5Requirements(t *testing.T) {
 // Checks:
 // - jwmtjqvzwnmkrxxj:ee92a7b559bbc1b15e5c6761b3c5fac7e3611daa1df94a81a57def13380a9116
 func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, err := gitx.Run(dir, nil, "init", "--object-format=sha1"); err != nil {
 		t.Fatal(err)
@@ -241,6 +242,7 @@ func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
 // - wxyprzgvmsxszrgw:188d774df68e113d38180698e12f58e466c1c61c8536cf4873abaf0155df10b5
 // - nymmzmkrkxjjrtkg:504ee5cfd38fe32a451b450331c1813e66b0f9a351710b2b9d6796ce4c69eaaa
 func TestSafetyAndCheckRules(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "g1")
 	runCLI(t, dir, "", "label", "add", "l1")

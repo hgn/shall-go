@@ -28,6 +28,7 @@ import (
 // - xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c
 // - wxxnthvqkkqxhmrg:a1d8566c421544cd4e1f16a9216604fba5cac60bbfd7ec2b74c18d6ab71a99e6
 func TestIntegrityCheckCodes(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "label", "add", "hlr")
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "Version 1", "--labels", "hlr", "-m", "v1", "--json")
@@ -157,6 +158,7 @@ func TestIntegrityCheckCodes(t *testing.T) {
 // - kmyktspqtzhghjhr:770278763faf972b30af641d05f49435a0ce896000303314fa642266e95274d0
 // - ywmxmtwwgwpmrkzt:527a5fc1b30ef9c7b0496654749eeb0ccd2e7f6dcda127fb5f0b355e897cb6cd
 func TestConcurrentWritesLocked(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	var wg sync.WaitGroup
 	errs := make(chan string, 5)

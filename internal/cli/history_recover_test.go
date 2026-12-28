@@ -23,6 +23,7 @@ import (
 // - msswrtjgjgjqppgq:6439c33be6604c622efd1028fa4efaf2d1f62194c85d57b10178b5c0ce669cd5
 // - zmyxkzhpgrnnwjyg:5226118a454728e8feca16efbfb00ebb3bfaa0eff1cf568ca0cb87cf6a40e0d7
 func TestHistoryAndRecover(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "Keep me", "-m", "initial", "--json")
 	if code != 0 {

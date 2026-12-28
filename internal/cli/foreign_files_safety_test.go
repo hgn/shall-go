@@ -17,6 +17,7 @@ import (
 // - qgqsrhjssxnrjhkz:42eeaa3ee1d71a3d211205f72fff90de6e7bb3dcd6bf317be7787403b450e221
 // - pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57
 func TestFailedMergePreservesForeignFiles(t *testing.T) {
+	t.Parallel()
 	mustGit := func(t *testing.T, dir string, args ...string) string {
 		t.Helper()
 		out, err := gitx.Run(dir, nil, args...)

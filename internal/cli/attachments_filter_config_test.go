@@ -25,6 +25,7 @@ import (
 // - zrtqhtntgtwtpkyn:e3e26704d3ea858820da8b5522de6295613c82c7d6da975819ea08912c2b39da
 // - zxgkqqmzwpzwxvmg:55d4156aedc78ef6512da33c0fc1338d42cbd09018e1e95e8e20ad3862b4d418
 func TestAttachmentsCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, newOut, _ := runCLI(t, dir, "", "new", "--text", "Req with attachments", "-m", "add", "--json")
 	var nr struct {
@@ -148,6 +149,7 @@ func TestAttachmentsCoverage(t *testing.T) {
 // - thnyvxymwnwzrnxy:c58fd68967e6473b4f63d5e2aba8c5460df98647d7a4b2673b48741eea9a6fec
 // - ymxjrjsvvmjrjmrw:70e1433f4608958704980f3a5c388e14ddcc062fc85fabdc8fb9868c3dd6bd13
 func TestCommandsFilterCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "core", "-m", "add group")
 	runCLI(t, dir, "", "field", "add", "x-team", "--type", "string", "--default", "none", "-m", "add field")
@@ -227,6 +229,7 @@ func TestCommandsFilterCoverage(t *testing.T) {
 // - wrhppswwkrwysqjn:25c89c2d7ad6ce89d55106a6e4ed20abb481483ee7afca4b66bbdf3e52e12a0a
 // - zthwyrmjgqnwzrkj:2cbe82aed6c7d75eb9c9a24e54fb092231596f19ccb5a31bf91dc1cb8ae775b7
 func TestConfigAndIndexCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 
 	// New repository uses sha1 by default (mqvjzsyy)
@@ -304,6 +307,7 @@ func TestConfigAndIndexCoverage(t *testing.T) {
 // - zvtmhqqmrqmrkxgh:e8fd9e2d65a6fa5dba1e591e76e86f214f2624931b78df3e1913a5c7056fb947
 // - zyqxxgrqnwjjjkqs:2c3d069b6433728f31578da7829d089fe2e03422c70258eeffb36d91f9c6a0c9
 func TestPartnersCoverage(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	// Create transitive partner B -> partner A -> main repo using relative URLs (zvtmhqqm, zyqxxgrq)
 	repoB := filepath.Join(base, "partner-b")
@@ -385,6 +389,7 @@ func TestPartnersCoverage(t *testing.T) {
 // - yhjvtvzvqgnpnxqm:68feb472281f5f57fbfd782a1934a10a5bd8f5019878c0c53c3172741e3043b4
 // - yttwxzttvytnsqsx:17efe57249ab72b42c0307cce5f5b5c369ad7d9ac89f01966181484d28b93d3c
 func TestSnapshotsCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "field", "add", "x-prio", "--type", "string", "--default", "low", "-m", "add field")
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", "Req A v1", "-m", "add a", "--json")

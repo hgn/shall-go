@@ -21,6 +21,7 @@ import (
 // - trjgqnpghhqythtx:5945a3e864f884accc800902ce08fa4a4d6b86436c94b946131a138db98421bc
 // - yymphhxpzgjpnmrp:3f983bc170b6b501e3adb2f011d361ec2e19f6e60db96031de597211b90f0a13
 func TestCommandsCompareCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", "Draft one", "-m", "add 1", "--json")
 	var r1 struct{ Changed []struct{ ID string } }
@@ -108,6 +109,7 @@ func TestCommandsCompareCoverage(t *testing.T) {
 // - vgxyrgsyhpqkjnqs:4b7e38fc2fb1ef6d94b2993813317ec8ad382ea83b74705996f283b35df68ca3
 // - wvtvvyvmszkzjsph:3ff7896f86829f12d731e7c34f1fa84ac06c41976be98c2b01060b6bbd96376a
 func TestCommandsPlumbingCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	// shall plumbing --help lists the plumbing commands (shrzvnwp, wvtvvyvm)
 	code, out, errOut := runCLI(t, dir, "", "plumbing", "--help")
@@ -147,6 +149,7 @@ func TestCommandsPlumbingCoverage(t *testing.T) {
 // - pzqgyxygvmzvtrvx:b9e1f6eaec977f989ed44b1aea511169310c1abeea2e756fda0522180e46dbdf
 // - zmnjrsmkmqhvsjnj:a2b66176a514baf83d474ac016f05602e713e6ed9d6c79e8322b6d5a131965fc
 func TestCommandsPrimeCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "prime")
 	if code != 0 {
@@ -172,6 +175,7 @@ func TestCommandsPrimeCoverage(t *testing.T) {
 // - mwjnrvmkrskwvrpw:506bbd7f504a2e5afbfcc552016ab52c87bbe153bdace9f414753f0882c82a77
 // - njystvhrvnnnxnvp:a53ef7a4071a2fc47652b00fde4b07cc3973f2ba4ab43cf7716db782e0518dd9
 func TestCommandsReadCoverage(t *testing.T) {
+	t.Parallel()
 	// njystvhr: snapshot referencing a partner commit not present in local cache reports remote-missing and succeeds
 	partner := initTestRepo(t)
 	runCLI(t, partner, "", "new", "--text", "P1", "-m", "p1")
@@ -224,6 +228,7 @@ func TestCommandsReadCoverage(t *testing.T) {
 // - typxyzqrqttvmjmp:f59fba60f2b8ed87920d3a41b9dbd5ff5aa6d1f3240c23666733bd416fb46617
 // - vhsmjjntrxnjkkvs:7573118e4007d525a273e1e9033c1366e81e54101dea8c9032d72059c5308387
 func TestCommandsWriteCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	// group/label/field add output same data as list + commit (rxskrhyms)
 	code, grpOut, _ := runCLI(t, dir, "", "group", "add", "g1", "-m", "add g1", "--json")

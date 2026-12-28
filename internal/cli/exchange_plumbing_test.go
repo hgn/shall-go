@@ -18,6 +18,7 @@ import (
 // - zpjywrjzpzrpwsvh:569806d0ba7a62ddf4017787b7a272c455c7933583d1595a47816fbf28569168
 // - jwhvzqrrpsyhghhh:8d8473e25774bf2be974ff51cdcb151db875f0fbbd36c71b202b7724301c7727
 func TestRemotePartners(t *testing.T) {
+	t.Parallel()
 	partnerDir := initTestRepo(t)
 	code, out, _ := runCLI(t, partnerDir, "", "new", "--text", "Partner req v1", "-m", "init partner", "--json")
 	if code != 0 {
@@ -99,6 +100,7 @@ func TestRemotePartners(t *testing.T) {
 // - pvwnwpxngpvksqnr:f6a5a212879dd28d25c8da17d33f176f5f8903956c097f6586e27f1bdb1b4a51
 // - vsjwkmmtxthjymxx:f068c4369f71a88f72ccc56556c9a4af403a96e5b20f2d6bc814e288342c4bf5
 func TestCloneSyncAndConflicts(t *testing.T) {
+	t.Parallel()
 	// Create bare origin
 	originDir := filepath.Join(t.TempDir(), "origin.git")
 	if _, err := gitx.Run("", nil, "init", "--bare", "--object-format=sha1", originDir); err != nil {
@@ -211,6 +213,7 @@ func TestCloneSyncAndConflicts(t *testing.T) {
 // - rmrkysmwjpxswqrr:1680d00005fff305575ebf3c9ddc816615740839948ddaff30065c30a6b90ba3
 // - hwqsrnqqtjgxjwsr:f505d9f598501c09b6e4bde76dbacecd8accc270e8106de388653be83d7ef037
 func TestPlumbingCommands(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, _ := runCLI(t, dir, "", "plumbing", "--help")
 	if code != 0 || !strings.Contains(out, "apply") || !strings.Contains(out, "branch") {

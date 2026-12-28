@@ -26,6 +26,7 @@ import (
 // - twwszyyjxrjrqtjr:c2b081788c2dc497d21436d9726bdac9835e6b33e7272f11a4be3f5a4238fbe9
 // - wzzjhzntsqgqqwrp:a045d96dcaaccf82e0346d41a672db642251b9210dc0ecc2e32c22d87a109484
 func TestIntegrityChecksAndCoreGuarantees(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Req A", "-m", "a", "--json")
 	var rA struct {
@@ -119,6 +120,7 @@ func TestIntegrityChecksAndCoreGuarantees(t *testing.T) {
 // - ynwkzqkxmprhggyv:225478d7734c9555660459e69d88538459c2d1dedf40bc6189b362b9cffd04da
 // - yznnkxttmhsmwqrs:f19ae409a7660fd145595669f3de8a558476e7ef2c0113566b6fd93254e070b4
 func TestIntegrityHistoryAndRecoveryRules(t *testing.T) {
+	t.Parallel()
 	// 1. Pre-shall commits are ignored (gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4)
 	dir := initTestRepo(t)
 	// Create an orphan pre-shall commit and merge it as a second parent of a valid Shall commit

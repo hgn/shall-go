@@ -29,6 +29,7 @@ import (
 // - xzrhzhgzkxstvptp:b972064f277adc891406ea987051ae3f66fc6c4b5e64a1c076f8f44f215f1fb2
 // - zhpqvrjthhswttry:745281bdb697c0022b3ee83be4f9daef642b1b400c0137a7c8369625a1cbce25
 func TestReadCommandsCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "gui:left")
 	runCLI(t, dir, "", "label", "add", "hlr")
@@ -161,6 +162,7 @@ func TestReadCommandsCoverage(t *testing.T) {
 // - xgrnvhjgtgpqzwhx:baf610d6607bf2b3c82878190528f5abf1d78f2d7569ca3be9071f4f9c43398a
 // - ywktvtmqjrkvjxmj:77d9a06cf22203046b58ff9c7d4d3292bdf701fab8e5649f99e3218accd2deb2
 func TestFieldsCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	// Create req BEFORE adding custom fields -> version computed without them (ggzkvtqnxmkqjtvz:75f3afa152d601bf0ae329ad0cdae671240d35b9e5322c0d7d5332418d7531eb)
 	_, out1, _ := runCLI(t, dir, "", "new", "--text", "Early req", "-m", "early", "--json")
@@ -230,6 +232,7 @@ func TestFieldsCoverage(t *testing.T) {
 // - xwhkpsqhnjwwmhrk:4bf6ee06a427134cfa05c861b1cf99f39c10e19a21c58fc3bbf21233efbed9ad
 // - ywyhtpvyrjgvrhpp:774847db1b09e32d43fc61037395fb15fe1ea08de93e62b9cc71f2c7b5cb8257
 func TestLinksCoverage(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	newID := func(text string) string {
 		_, out, _ := runCLI(t, dir, "", "new", "--text", text, "-m", "add", "--json")

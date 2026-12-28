@@ -15,6 +15,7 @@ import (
 // - hnqqpnyhykgtqrnq:ba2bb9c8a197d1934e93e24deddc0a3c8ba9e7a160d88b3114f1545212c897d3
 // - pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57
 func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
+	t.Parallel()
 	t.Run("local-deleted-term-not-sent", func(t *testing.T) {
 		bare := filepath.Join(t.TempDir(), "origin.git")
 		_, _ = gitx.Run("", nil, "init", "--bare", bare)
@@ -108,6 +109,7 @@ func TestSyncRefusesMissingTermOrTermLogEntry157765e1(t *testing.T) {
 // Checks:
 // - strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
 func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "group", "add", "a:b")
 	_, out, _ := runCLI(t, dir, "", "new", "--text", "Req", "-m", "add", "--json")
@@ -147,6 +149,7 @@ func TestErrorIncludesFindingsForInvalidResultingRepo9a8a674a(t *testing.T) {
 // - xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5
 // - nkzzkxmmzywnmzyt:81f20fb66b8991d2e19442078eab891cfd234961555786f6db6db3d7c4437d6f
 func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "--abbreviation", "A", "-m", "add")
 	h := core.TermHash("Alpha")
@@ -200,6 +203,7 @@ func TestTermFindingsNameTermsD1d5541c(t *testing.T) {
 // Checks:
 // - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
 func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
+	t.Parallel()
 	t.Run("damaged-term-file-gives-format-only", func(t *testing.T) {
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First.", "-m", "add")
@@ -250,6 +254,7 @@ func TestCheckHistoryNoDuplicateOnFormatError450e9791(t *testing.T) {
 // Checks:
 // - xsyxyyvppgqvptzm:5523c381a542a2ec5b4abde2b7e1a032615b5faf6aab6ea034a9d0cf70c9063c
 func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
+	t.Parallel()
 	bare := filepath.Join(t.TempDir(), "origin.git")
 	_, _ = gitx.Run("", nil, "init", "--bare", bare)
 	dir := initTestRepo(t)
@@ -283,6 +288,7 @@ func TestPlumbingMergeConflictIncludesSyncNeededD9edeeb6(t *testing.T) {
 // Checks:
 // - mqsqwpssnpvnvpvy:8e274e51748ced8803b775fc1849784fe0b27c77c7a7a46d25fb1c053031fd18
 func TestDefaultCommitMessagePreservesEmptyArg4797c699(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "field", "add", "x-note", "--type", "string", "--default", "", "--json")
 	if code != 0 {
@@ -303,6 +309,7 @@ func TestDefaultCommitMessagePreservesEmptyArg4797c699(t *testing.T) {
 // - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
 // - strtpqmtksjmhvgn:13885ae64716e7089146670e5036ca6bccac3abf9685cfc403c6b20dbcc5e99a
 func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
+	t.Parallel()
 	// 5. yjvwjkyp: shall list reports error when a requirement has invalid TOML and still succeeds
 	t.Run("list-invalid-toml-reports-error", func(t *testing.T) {
 		dir := initTestRepo(t)
@@ -372,6 +379,7 @@ func TestPart2DeviationsYjvwjkypMngysqshStrtpqmt(t *testing.T) {
 // Checks:
 // - kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1
 func TestConflictSideOmittedBacklinks(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Target requirement", "-m", "add target", "--json")
 	var rA struct {
@@ -442,6 +450,7 @@ func TestConflictSideOmittedBacklinks(t *testing.T) {
 // Checks:
 // - xhxnnmhwhmhmpthj:7ee35acd437bc42d69e094b13d8f4c1c0db04dbbc0058e1288cde94b7cd501c5
 func TestHistoryRepairedNamesTerms(t *testing.T) {
+	t.Parallel()
 	t.Run("deleted-term-repaired", func(t *testing.T) {
 		dir := initTestRepo(t)
 		runCLI(t, dir, "", "term", "add", "Alpha", "--description", "First term.", "-m", "add alpha")
@@ -528,6 +537,7 @@ func TestHistoryRepairedNamesTerms(t *testing.T) {
 // Checks:
 // - mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761
 func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Target req", "-m", "add A", "--json")
 	var rA struct{ Changed []struct{ ID string } }
@@ -567,6 +577,7 @@ func TestInvalidReqDirNameReportsFormatOnly(t *testing.T) {
 // - sjhzhjyxtqsvsspk:a6c391b95c08a7b59e9841c34168d68fe5ff56e1b3b4846960113e736eba8377
 // - qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e
 func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Will be deleted then recovered", "-m", "add A", "--json")
 	var rA struct{ Changed []struct{ ID string } }
@@ -614,6 +625,7 @@ func TestHistoryRepairedNamesMissingRequirement(t *testing.T) {
 // Checks:
 // - kykpzqnwtwnjtzxw:e8ae7cd1f31534ecaeed88a56683b81e227ed38ead92d4f555b3feb29c658ae4
 func TestOutdatedPartnerAnchorsKykpzqnw(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	partner := filepath.Join(base, "partner")
 	runCLI(t, base, "", "init", partner)
@@ -657,6 +669,7 @@ func TestOutdatedPartnerAnchorsKykpzqnw(t *testing.T) {
 // Checks:
 // - gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7
 func TestHookRenewalAllEarlierVersions(t *testing.T) {
+	t.Parallel()
 	v1Hook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ \"${SHALL_INTERNAL_GIT:-}\" != \"1\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
 	v2Hook := "#!/bin/sh\n# BEGIN SHALL HOOK\nif [ -z \"${SHALL_COMMIT:-}\" ]; then\n  if git diff --cached --name-only -- shall.toml shall.index .gitattributes requirements snapshots | grep -q .; then\n    echo \"shall: direct git commits/merges that change Shall files are not allowed; use shall instead.\" >&2\n    exit 1\n  fi\nfi\n# END SHALL HOOK\n"
 	customHook := v1Hook + "echo custom\n"

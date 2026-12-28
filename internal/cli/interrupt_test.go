@@ -104,6 +104,7 @@ func TestInterruptWriteCommandLeavesRepoClean(t *testing.T) {
 // Checks:
 // - tnmxqnykgzmyjwwv:9cb7fa4f08517ad5d8e456df193c2410442df8069813b69507a93d0669536b24
 func TestFailedRollbackNamesShallRecover(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	// Create .git/index.lock so both StageAndCommit and RollbackShallFiles fail to acquire the Git index lock.
 	lockFile := filepath.Join(dir, ".git", "index.lock")

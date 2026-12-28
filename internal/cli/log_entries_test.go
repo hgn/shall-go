@@ -156,6 +156,7 @@ func TestLogRules(t *testing.T) {
 // - tzmjsqxtkhwqmnwm:6a7e06542a0d19b201f80430d671c4e063c737ce5f7a0f581020823f2128f378
 // - nvtypphhwzkthjjy:07db53aff49482f73e3f052ccae27eacd6abec111a50b5658bea4c323045908f
 func TestMergeLogEntryPrevAndOrder(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	_, outA, _ := runCLI(t, dir, "", "new", "--text", "Base", "-m", "base", "--json")
 	var rA struct {

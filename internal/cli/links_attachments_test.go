@@ -22,6 +22,7 @@ import (
 // - jjnrxkjxggnwwxyj:b236c0aba210159c6f69a49549d1244d7b3e93eac27d4b3739de1de3d1dc6586
 // - twttnmyxyjyjymxy:f80900892207760dfaa96b07dfef9f14e2184d860979303a662d8d90a01d247a
 func TestLinksCyclesAndAffected(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	runCLI(t, dir, "", "label", "add", "hlr")
 	runCLI(t, dir, "", "label", "add", "llr")
@@ -121,6 +122,7 @@ func TestLinksCyclesAndAffected(t *testing.T) {
 // - vtyytzrtwhxhsgym:8f8f03b5a13b6d355119ea59cdc914e339e7aa8fe85cac1633770ab1f32ed912
 // - xvhnvvtpzvggpshs:6b1c08de121c0dfd3b88e08008f727ca191f933302c2c35d2631448c1088fd58
 func TestAttachDetachAndShowAttachment(t *testing.T) {
+	t.Parallel()
 	dir := initTestRepo(t)
 	code, out, _ := runCLI(t, dir, "", "new", "--text", "UI layout", "-m", "add", "--json")
 	if code != 0 {

@@ -26,6 +26,9 @@ type App struct {
 	Stdin   io.Reader
 	Stdout  io.Writer
 	Stderr  io.Writer
+
+	// syncAttempts limits how often shall sync starts over, zero for the default.
+	syncAttempts int
 }
 
 // NewApp creates an App wired to standard OS streams and current working directory.

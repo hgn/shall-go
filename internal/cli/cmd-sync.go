@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
 	"os/signal"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
@@ -73,17 +76,38 @@ func (a *App) cmdSync(args []string) (int, error) {
 		prevRemoteRepo:   prevRemoteRepo,
 		allNotices:       &allNotices,
 	}
-	const maxSyncRetries = 3
-	for attempt := 0; attempt < maxSyncRetries; attempt++ {
+	return a.syncUntilSent(sc)
+}
+
+// A push fails for as long as others are faster, and every time somebody else has made progress.
+// The limit is far above that and only ends the case of a push that is refused for another reason
+// while the origin never comes to rest.
+const defaultSyncAttempts = 100
+
+// syncUntilSent starts over as long as the origin changes before the changes are sent
+// (kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b).
+func (a *App) syncUntilSent(sc *syncContext) (int, error) {
+	limit := a.syncAttempts
+	if limit == 0 {
+		limit = defaultSyncAttempts
+	}
+	for attempt := 1; ; attempt++ {
 		done, exitCode, err := a.runSyncAttempt(sc)
-		if err != nil {
+		if done {
 			return exitCode, err
 		}
-		if done {
-			return exitCode, nil
+		if gitx.IsInterrupted() {
+			return 2, gitx.ErrInterrupted
+		}
+		if attempt >= limit {
+			return 2, fmt.Errorf("origin kept changing during %d attempts: %w", attempt, err)
+		}
+		// Copies that failed together should not try again together.
+		time.Sleep(rand.N(time.Duration(min(attempt, 10)) * 20 * time.Millisecond))
+		if sc.p.decides() {
+			sc.p, sc.decided = sc.p.withoutDecisions(), true
 		}
 	}
-	return 2, errors.New("origin kept changing during sync; try again")
 }
 
 type syncContext struct {
@@ -97,6 +121,17 @@ type syncContext struct {
 	prevRemoteCommit string
 	prevRemoteRepo   *repo.Repository
 	allNotices       *[]repo.Finding
+	// incoming describes what the merge of the last attempt brought, relative to the state before
+	// the command.
+	incoming []repo.Finding
+	received int
+	commit   *string
+	// decided is set when an earlier attempt has used the decisions of the command line.
+	decided bool
+}
+
+func (sc *syncContext) notices() []repo.Finding {
+	return slices.Concat(*sc.allNotices, sc.incoming)
 }
 
 func resolveSyncOrigin(top, workDir string, args []string) (branch string, hasOrigin bool, givenURL, fetchTarget string, err error) {
@@ -162,6 +197,10 @@ func (a *App) runSyncAttempt(sc *syncContext) (done bool, exitCode int, err erro
 	if handled {
 		return true, code, nil
 	}
+	sc.received += received
+	if commitPtr != nil {
+		sc.commit = commitPtr
+	}
 
 	newHead, err := gitx.HeadCommit(top)
 	if err != nil {
@@ -169,10 +208,10 @@ func (a *App) runSyncAttempt(sc *syncContext) (done bool, exitCode int, err erro
 	}
 	sent := countSyncSentCommits(top, theirsCommit, newHead)
 	if sent > 0 {
-		retry, pushErr := pushSyncedBranch(top, common, sc.fetchTarget, sc.branch, sc.remoteRef, theirsCommit, newHead)
+		retry, pushErr := pushSyncedBranch(sc, common, theirsCommit, newHead)
 		if retry {
 			sc.prevRemoteCommit = theirsCommit
-			return false, 0, nil
+			return false, 0, pushErr
 		}
 		if pushErr != nil {
 			return true, 2, pushErr
@@ -181,12 +220,12 @@ func (a *App) runSyncAttempt(sc *syncContext) (done bool, exitCode int, err erro
 	if err := saveSyncOriginURL(top, sc.givenURL, sc.hasOrigin); err != nil {
 		return true, 2, err
 	}
-	return true, 0, a.outputSyncSuccess(top, sc.p.Bools["json"], commitPtr, received, sent, *sc.allNotices)
+	return true, 0, a.outputSyncSuccess(top, sc.p.Bools["json"], sc.commit, sc.received, sent, sc.notices())
 }
 
 func (a *App) handleSyncIncoming(sc *syncContext, oursCommit, theirsCommit string) (int, *string, int, bool, error) {
 	p := sc.p
-	hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
+	hasDecisionFlags := p.decides()
 	if theirsCommit == "" || theirsCommit == oursCommit {
 		if hasDecisionFlags {
 			return 0, nil, 2, false, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
@@ -261,7 +300,7 @@ func originMovedNamedConflict(r *repo.Repository, prevRemote *repo.Repository, p
 }
 
 func (a *App) mergeSyncIncoming(sc *syncContext, oursCommit, theirsCommit string, hasDecisionFlags bool) (*string, int, bool, error) {
-	tx, p, prevRemoteRepo, jsonMode, allNotices := sc.tx, sc.p, sc.prevRemoteRepo, sc.p.Bools["json"], sc.allNotices
+	tx, p, prevRemoteRepo, jsonMode := sc.tx, sc.p, sc.prevRemoteRepo, sc.p.Bools["json"]
 	top := tx.Repo.Root
 	common := tx.Repo.GitCommonDir
 
@@ -277,11 +316,15 @@ func (a *App) mergeSyncIncoming(sc *syncContext, oursCommit, theirsCommit string
 	}
 
 	if hasDecisionFlags && plan.HasConflicts() && originMovedNamedConflict(tx.Repo, prevRemoteRepo, plan, p) {
-		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, *allNotices, nil)
+		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, sc.notices(), nil)
 	}
 
 	if plan.HasConflicts() {
-		return a.executeConflictingSyncMerge(tx, plan, p, oursCommit, jsonMode, allNotices)
+		// The origin changed again what had been decided. Do not ask in the middle of sending.
+		if sc.decided {
+			return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, sc.notices(), nil)
+		}
+		return a.executeConflictingSyncMerge(sc, plan, oursCommit)
 	}
 
 	if hasDecisionFlags {
@@ -313,12 +356,12 @@ func (a *App) mergeSyncIncoming(sc *syncContext, oursCommit, theirsCommit string
 	if !plan.FastForward && mergedCommit != "" {
 		commitPtr = &mergedCommit
 	}
-	*allNotices = append(*allNotices, mNotices...)
-	*allNotices = append(*allNotices, computeIncomingAffected(tx.Repo, after)...)
+	sc.incoming = append(mNotices, computeIncomingAffected(tx.Repo, after)...)
 	return commitPtr, 0, false, nil
 }
 
-func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs, oursCommit string, jsonMode bool, allNotices *[]repo.Finding) (*string, int, bool, error) {
+func (a *App) executeConflictingSyncMerge(sc *syncContext, plan *repo.MergePlan, oursCommit string) (*string, int, bool, error) {
+	tx, p, jsonMode := sc.tx, sc.p, sc.p.Bools["json"]
 	top := tx.Repo.Root
 	common := tx.Repo.GitCommonDir
 
@@ -330,7 +373,7 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 		return nil, 2, false, derr
 	}
 	if code == 1 || (code == 0 && decisions == nil && termDecisions == nil) {
-		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, *allNotices, tempFiles)
+		return nil, 1, true, a.outputSyncConflicts(jsonMode, plan, sc.notices(), tempFiles)
 	}
 
 	curHead, err := gitx.HeadCommit(top)
@@ -366,8 +409,7 @@ func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan
 		//nolint:errcheck // best-effort cleanup of resolved conflict temp file
 		_ = os.Remove(tf)
 	}
-	*allNotices = append(*allNotices, mNotices...)
-	*allNotices = append(*allNotices, computeIncomingAffected(tx.Repo, after)...)
+	sc.incoming = append(mNotices, computeIncomingAffected(tx.Repo, after)...)
 	return &mergedCommit, 0, false, nil
 }
 
@@ -390,7 +432,10 @@ func countSyncSentCommits(top, theirsCommit, newHead string) int {
 	return 0
 }
 
-func pushSyncedBranch(top, common, pushTarget, branch, remoteRef, theirsCommit, newHead string) (bool, error) {
+// pushSyncedBranch sends the branch. It asks to start over if the push failed and the origin no
+// longer has theirsCommit, and returns the failed push in either case.
+func pushSyncedBranch(sc *syncContext, common, theirsCommit, newHead string) (bool, error) {
+	top := sc.tx.Repo.Root
 	hRep, herr := repo.AnalyzeHistory(top, common, newHead, theirsCommit)
 	if herr != nil {
 		return false, herr
@@ -398,14 +443,34 @@ func pushSyncedBranch(top, common, pushTarget, branch, remoteRef, theirsCommit, 
 	if len(hRep.Errors) > 0 {
 		return false, ErrWithFindings(fmt.Sprintf("history is not sound: %s", hRep.Errors[0].Message), hRep.Errors)
 	}
-	if _, pushErr := gitx.Run(top, nil, "push", pushTarget, branch+":"+branch); pushErr != nil {
-		if strings.Contains(pushErr.Error(), "non-fast-forward") || strings.Contains(pushErr.Error(), "fetch first") {
+	if _, pushErr := gitx.Run(top, nil, "push", sc.fetchTarget, sc.branch+":"+sc.branch); pushErr != nil {
+		failed := fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
+		moved, err := originMoved(sc, theirsCommit)
+		if err != nil {
+			return false, fmt.Errorf("%w (%w)", failed, err)
+		}
+		return moved, failed
+	}
+	if _, uerr := gitx.RunProtected(top, nil, "update-ref", sc.remoteRef, newHead); uerr != nil {
+		return false, fmt.Errorf("update tracking ref %s: %w", sc.remoteRef, uerr)
+	}
+	return false, nil
+}
+
+// originMoved fetches and reports whether the branch at the origin is no longer at known. What Git
+// says about a refused push depends on the moment at which another push got in its way, so only the
+// branch itself tells. A concurrent push can hold the lock of the branch before it has moved it,
+// therefore an unmoved branch is looked at again.
+func originMoved(sc *syncContext, known string) (bool, error) {
+	for _, wait := range []time.Duration{0, 100 * time.Millisecond, 300 * time.Millisecond} {
+		time.Sleep(wait)
+		if err := fetchSyncOrigin(sc.tx.Repo.Root, sc.givenURL); err != nil {
+			return false, err
+		}
+		out, err := gitx.Run(sc.tx.Repo.Root, nil, "rev-parse", "--verify", sc.remoteRef)
+		if err == nil && strings.TrimSpace(out) != known {
 			return true, nil
 		}
-		return false, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
-	}
-	if _, uerr := gitx.RunProtected(top, nil, "update-ref", remoteRef, newHead); uerr != nil {
-		return false, fmt.Errorf("update tracking ref %s: %w", remoteRef, uerr)
 	}
 	return false, nil
 }

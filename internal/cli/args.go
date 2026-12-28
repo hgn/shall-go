@@ -32,6 +32,21 @@ func (p *ParsedArgs) HasFlag(name string) bool {
 	return ok
 }
 
+// decides reports whether an option decides a conflict.
+func (p *ParsedArgs) decides() bool {
+	return p.HasFlag("mine") || p.HasFlag("theirs") ||
+		len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
+}
+
+// withoutDecisions returns the arguments without the options that decide conflicts.
+func (p *ParsedArgs) withoutDecisions() *ParsedArgs {
+	kept := &ParsedArgs{Flags: map[string]string{}, Bools: p.Bools, Args: p.Args}
+	if m, ok := p.Flags["m"]; ok {
+		kept.Flags["m"] = m
+	}
+	return kept
+}
+
 // ParseFlags parses args in any order, supporting --name value, --name=value, -m value, -m=value,
 // rejecting unknown or duplicate flags (zvkmsngpvmjqgsww:49531fe3443203f8fccdf80f4c599006a998cc66c4991f397e2622676b9f144e), and supporting "-" from stdin at most once (txnmskzhphhxspsp:e10d6541845185f4f1400b1085d167f838663f4c28f26c86fca9fc42d2b4e28f).
 // Ref: jnvnmshzkmsqqzrz, zvkmsngpvmjqgsww, txnmskzhphhxspsp

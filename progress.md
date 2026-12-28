@@ -1,7 +1,7 @@
 # Implementation Progress
 
 ## Status
-All active requirements at `requirements/` commit `4b7c3ac21fcd661514d5297a629af3064c03aeb5` (561 active requirements, including `shall graph`, interruption safety `ktqjkksg`, and failed-rollback guidance `tnmxqnyk`) are implemented and built to `./bin/shall`.
+All active requirements at `requirements/` commit `799ab3ad12fec128f099144f4148cab9cadbb06d` (562 active requirements, including `shall graph`, interruption safety `ktqjkksg`, failed-rollback guidance `tnmxqnyk`, and conflict dialog keys `vhjjwpst`) are implemented and built to `./bin/shall`.
 
 - **Core (`internal/core`):** RFC 8785 canonical JSON, SHA-256 hashing, Unicode NFC normalization, 16-letter random IDs (`ghjkmnpqrstvwxyz`), TOML 1.0 parsers/formatters (requirements, config, logs, snapshots, and glossary terms `terms/<hash>.toml` with default terms), log DAG validation and replay. Verified against all attached example hashes.
 - **Git & Repo (`internal/gitx`, `internal/repo`):** `FSStore`, `GitTreeStore`, persistent `git --no-replace-objects cat-file --batch` reader with native Git tree parsing and tree-OID/blob-OID caching, strict commit ID and local/`origin/` branch resolution, `flock` locking on `<git-common-dir>/shall.lock`, `SHALL_COMMIT` hooks with byte-for-byte renewal of outdated hooks on write commands (skipped in Git submodules), `git commit --only` scoped to Shall paths (`shall.toml`, `shall.index`, `.gitattributes`, `requirements`, `snapshots`, `terms`), `GIT_AUTHOR_DATE` support, integrity checker (`check`, single-cause reporting), history soundness (`check --history`, including term/term-log monotonicity and pre-push verification in `sync`), partner fetching (including partner terms), snapshot reconstruction, and out-of-tree 3-way semantic merge (`merge-tree` + temporary index + `commit-tree` + `merge --ff-only`, including term log merging and conflict resolution).
@@ -14,6 +14,6 @@ All active requirements at `requirements/` commit `4b7c3ac21fcd661514d5297a629af
 - `vkyrxxwwpqkkhvtq:b64368f204d683ec11c75a4126e6134bf8b121fccd9b3e1db7afd7d6e1a90a0f`: On a generated repository with 1000 requirements across 20 groups, `shall graph` generated the 471 KB self-contained HTML page in **136 ms**, and headless Chromium loaded and rendered all 1000 tiles in **48 ms**.
 
 ## Known Limitations / Open Items
-- **Direct test coverage:** 542 / 561 active requirements have dedicated tests naming their full anchor in `*_test.go`; the remaining 19 are non-programmatically-testable goals (`hlr`), architecture decisions (`adr`), meta-rules, or build/platform properties, each documented with its reason in `coverage.md`.
-- **Shared conformance suite (`tests/run.py ./bin/shall`):** 119 / 119 cases passing.
+- **Direct test coverage:** 543 / 562 active requirements have dedicated tests naming their full anchor in `*_test.go`; the remaining 19 are non-programmatically-testable goals (`hlr`), architecture decisions (`adr`), meta-rules, or build/platform properties, each documented with its reason in `coverage.md`.
+- **Shared conformance suite (`tests/run.py ./bin/shall`):** 183 / 183 cases passing (`tests/` commit `cd42814`).
 - **Quality gate (`./scripts/check.sh`):** `gofmt`, `go vet`, `golangci-lint` v2.16.0 (0 issues), `govulncheck` (0 vulnerabilities on Go 1.27.5), `go test -race` with coverage floor (`.coverage-min` = `78.5%`), `tests/run.py`, and `shall outdated` (0 outdated).

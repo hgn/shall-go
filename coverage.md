@@ -1,6 +1,6 @@
 # Requirement Coverage
 
-Total active requirements: 561 (542 tested by anchor, 19 non-programmatic/not tested).
+Total active requirements: 562 (543 tested by anchor, 19 non-programmatic/not tested).
 
 | Anchor | Group | Test / Reason |
 |--------|-------|---------------|
@@ -234,6 +234,7 @@ Total active requirements: 561 (542 tested by anchor, 19 non-programmatic/not te
 | `qhktqymqmkpvkmmt:c206f92bab3222568076ca7cb0c6d5639a99d78b0a60b6f125ef0e87ee2ceb51` | `exchange:conflicts` | `internal/cli/terms_and_refs_test.go::TestTermMergeAndConflicts`, `internal/cli/terms_and_refs_test.go::TestInitDefaultTermsHookRenewalAndDamagedTermRead` |
 | `snrqmxpkknyhgrtw:a4cc1504f5a7f1c124082ab6f34ea3360f55980b6ce08889168a713e0140fb42` | `exchange:conflicts` | `internal/cli/exchange_rules_test.go::TestExchangeSyncAndConflictRules`, `internal/cli/exchange_rules_test.go::TestExchangeMergeDeclarationsSnapshotsAndPartners` |
 | `tygqhgxqnmzhsjjv:4454b580db056245807ad23281ac4fdc057cccce7d3555ab4a8f46ea85a81e72` | `exchange:conflicts` | `internal/cli/terms_and_refs_test.go::TestTermMergeAndConflicts` |
+| `vhjjwpstkptkqsxm:99fc7b58ddb96cfb5757911cab4b4b29998be561093f2dccd6130900e9211f3d` | `exchange:conflicts` | `internal/cli/pty_test.go::TestTerminalDetectionOnRealPTY`, `internal/cli/term_conflict_dialog_test.go::TestInteractiveTermConflictDialog`, `internal/cli/term_conflict_dialog_test.go::TestRequirementConflictDialogKeys` |
 | `vzgxnwjvjtzhwtzz:7dee2ab5026d99250fb7c1bc7d11b68ae0e841efa706b43e47ccc0c8074d0080` | `exchange:conflicts` | not tested (goal / architecture decision / non-programmatic constraint) |
 | `whjhhgwpmzhkhnxs:1e08cba0260c488c08bc3349f88c365f6f21e3eb30e5955a6e71dc922101b913` | `exchange:conflicts` | `internal/cli/interface_and_identity_test.go::TestExchangeSyncAndInteractiveConflictsCoverage`, `internal/cli/term_conflict_dialog_test.go::TestInteractiveTermConflictDialog` |
 | `whnrwmyqnsgtpjyh:18426e7c64d8fbbcb8c69cfeaa1b516f3c360717c58745255a75d52e74f8afdb` | `exchange:conflicts` | `internal/cli/exchange_plumbing_test.go::TestCloneSyncAndConflicts`, `internal/cli/exchange_plumbing_test.go::TestPlumbingCommands` |

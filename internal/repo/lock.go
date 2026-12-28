@@ -16,7 +16,7 @@ type Lock struct {
 // AcquireLock acquires an exclusive flock on <gitCommonDir>/shall.lock, waiting if held.
 func AcquireLock(gitCommonDir string) (*Lock, error) {
 	lockPath := filepath.Join(gitCommonDir, "shall.lock")
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
 		return nil, err
 	}

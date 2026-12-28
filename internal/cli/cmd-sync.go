@@ -95,15 +95,8 @@ func (a *App) cmdSync(args []string) (int, error) {
 	// Retry loop in case origin changes before push (kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b)
 	const maxSyncRetries = 3
 	for attempt := 0; attempt < maxSyncRetries; attempt++ {
-		// Fetch origin
-		if givenURL != "" {
-			if _, err := gitx.Run(top, nil, "fetch", givenURL, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
-				return 2, fmt.Errorf("fetch %s: %w", givenURL, err)
-			}
-		} else {
-			if _, err := gitx.Run(top, nil, "fetch", "origin"); err != nil {
-				return 2, fmt.Errorf("fetch origin: %w", err)
-			}
+		if err := fetchSyncOrigin(top, givenURL); err != nil {
+			return 2, err
 		}
 
 		oursCommit, err := gitx.HeadCommit(top)
@@ -111,13 +104,11 @@ func (a *App) cmdSync(args []string) (int, error) {
 			return 2, err
 		}
 
-		// Check if origin has this branch
 		theirsCommit := ""
 		if out, err := gitx.Run(top, nil, "rev-parse", "--verify", remoteRef); err == nil {
 			theirsCommit = strings.TrimSpace(out)
 		}
 
-		// zgpqhmwnhwpktyzj:b1975699faf889ca1b0d78acaa7b85dcbbfdb028d55c1e3f8896b3c07bf13fdb: if newest commit at origin does not descend from previously fetched one, keep earlier state and fail
 		if prevRemoteCommit != "" && theirsCommit != "" && !gitx.IsAncestor(top, prevRemoteCommit, theirsCommit) {
 			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, prevRemoteCommit)
 			return 2, fmt.Errorf("origin history was rewritten (newest commit %s does not descend from %s)", Shorten(theirsCommit, 8), Shorten(prevRemoteCommit, 8))
@@ -125,172 +116,41 @@ func (a *App) cmdSync(args []string) (int, error) {
 
 		received := 0
 		var commitPtr *string
+		hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
 
 		if theirsCommit != "" && theirsCommit != oursCommit {
-			// Count received commits (theirs not in ours)
 			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", oursCommit+".."+theirsCommit); err == nil {
 				received, _ = strconv.Atoi(strings.TrimSpace(cntOut))
 			}
-
-			plan, err := repo.PlanMerge(top, common, oursCommit, theirsCommit)
+			var exitCode int
+			var handled bool
+			commitPtr, exitCode, handled, err = a.mergeSyncIncoming(tx, p, oursCommit, theirsCommit, prevRemoteRepo, hasDecisionFlags, jsonMode, &allNotices)
 			if err != nil {
-				return 2, err
+				return exitCode, err
 			}
-
-			hasDecisionFlags := p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0
-			if plan.UpToDate {
-				if hasDecisionFlags {
-					return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
-				}
+			if handled {
+				return exitCode, nil
 			}
-			if !plan.UpToDate {
-				// jyymzvhkktvxhmts:9af0e9eb214d1562f73eeb8036da9eaa487c186b4f55a54b5631a64cb7b58891: if decision flags were given and origin fetched a further change to a named req or term, decide nothing
-				if hasDecisionFlags && prevRemoteRepo != nil && plan.HasConflicts() {
-					namedIDs, nerr := parseConflictIDs(tx.Repo, p)
-					if nerr == nil {
-						for id := range namedIDs {
-							prevHead := ""
-							if pr := prevRemoteRepo.Reqs[id]; pr != nil {
-								prevHead = pr.HeadID
-							}
-							newHead := ""
-							if nr := plan.TheirsRepo.Reqs[id]; nr != nil {
-								newHead = nr.HeadID
-							}
-							if prevHead != newHead {
-								return a.outputSyncConflicts(jsonMode, plan, allNotices, nil)
-							}
-						}
-					}
-					namedTerms, terr := parseTermConflictChoices(p)
-					if terr == nil {
-						for h := range namedTerms {
-							prevLT := prevRemoteRepo.Terms[h]
-							newLT := plan.TheirsRepo.Terms[h]
-							if !sameLoadedTerm(prevLT, newLT) {
-								return a.outputSyncConflicts(jsonMode, plan, allNotices, nil)
-							}
-						}
-					}
-				}
-
-				if plan.HasConflicts() {
-					code, decisions, termDecisions, msg, tempFiles, derr := a.resolveConflicts(tx, plan, p, true)
-					if derr != nil {
-						if len(tempFiles) > 0 {
-							return 2, fmt.Errorf("%v (edited file kept at: %s)", derr, strings.Join(tempFiles, ", "))
-						}
-						return 2, derr
-					}
-					if code == 1 {
-						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
-					}
-					if code == 0 && decisions == nil && termDecisions == nil {
-						// User quit interactively -> nothing changed
-						return a.outputSyncConflicts(jsonMode, plan, allNotices, tempFiles)
-					}
-
-					// If interactive, lock was released and re-acquired; check if ours changed (gqjszpqzsszpswxq:deebc8e2a51a317106fd402106095047e5206cb7803fbe2e6c91831376e1984e)
-					curHead, _ := gitx.HeadCommit(top)
-					if curHead != oursCommit {
-						if len(tempFiles) > 0 {
-							return 2, fmt.Errorf("repository changed while waiting for input (edited file kept at: %s)", strings.Join(tempFiles, ", "))
-						}
-						return 2, errors.New("repository changed while waiting for input; decisions discarded")
-					}
-
-					authorDate, derr := gitx.AuthorDate()
-					if derr != nil {
-						return 2, derr
-					}
-					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
-					if merr != nil {
-						if len(tempFiles) > 0 {
-							return 2, fmt.Errorf("%v (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
-						}
-						return 2, merr
-					}
-					// Clean up temp files on success
-					for _, tf := range tempFiles {
-						_ = os.Remove(tf)
-					}
-					commitPtr = &mergedCommit
-					allNotices = append(allNotices, mNotices...)
-					allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
-				} else {
-					// No conflicts: fast-forward or clean merge
-					if hasDecisionFlags {
-						return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
-					}
-					msg := p.Flags["m"]
-					if msg == "" {
-						msg = "sync"
-					} else {
-						msg, err = core.NormalizeString(msg)
-						if err != nil || msg == "" {
-							return 2, errors.New("-m message must not be empty")
-						}
-					}
-					authorDate, derr := gitx.AuthorDate()
-					if derr != nil {
-						return 2, derr
-					}
-					mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
-					if merr != nil {
-						return 2, merr
-					}
-					if !plan.FastForward && mergedCommit != "" {
-						commitPtr = &mergedCommit
-					}
-					allNotices = append(allNotices, mNotices...)
-					allNotices = append(allNotices, computeIncomingAffected(tx.Repo, after)...)
-				}
-			}
-		} else if p.HasFlag("mine") || p.HasFlag("theirs") || len(p.MultiFlags["mine-term"]) > 0 || len(p.MultiFlags["theirs-term"]) > 0 {
+		} else if hasDecisionFlags {
 			return 2, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
 		}
 
-		// Count commits to send to origin
 		newHead, err := gitx.HeadCommit(top)
 		if err != nil {
 			return 2, err
 		}
-		sent := 0
-		if theirsCommit == "" {
-			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", newHead); err == nil {
-				sent, _ = strconv.Atoi(strings.TrimSpace(cntOut))
-			}
-		} else if newHead != theirsCommit {
-			if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", theirsCommit+".."+newHead); err == nil {
-				sent, _ = strconv.Atoi(strings.TrimSpace(cntOut))
-			}
-		}
-
-		// Push to origin if needed (pzprgqgzxnqjmnvm:e1de0837e4152e29006e986be2a06d774e0ce4c4c95f312f7d70517be0906a19: never force-push)
+		sent := countSyncSentCommits(top, theirsCommit, newHead)
 		if sent > 0 {
-			// hnqqpnyhykgtqrnq:ba2bb9c8a197d1934e93e24deddc0a3c8ba9e7a160d88b3114f1545212c897d3, pthysqtwkvmzgktm:914c90774886d75662a19706e009f484d4d4c03600136a06a0a1d8040ed3af57: verify history soundness from last common commit before sending
-			hRep, herr := repo.AnalyzeHistory(top, common, newHead, theirsCommit)
-			if herr != nil {
-				return 2, herr
+			retry, pushErr := pushSyncedBranch(top, common, fetchTarget, branch, remoteRef, theirsCommit, newHead)
+			if retry {
+				prevRemoteCommit = theirsCommit
+				continue
 			}
-			if len(hRep.Errors) > 0 {
-				return 2, ErrWithFindings(fmt.Sprintf("history is not sound: %s", hRep.Errors[0].Message), hRep.Errors)
+			if pushErr != nil {
+				return 2, pushErr
 			}
-			pushTarget := fetchTarget
-			if _, pushErr := gitx.Run(top, nil, "push", pushTarget, branch+":"+branch); pushErr != nil {
-				// If non-fast-forward because origin changed in the meantime, retry (kxghnyxtnytgrwyn:f23f23f8273bc56b17bc7c13266f679c0bbc25c53e9afd87d701d42a645f7a0b)
-				if strings.Contains(pushErr.Error(), "non-fast-forward") || strings.Contains(pushErr.Error(), "fetch first") {
-					prevRemoteCommit = theirsCommit
-					continue
-				}
-				// pqstrnpryqytnsrp:d9dad8f703d8a2df32a98fd8fa4120eec4178746796c48fd314877a48221190c: keep finished merge, fail with error
-				return 2, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
-			}
-			// Update local remote-tracking ref
-			_, _ = gitx.Run(top, nil, "update-ref", remoteRef, newHead)
 		}
 
-		// gktszmytmyzwvrvq:08809a42d45d7fa104f1903627af95c8f3df3618783ca271ea1b23f539fce7fe, mjwgpvrxjwnjgsjg:d3f5f38d1e7b5c5e7f0e675f2a8f1fe7c742551272d5e36119e64e9b0a960a32: set or replace origin URL once exchange succeeded
 		if givenURL != "" {
 			if hasOrigin {
 				_, _ = gitx.Run(top, nil, "remote", "set-url", "origin", givenURL)
@@ -299,30 +159,206 @@ func (a *App) cmdSync(args []string) (int, error) {
 			}
 		}
 
-		sn := gitx.SyncNeeded(top)
-		if jsonMode {
-			out := map[string]any{
-				"commit":         commitPtr,
-				"received":       received,
-				"sent":           sent,
-				"conflicts":      []any{},
-				"term-conflicts": []any{},
-			}
-			if len(allNotices) > 0 {
-				out["notices"] = allNotices
-			}
-			if sn != nil {
-				out["sync-needed"] = sn
-			}
-			return 0, WriteJSON(a.Stdout, out)
-		}
-		fmt.Fprintf(a.Stdout, "Synced: %d received, %d sent.\n", received, sent)
-		PrintFindingsText(a.Stdout, nil, allNotices)
-		PrintSyncNeededText(a.Stdout, sn)
-		return 0, nil
+		return a.outputSyncSuccess(top, jsonMode, commitPtr, received, sent, allNotices)
 	}
 
 	return 2, errors.New("origin kept changing during sync; try again")
+}
+
+func fetchSyncOrigin(top, givenURL string) error {
+	if givenURL != "" {
+		if _, err := gitx.Run(top, nil, "fetch", givenURL, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+			return fmt.Errorf("fetch %s: %w", givenURL, err)
+		}
+		return nil
+	}
+	if _, err := gitx.Run(top, nil, "fetch", "origin"); err != nil {
+		return fmt.Errorf("fetch origin: %w", err)
+	}
+	return nil
+}
+
+func originMovedNamedConflict(r *repo.Repository, prevRemote *repo.Repository, plan *repo.MergePlan, p *ParsedArgs) bool {
+	if prevRemote == nil {
+		return false
+	}
+	if namedIDs, err := parseConflictIDs(r, p); err == nil {
+		for id := range namedIDs {
+			prevHead, newHead := "", ""
+			if pr := prevRemote.Reqs[id]; pr != nil {
+				prevHead = pr.HeadID
+			}
+			if nr := plan.TheirsRepo.Reqs[id]; nr != nil {
+				newHead = nr.HeadID
+			}
+			if prevHead != newHead {
+				return true
+			}
+		}
+	}
+	if namedTerms, err := parseTermConflictChoices(p); err == nil {
+		for h := range namedTerms {
+			if !sameLoadedTerm(prevRemote.Terms[h], plan.TheirsRepo.Terms[h]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (a *App) mergeSyncIncoming(tx *repo.WriteTx, p *ParsedArgs, oursCommit, theirsCommit string, prevRemoteRepo *repo.Repository, hasDecisionFlags, jsonMode bool, allNotices *[]repo.Finding) (*string, int, bool, error) {
+	top := tx.Repo.Root
+	common := tx.Repo.GitCommonDir
+
+	plan, err := repo.PlanMerge(top, common, oursCommit, theirsCommit)
+	if err != nil {
+		return nil, 2, false, err
+	}
+	if plan.UpToDate {
+		if hasDecisionFlags {
+			return nil, 2, false, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
+		}
+		return nil, 0, false, nil
+	}
+
+	if hasDecisionFlags && plan.HasConflicts() && originMovedNamedConflict(tx.Repo, prevRemoteRepo, plan, p) {
+		code, oerr := a.outputSyncConflicts(jsonMode, plan, *allNotices, nil)
+		return nil, code, true, oerr
+	}
+
+	if plan.HasConflicts() {
+		return a.executeConflictingSyncMerge(tx, plan, p, oursCommit, jsonMode, allNotices)
+	}
+
+	if hasDecisionFlags {
+		return nil, 2, false, errors.New("--mine/--theirs/--mine-term/--theirs-term specified, but there are no conflicts")
+	}
+	msg := p.Flags["m"]
+	if msg == "" {
+		msg = "sync"
+	} else {
+		msg, err = core.NormalizeString(msg)
+		if err != nil || msg == "" {
+			return nil, 2, false, errors.New("-m message must not be empty")
+		}
+	}
+	authorDate, derr := gitx.AuthorDate()
+	if derr != nil {
+		return nil, 2, false, derr
+	}
+	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, nil, nil, msg, tx.Author, tx.Agent, authorDate)
+	if merr != nil {
+		return nil, 2, false, merr
+	}
+	var commitPtr *string
+	if !plan.FastForward && mergedCommit != "" {
+		commitPtr = &mergedCommit
+	}
+	*allNotices = append(*allNotices, mNotices...)
+	*allNotices = append(*allNotices, computeIncomingAffected(tx.Repo, after)...)
+	return commitPtr, 0, false, nil
+}
+
+func (a *App) executeConflictingSyncMerge(tx *repo.WriteTx, plan *repo.MergePlan, p *ParsedArgs, oursCommit string, jsonMode bool, allNotices *[]repo.Finding) (*string, int, bool, error) {
+	top := tx.Repo.Root
+	common := tx.Repo.GitCommonDir
+
+	code, decisions, termDecisions, msg, tempFiles, derr := a.resolveConflicts(tx, plan, p, true)
+	if derr != nil {
+		if len(tempFiles) > 0 {
+			return nil, 2, false, fmt.Errorf("%v (edited file kept at: %s)", derr, strings.Join(tempFiles, ", "))
+		}
+		return nil, 2, false, derr
+	}
+	if code == 1 || (code == 0 && decisions == nil && termDecisions == nil) {
+		oc, oerr := a.outputSyncConflicts(jsonMode, plan, *allNotices, tempFiles)
+		return nil, oc, true, oerr
+	}
+
+	curHead, _ := gitx.HeadCommit(top)
+	if curHead != oursCommit {
+		if len(tempFiles) > 0 {
+			return nil, 2, false, fmt.Errorf("repository changed while waiting for input (edited file kept at: %s)", strings.Join(tempFiles, ", "))
+		}
+		return nil, 2, false, errors.New("repository changed while waiting for input; decisions discarded")
+	}
+
+	authorDate, derr := gitx.AuthorDate()
+	if derr != nil {
+		return nil, 2, false, derr
+	}
+	mergedCommit, after, mNotices, merr := repo.ExecuteMerge(top, common, plan, decisions, termDecisions, msg, tx.Author, tx.Agent, authorDate)
+	if merr != nil {
+		if len(tempFiles) > 0 {
+			return nil, 2, false, fmt.Errorf("%v (edited file kept at: %s)", merr, strings.Join(tempFiles, ", "))
+		}
+		return nil, 2, false, merr
+	}
+	for _, tf := range tempFiles {
+		_ = os.Remove(tf)
+	}
+	*allNotices = append(*allNotices, mNotices...)
+	*allNotices = append(*allNotices, computeIncomingAffected(tx.Repo, after)...)
+	return &mergedCommit, 0, false, nil
+}
+
+func countSyncSentCommits(top, theirsCommit, newHead string) int {
+	if theirsCommit == "" {
+		if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", newHead); err == nil {
+			n, _ := strconv.Atoi(strings.TrimSpace(cntOut))
+			return n
+		}
+		return 0
+	}
+	if newHead != theirsCommit {
+		if cntOut, err := gitx.Run(top, nil, "rev-list", "--count", theirsCommit+".."+newHead); err == nil {
+			n, _ := strconv.Atoi(strings.TrimSpace(cntOut))
+			return n
+		}
+	}
+	return 0
+}
+
+func pushSyncedBranch(top, common, pushTarget, branch, remoteRef, theirsCommit, newHead string) (bool, error) {
+	hRep, herr := repo.AnalyzeHistory(top, common, newHead, theirsCommit)
+	if herr != nil {
+		return false, herr
+	}
+	if len(hRep.Errors) > 0 {
+		return false, ErrWithFindings(fmt.Sprintf("history is not sound: %s", hRep.Errors[0].Message), hRep.Errors)
+	}
+	if _, pushErr := gitx.Run(top, nil, "push", pushTarget, branch+":"+branch); pushErr != nil {
+		if strings.Contains(pushErr.Error(), "non-fast-forward") || strings.Contains(pushErr.Error(), "fetch first") {
+			return true, nil
+		}
+		return false, fmt.Errorf("push failed (merge kept locally; run shall sync again): %w", pushErr)
+	}
+	_, _ = gitx.Run(top, nil, "update-ref", remoteRef, newHead)
+	return false, nil
+}
+
+func (a *App) outputSyncSuccess(top string, jsonMode bool, commitPtr *string, received, sent int, allNotices []repo.Finding) (int, error) {
+	sn := gitx.SyncNeeded(top)
+	if jsonMode {
+		out := map[string]any{
+			"commit":         commitPtr,
+			"received":       received,
+			"sent":           sent,
+			"conflicts":      []any{},
+			"term-conflicts": []any{},
+		}
+		if len(allNotices) > 0 {
+			out["notices"] = allNotices
+		}
+		if sn != nil {
+			out["sync-needed"] = sn
+		}
+		return 0, WriteJSON(a.Stdout, out)
+	}
+	fmt.Fprintf(a.Stdout, "Synced: %d received, %d sent.\n", received, sent)
+	PrintFindingsText(a.Stdout, nil, allNotices)
+	PrintSyncNeededText(a.Stdout, sn)
+	return 0, nil
 }
 
 func (a *App) outputSyncConflicts(jsonMode bool, plan *repo.MergePlan, notices []repo.Finding, tempFiles []string) (int, error) {

@@ -615,14 +615,25 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, decisions map[strin
 }
 
 func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {
-	// Ensure .gitattributes is valid
 	if ga, err := plan.OursRepo.Store.ReadFile(".gitattributes"); err == nil {
 		if err := os.WriteFile(filepath.Join(top, ".gitattributes"), ga, 0644); err != nil {
 			return err
 		}
 	}
+	if err := writeMergedSnapshots(top, plan); err != nil {
+		return err
+	}
+	indexEntries, mergedReqs, err := writeMergedRequirements(top, plan, decisions, author, agent, now)
+	if err != nil {
+		return err
+	}
+	if err := writeMergedConfigAndIndex(top, plan, mergedReqs, indexEntries); err != nil {
+		return err
+	}
+	return writeMergedTerms(top, plan, termDecisions, author, agent, now)
+}
 
-	// Write all snapshots from both sides (wgpwyjqhvvjykgty:3a7b6cbf414a9c885318afe977b9f7b62a9193540ef2ec3c9ffc0671a4268b4e)
+func writeMergedSnapshots(top string, plan *MergePlan) error {
 	writeSnap := func(store FileStore, dirName string) error {
 		dst := filepath.Join(top, "snapshots", dirName)
 		if err := os.MkdirAll(dst, 0755); err != nil {
@@ -649,8 +660,138 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 			return err
 		}
 	}
+	return nil
+}
 
-	// Write all requirements
+func copyRequirementFromStore(top string, store FileStore, id string) error {
+	dst := filepath.Join(top, "requirements", id)
+	_ = os.RemoveAll(dst)
+	if err := os.MkdirAll(dst, 0755); err != nil {
+		return err
+	}
+	for _, fn := range []string{"requirement.toml", "log.toml"} {
+		b, err := store.ReadFile("requirements/" + id + "/" + fn)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dst, fn), b, 0644); err != nil {
+			return err
+		}
+	}
+	for _, sub := range []string{"versions", "attachments"} {
+		entries, err := store.ListDir("requirements/" + id + "/" + sub)
+		if err != nil {
+			continue
+		}
+		subDst := filepath.Join(dst, sub)
+		if err := os.MkdirAll(subDst, 0755); err != nil {
+			return err
+		}
+		for _, e := range entries {
+			b, err := store.ReadFile("requirements/" + id + "/" + sub + "/" + e.Name)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(subDst, e.Name), b, 0644); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func writeConflictRequirement(top, id string, oLR, tLR *LoadedReq, dec ConflictDecision, author, agent string, now time.Time) (string, error) {
+	dst := filepath.Join(top, "requirements", id)
+	_ = os.RemoveAll(dst)
+	if err := os.MkdirAll(dst, 0755); err != nil {
+		return "", err
+	}
+	copySideAssets := func(lr *LoadedReq) error {
+		if lr == nil {
+			return nil
+		}
+		verDir := filepath.Join(dst, "versions")
+		_ = os.MkdirAll(verDir, 0755)
+		for vh, vc := range lr.Versions {
+			_ = os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644)
+		}
+		if entries, err := lr.Store.ListDir("requirements/" + id + "/attachments"); err == nil && len(entries) > 0 {
+			attDir := filepath.Join(dst, "attachments")
+			_ = os.MkdirAll(attDir, 0755)
+			for _, e := range entries {
+				b, err := lr.Store.ReadFile("requirements/" + id + "/attachments/" + e.Name)
+				if err != nil {
+					return err
+				}
+				_ = os.WriteFile(filepath.Join(attDir, e.Name), b, 0644)
+			}
+		}
+		return nil
+	}
+	if err := copySideAssets(oLR); err != nil {
+		return "", err
+	}
+	if err := copySideAssets(tLR); err != nil {
+		return "", err
+	}
+
+	var combinedLog []core.LogEntry
+	seenLog := map[string]bool{}
+	for _, e := range oLR.Log {
+		combinedLog = append(combinedLog, e)
+		seenLog[e.ID] = true
+	}
+	for _, e := range tLR.Log {
+		if !seenLog[e.ID] {
+			combinedLog = append(combinedLog, e)
+			seenLog[e.ID] = true
+		}
+	}
+
+	newVer, err := dec.Req.Content.Version()
+	if err != nil {
+		return "", err
+	}
+	setMap, linkAdd, linkRemove := diffForMergeEntry(oLR.Req, dec.Req)
+	mergeEntry := core.LogEntry{
+		Prev:       []string{oLR.HeadID, tLR.HeadID},
+		Version:    newVer,
+		Date:       now,
+		Author:     author,
+		Agent:      agent,
+		Message:    dec.Message,
+		LinkAdd:    linkAdd,
+		LinkRemove: linkRemove,
+		Set:        setMap,
+	}
+	eid, err := mergeEntry.ComputeID()
+	if err != nil {
+		return "", err
+	}
+	mergeEntry.ID = eid
+	combinedLog = append(combinedLog, mergeEntry)
+
+	namedEarlier := false
+	for _, e := range combinedLog[:len(combinedLog)-1] {
+		if e.Version == newVer {
+			namedEarlier = true
+			break
+		}
+	}
+	if !namedEarlier {
+		_ = os.Remove(filepath.Join(dst, "versions", newVer+".toml"))
+	}
+
+	if err := os.WriteFile(filepath.Join(dst, "requirement.toml"), core.FormatRequirementTOML(dec.Req), 0644); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dst, "log.toml"), core.FormatLogTOML(combinedLog), 0644); err != nil {
+		return "", err
+	}
+	return eid, nil
+}
+
+func writeMergedRequirements(top string, plan *MergePlan, decisions map[string]ConflictDecision, author, agent string, now time.Time) ([]core.IndexEntry, map[string]*core.Requirement, error) {
 	allIDs := map[string]bool{}
 	for id := range plan.OursRepo.Reqs {
 		allIDs[id] = true
@@ -667,148 +808,21 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 	var indexEntries []core.IndexEntry
 	mergedReqs := map[string]*core.Requirement{}
 
-	copyReqFromStore := func(store FileStore, id string) error {
-		dst := filepath.Join(top, "requirements", id)
-		_ = os.RemoveAll(dst)
-		if err := os.MkdirAll(dst, 0755); err != nil {
-			return err
-		}
-		for _, fn := range []string{"requirement.toml", "log.toml"} {
-			b, err := store.ReadFile("requirements/" + id + "/" + fn)
-			if err != nil {
-				return err
-			}
-			if err := os.WriteFile(filepath.Join(dst, fn), b, 0644); err != nil {
-				return err
-			}
-		}
-		for _, sub := range []string{"versions", "attachments"} {
-			entries, err := store.ListDir("requirements/" + id + "/" + sub)
-			if err != nil {
-				continue
-			}
-			subDst := filepath.Join(dst, sub)
-			if err := os.MkdirAll(subDst, 0755); err != nil {
-				return err
-			}
-			for _, e := range entries {
-				b, err := store.ReadFile("requirements/" + id + "/" + sub + "/" + e.Name)
-				if err != nil {
-					return err
-				}
-				if err := os.WriteFile(filepath.Join(subDst, e.Name), b, 0644); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-
 	for _, id := range sortedIDs {
 		bLR := plan.BaseRepo.Reqs[id]
 		oLR := plan.OursRepo.Reqs[id]
 		tLR := plan.TheirsRepo.Reqs[id]
 
 		if dec, isConflict := decisions[id]; isConflict {
-			// Combine versions and attachments from both sides
-			dst := filepath.Join(top, "requirements", id)
-			_ = os.RemoveAll(dst)
-			if err := os.MkdirAll(dst, 0755); err != nil {
-				return err
-			}
-			copySideAssets := func(lr *LoadedReq) error {
-				if lr == nil {
-					return nil
-				}
-				// Copy versions/ + current content as version file
-				verDir := filepath.Join(dst, "versions")
-				_ = os.MkdirAll(verDir, 0755)
-				for vh, vc := range lr.Versions {
-					_ = os.WriteFile(filepath.Join(verDir, vh+".toml"), core.FormatContentTOML(&vc), 0644)
-				}
-				// Copy attachments/
-				if entries, err := lr.Store.ListDir("requirements/" + id + "/attachments"); err == nil && len(entries) > 0 {
-					attDir := filepath.Join(dst, "attachments")
-					_ = os.MkdirAll(attDir, 0755)
-					for _, e := range entries {
-						b, err := lr.Store.ReadFile("requirements/" + id + "/attachments/" + e.Name)
-						if err != nil {
-							return err
-						}
-						_ = os.WriteFile(filepath.Join(attDir, e.Name), b, 0644)
-					}
-				}
-				return nil
-			}
-			if err := copySideAssets(oLR); err != nil {
-				return err
-			}
-			if err := copySideAssets(tLR); err != nil {
-				return err
-			}
-
-			// Combine logs: ours entries first, then theirs entries not in ours (nvtypphhwzkthjjy:07db53aff49482f73e3f052ccae27eacd6abec111a50b5658bea4c323045908f)
-			var combinedLog []core.LogEntry
-			seenLog := map[string]bool{}
-			for _, e := range oLR.Log {
-				combinedLog = append(combinedLog, e)
-				seenLog[e.ID] = true
-			}
-			for _, e := range tLR.Log {
-				if !seenLog[e.ID] {
-					combinedLog = append(combinedLog, e)
-					seenLog[e.ID] = true
-				}
-			}
-
-			// Build merge decision log entry relative to oLR (gvhnzxxrhgphpmsp:f4060299b911c4eef477123f14dfdb93b8eb25c771e42290c4f4b59917dec2ab, vsjwkmmtxthjymxx:f068c4369f71a88f72ccc56556c9a4af403a96e5b20f2d6bc814e288342c4bf5)
-			newVer, err := dec.Req.Content.Version()
+			eid, err := writeConflictRequirement(top, id, oLR, tLR, dec, author, agent, now)
 			if err != nil {
-				return err
-			}
-			setMap, linkAdd, linkRemove := diffForMergeEntry(oLR.Req, dec.Req)
-			mergeEntry := core.LogEntry{
-				Prev:       []string{oLR.HeadID, tLR.HeadID},
-				Version:    newVer,
-				Date:       now,
-				Author:     author,
-				Agent:      agent,
-				Message:    dec.Message,
-				LinkAdd:    linkAdd,
-				LinkRemove: linkRemove,
-				Set:        setMap,
-			}
-			eid, err := mergeEntry.ComputeID()
-			if err != nil {
-				return err
-			}
-			mergeEntry.ID = eid
-			combinedLog = append(combinedLog, mergeEntry)
-
-			// Remove version file for newVer ONLY if not named in any earlier entry
-			namedEarlier := false
-			for _, e := range combinedLog[:len(combinedLog)-1] {
-				if e.Version == newVer {
-					namedEarlier = true
-					break
-				}
-			}
-			if !namedEarlier {
-				_ = os.Remove(filepath.Join(dst, "versions", newVer+".toml"))
-			}
-
-			if err := os.WriteFile(filepath.Join(dst, "requirement.toml"), core.FormatRequirementTOML(dec.Req), 0644); err != nil {
-				return err
-			}
-			if err := os.WriteFile(filepath.Join(dst, "log.toml"), core.FormatLogTOML(combinedLog), 0644); err != nil {
-				return err
+				return nil, nil, err
 			}
 			indexEntries = append(indexEntries, core.IndexEntry{ID: id, Head: eid})
 			mergedReqs[id] = dec.Req
 			continue
 		}
 
-		// Non-conflict: pick side that changed (trvsmxgjgrtjmgzq:7728060ca3cc1f3dfe7d0b2a084f4c3cf49cfecf236a536efdc2e20c80cbad71)
 		bHead := ""
 		if bLR != nil {
 			bHead = bLR.HeadID
@@ -823,14 +837,16 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 		} else {
 			chosen = oLR
 		}
-		if err := copyReqFromStore(chosen.Store, id); err != nil {
-			return err
+		if err := copyRequirementFromStore(top, chosen.Store, id); err != nil {
+			return nil, nil, err
 		}
 		indexEntries = append(indexEntries, core.IndexEntry{ID: id, Head: chosen.HeadID})
 		mergedReqs[id] = chosen.Req
 	}
+	return indexEntries, mergedReqs, nil
+}
 
-	// Ensure declarations needed by merged requirements stay in mergedConfig (hrqpxmvmsqjtyvkg:744cbcb7e03a402a148dc7806369ed624c9495ca5cb80d94c2fdf9041e086b5e)
+func writeMergedConfigAndIndex(top string, plan *MergePlan, mergedReqs map[string]*core.Requirement, indexEntries []core.IndexEntry) error {
 	cfg := plan.MergedConfig
 	for _, req := range mergedReqs {
 		if req == nil {
@@ -876,13 +892,10 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 	if err := os.WriteFile(filepath.Join(top, "shall.toml"), cfgBytes, 0644); err != nil {
 		return err
 	}
+	return os.WriteFile(filepath.Join(top, "shall.index"), core.FormatIndex(indexEntries), 0644)
+}
 
-	// Rewrite shall.index (prynyqqjhgrhsgjg:a7b55bb44a377d3ce3f5193684247c4f7fc576bc1d3928fecd9f16f64977fa7e)
-	if err := os.WriteFile(filepath.Join(top, "shall.index"), core.FormatIndex(indexEntries), 0644); err != nil {
-		return err
-	}
-
-	// Merge and write all terms (tthqkjhrgkpgrgww:d1f781534ddecd21dca9eaf5175887b40ad8e53c41a2bc1362df5a92abed2a21, pzwhgkwsxvmrynnr:5d2ce2f6d8a1461df7a0ba7a88c525e15b21067fe74d7fc38445992480d3577c)
+func writeMergedTerms(top string, plan *MergePlan, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {
 	allTermHashes := map[string]bool{}
 	for h := range plan.OursRepo.Terms {
 		allTermHashes[h] = true
@@ -890,57 +903,57 @@ func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]Con
 	for h := range plan.TheirsRepo.Terms {
 		allTermHashes[h] = true
 	}
-	if len(allTermHashes) > 0 {
-		termsDir := filepath.Join(top, "terms")
-		if err := os.MkdirAll(termsDir, 0755); err != nil {
-			return err
-		}
-		var sortedTH []string
-		for h := range allTermHashes {
-			sortedTH = append(sortedTH, h)
-		}
-		sort.Strings(sortedTH)
-		for _, h := range sortedTH {
-			oLT := plan.OursRepo.Terms[h]
-			tLT := plan.TheirsRepo.Terms[h]
+	if len(allTermHashes) == 0 {
+		return nil
+	}
+	termsDir := filepath.Join(top, "terms")
+	if err := os.MkdirAll(termsDir, 0755); err != nil {
+		return err
+	}
+	var sortedTH []string
+	for h := range allTermHashes {
+		sortedTH = append(sortedTH, h)
+	}
+	sort.Strings(sortedTH)
+	for _, h := range sortedTH {
+		oLT := plan.OursRepo.Terms[h]
+		tLT := plan.TheirsRepo.Terms[h]
 
-			var merged *core.Term
-			if dec, isConflict := termDecisions[h]; isConflict {
-				merged = dec.Term.Clone()
-				merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries, nil)
-				merged.Entries = append(merged.Entries, core.TermLogEntry{
-					Date:         now.UTC().Truncate(time.Second),
-					Author:       author,
-					Agent:        agent,
-					Message:      dec.Message,
-					Term:         merged.Term,
-					Status:       merged.Status,
-					Description:  merged.Description,
-					Abbreviation: merged.Abbreviation,
-				})
-			} else {
-				oChanged := termHasEntriesOtherLacks(oLT, tLT)
-				tChanged := termHasEntriesOtherLacks(tLT, oLT)
-				switch {
-				case oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil:
-					merged = oLT.Term.Clone()
-					merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries, merged)
-				case tChanged && tLT != nil && tLT.Term != nil:
-					merged = tLT.Term.Clone()
-				case oLT != nil && oLT.Term != nil:
-					merged = oLT.Term.Clone()
-				case tLT != nil && tLT.Term != nil:
-					merged = tLT.Term.Clone()
-				}
+		var merged *core.Term
+		if dec, isConflict := termDecisions[h]; isConflict {
+			merged = dec.Term.Clone()
+			merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries, nil)
+			merged.Entries = append(merged.Entries, core.TermLogEntry{
+				Date:         now.UTC().Truncate(time.Second),
+				Author:       author,
+				Agent:        agent,
+				Message:      dec.Message,
+				Term:         merged.Term,
+				Status:       merged.Status,
+				Description:  merged.Description,
+				Abbreviation: merged.Abbreviation,
+			})
+		} else {
+			oChanged := termHasEntriesOtherLacks(oLT, tLT)
+			tChanged := termHasEntriesOtherLacks(tLT, oLT)
+			switch {
+			case oChanged && tChanged && oLT != nil && tLT != nil && oLT.Term != nil && tLT.Term != nil:
+				merged = oLT.Term.Clone()
+				merged.Entries = mergeTermLogs(oLT.Term.Entries, tLT.Term.Entries, merged)
+			case tChanged && tLT != nil && tLT.Term != nil:
+				merged = tLT.Term.Clone()
+			case oLT != nil && oLT.Term != nil:
+				merged = oLT.Term.Clone()
+			case tLT != nil && tLT.Term != nil:
+				merged = tLT.Term.Clone()
 			}
-			if merged != nil {
-				if err := os.WriteFile(filepath.Join(termsDir, h+".toml"), core.FormatTermTOML(merged), 0644); err != nil {
-					return err
-				}
+		}
+		if merged != nil {
+			if err := os.WriteFile(filepath.Join(termsDir, h+".toml"), core.FormatTermTOML(merged), 0644); err != nil {
+				return err
 			}
 		}
 	}
-
 	return nil
 }
 

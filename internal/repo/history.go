@@ -86,50 +86,52 @@ type cachedCfg struct {
 // Uses a single persistent `git --no-replace-objects cat-file --batch` reader and
 // caches per-requirement and per-snapshot validation by Git tree OID so unchanged
 // subtrees are parsed and verified only once across the entire history.
+type historyCommitNode struct {
+	hash    string
+	parents []string
+}
+
+type commitInventory struct {
+	reqTrees           map[string]string
+	logEntries         map[string]map[string]bool
+	unreadableReqs     map[string]bool
+	snapshots          map[string]string
+	unreadableSnapDirs map[string]bool
+	termBlobs          map[string]string
+	termNames          map[string]string
+	termEntries        map[string][]core.TermLogEntry
+	unreadableTerms    map[string]bool
+}
+
+type historyAnalyzer struct {
+	gitCommonDir   string
+	batch          *gitx.BatchReader
+	rep            *HistoryReport
+	inScope        map[string]bool
+	gaCache        map[string]bool
+	cfgCache       map[string]*cachedCfg
+	reqCache       map[string]*cachedReqDir
+	snapCache      map[string]*cachedSnapDir
+	termCache      map[string]*cachedTermFile
+	partnerIDCache map[string]map[string]bool
+	hasShall       map[string]bool
+	nearestSound   map[string][]string
+	inventories    map[string]*commitInventory
+}
+
 func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*HistoryReport, error) {
 	rep := &HistoryReport{
 		Head:     headCommit,
 		ByCommit: make(map[string]*CommitSoundness),
+		Shallow:  isShallowRepo(gitDir, gitCommonDir),
 	}
 
-	// Check if shallow repository (mypsknppsytrrmkn:151c2810adaa5cd7b96d088b7e1d6ed095ee71e5195c937669bc2773d2bd97b4)
-	if out, err := gitx.Run(gitDir, nil, "rev-parse", "--is-shallow-repository"); err == nil {
-		if strings.TrimSpace(out) == "true" {
-			rep.Shallow = true
-		}
-	}
-	if _, err := os.Stat(filepath.Join(gitCommonDir, "shallow")); err == nil {
-		rep.Shallow = true
-	}
-
-	revRange := headCommit
-	if baseCommit != "" {
-		revRange = baseCommit + "^.." + headCommit
-		if _, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-parse", "--verify", baseCommit+"^"); err != nil {
-			revRange = headCommit
-		}
-	}
-
-	out, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-list", "--topo-order", "--reverse", "--parents", revRange)
+	nodes, inScope, err := collectHistoryNodes(gitDir, headCommit, baseCommit)
 	if err != nil {
 		return nil, err
 	}
-
-	type commitNode struct {
-		hash    string
-		parents []string
-	}
-	var nodes []commitNode
-	inScope := map[string]bool{}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		c := fields[0]
-		nodes = append(nodes, commitNode{hash: c, parents: fields[1:]})
-		inScope[c] = true
-		rep.Order = append(rep.Order, c)
+	for _, n := range nodes {
+		rep.Order = append(rep.Order, n.hash)
 	}
 
 	batch, err := gitx.NewBatchReader(gitDir, headCommit)
@@ -138,491 +140,549 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	}
 	defer batch.Close()
 
-	// Cross-commit caches keyed by Git object OID
-	gaCache := map[string]bool{}                   // blobOID -> valid
-	cfgCache := map[string]*cachedCfg{}            // blobOID -> parsed config
-	reqCache := map[string]*cachedReqDir{}         // id + ":" + treeOID -> parsed & self-checked req
-	snapCache := map[string]*cachedSnapDir{}       // dirName + ":" + treeOID -> parsed & self-checked snap
-	termCache := map[string]*cachedTermFile{}      // filename + ":" + blobOID -> parsed & self-checked term
-	partnerIDCache := map[string]map[string]bool{} // partnerKey -> set of req IDs
-
-	type commitInventory struct {
-		reqTrees           map[string]string              // reqID -> treeOID (fast equality skip!)
-		logEntries         map[string]map[string]bool     // reqID -> set of log entry IDs
-		unreadableReqs     map[string]bool                // reqID exists in commit but log failed to parse (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
-		snapshots          map[string]string              // snapshot ID -> dirName
-		unreadableSnapDirs map[string]bool                // snapshot dir exists in commit but meta failed to parse (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
-		termBlobs          map[string]string              // termHash -> blobOID (fast equality skip!)
-		termNames          map[string]string              // termHash -> term spelling
-		termEntries        map[string][]core.TermLogEntry // termHash -> log entries
-		unreadableTerms    map[string]bool                // termHash file exists in commit but failed to parse (mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761)
+	ha := &historyAnalyzer{
+		gitCommonDir:   gitCommonDir,
+		batch:          batch,
+		rep:            rep,
+		inScope:        inScope,
+		gaCache:        map[string]bool{},
+		cfgCache:       map[string]*cachedCfg{},
+		reqCache:       map[string]*cachedReqDir{},
+		snapCache:      map[string]*cachedSnapDir{},
+		termCache:      map[string]*cachedTermFile{},
+		partnerIDCache: map[string]map[string]bool{},
+		hasShall:       map[string]bool{},
+		nearestSound:   map[string][]string{},
+		inventories:    map[string]*commitInventory{},
 	}
 
-	hasShall := map[string]bool{}
-	nearestSound := map[string][]string{}
-	inventories := map[string]*commitInventory{}
-
 	for _, node := range nodes {
-		c := node.hash
-		cs := &CommitSoundness{
-			Commit:         c,
-			MissingEntries: map[string][]string{},
-		}
-		rep.ByCommit[c] = cs
+		ha.evaluateCommit(node)
+	}
 
-		rootEntries, err := batch.ReadTree(c + "^{tree}")
-		if err != nil {
-			cs.HasBlockingErrs = true
+	buildHistoryFindings(rep, headCommit)
+	return rep, nil
+}
+
+func isShallowRepo(gitDir, gitCommonDir string) bool {
+	if out, err := gitx.Run(gitDir, nil, "rev-parse", "--is-shallow-repository"); err == nil {
+		if strings.TrimSpace(out) == "true" {
+			return true
+		}
+	}
+	if _, err := os.Stat(filepath.Join(gitCommonDir, "shallow")); err == nil {
+		return true
+	}
+	return false
+}
+
+func collectHistoryNodes(gitDir, headCommit, baseCommit string) ([]historyCommitNode, map[string]bool, error) {
+	revRange := headCommit
+	if baseCommit != "" {
+		revRange = baseCommit + "^.." + headCommit
+		if _, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-parse", "--verify", baseCommit+"^"); err != nil {
+			revRange = headCommit
+		}
+	}
+	out, err := gitx.Run(gitDir, nil, "--no-replace-objects", "rev-list", "--topo-order", "--reverse", "--parents", revRange)
+	if err != nil {
+		return nil, nil, err
+	}
+	var nodes []historyCommitNode
+	inScope := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if line == "" {
 			continue
 		}
-		rootMap := make(map[string]gitx.TreeEntry, len(rootEntries))
-		for _, e := range rootEntries {
-			rootMap[e.Name] = e
-		}
+		fields := strings.Fields(line)
+		c := fields[0]
+		nodes = append(nodes, historyCommitNode{hash: c, parents: fields[1:]})
+		inScope[c] = true
+	}
+	return nodes, inScope, nil
+}
 
-		// Determine if c or any ancestor has shall.toml (gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4)
-		parentHasShall := false
-		for _, p := range node.parents {
-			if hasShall[p] {
-				parentHasShall = true
+func (ha *historyAnalyzer) evaluateCommit(node historyCommitNode) {
+	c := node.hash
+	cs := &CommitSoundness{
+		Commit:         c,
+		MissingEntries: map[string][]string{},
+	}
+	ha.rep.ByCommit[c] = cs
+
+	rootEntries, err := ha.batch.ReadTree(c + "^{tree}")
+	if err != nil {
+		cs.HasBlockingErrs = true
+		return
+	}
+	rootMap := make(map[string]gitx.TreeEntry, len(rootEntries))
+	for _, e := range rootEntries {
+		rootMap[e.Name] = e
+	}
+
+	parentHasShall := false
+	for _, p := range node.parents {
+		if ha.hasShall[p] {
+			parentHasShall = true
+			break
+		}
+	}
+	shallEntry, hasShallFile := rootMap["shall.toml"]
+	if !parentHasShall && (!hasShallFile || shallEntry.IsDir) {
+		cs.Ignored = true
+		return
+	}
+	ha.hasShall[c] = true
+
+	nsList := ha.collectNearestSoundAncestors(node.parents)
+	ha.nearestSound[c] = nsList
+
+	hasErr := ha.checkCommitGitattributes(rootMap)
+
+	cfg, cfgErr, unknownSpec := ha.checkCommitConfig(shallEntry, hasShallFile)
+	if unknownSpec {
+		cs.UnknownSpec = true
+		cs.HasBlockingErrs = true
+		return
+	}
+	if cfgErr {
+		hasErr = true
+	}
+
+	inv := &commitInventory{
+		reqTrees:           map[string]string{},
+		logEntries:         map[string]map[string]bool{},
+		unreadableReqs:     map[string]bool{},
+		snapshots:          map[string]string{},
+		unreadableSnapDirs: map[string]bool{},
+		termBlobs:          map[string]string{},
+		termNames:          map[string]string{},
+		termEntries:        map[string][]core.TermLogEntry{},
+		unreadableTerms:    map[string]bool{},
+	}
+
+	reqObjs, reqInfo, reqErr := ha.checkCommitRequirements(rootMap, cs, inv)
+	if reqErr {
+		hasErr = true
+	}
+	if ha.checkCommitIndex(rootMap, reqInfo) {
+		hasErr = true
+	}
+	if !hasErr && cfg != nil {
+		for _, cr := range reqInfo {
+			if cr.req != nil && !reqMatchesConfig(cr.req, cfg) {
+				hasErr = true
 				break
 			}
 		}
-		shallEntry, hasShallFile := rootMap["shall.toml"]
-		if !parentHasShall && (!hasShallFile || shallEntry.IsDir) {
-			cs.Ignored = true
+	}
+	if !hasErr && ha.checkCommitLinks(cfg, reqObjs) {
+		hasErr = true
+	}
+	if ha.checkCommitSnapshots(rootMap, reqInfo, inv) {
+		hasErr = true
+	}
+	if ha.checkCommitTerms(rootMap, cs, inv) {
+		hasErr = true
+	}
+
+	cs.HasBlockingErrs = hasErr
+	ha.inventories[c] = inv
+
+	ha.checkCommitMonotonicity(cs, nsList, inv)
+	if !cs.HasBlockingErrs && len(cs.MissingReqs) == 0 && len(cs.MissingEntries) == 0 && len(cs.MissingSnaps) == 0 && len(cs.MissingTerms) == 0 {
+		cs.Sound = true
+	}
+}
+
+func (ha *historyAnalyzer) collectNearestSoundAncestors(parents []string) []string {
+	nsSet := map[string]bool{}
+	for _, p := range parents {
+		if !ha.inScope[p] {
 			continue
 		}
-		hasShall[c] = true
-
-		// Gather nearest sound ancestors (gsknkjsjnxvrjvzm:c8d071339e00c3201dcf4884bd1e48ebf5274644e39b727b8b943226f9b5c9cb)
-		nsSet := map[string]bool{}
-		for _, p := range node.parents {
-			if !inScope[p] {
-				continue
-			}
-			if pcs := rep.ByCommit[p]; pcs != nil && pcs.Sound {
-				nsSet[p] = true
-			} else {
-				for _, anc := range nearestSound[p] {
-					nsSet[anc] = true
-				}
-			}
-		}
-		var nsList []string
-		for a := range nsSet {
-			nsList = append(nsList, a)
-		}
-		sort.Strings(nsList)
-		nearestSound[c] = nsList
-
-		hasErr := false
-
-		// 1. Check .gitattributes (cached by blob OID)
-		gaEntry, ok := rootMap[".gitattributes"]
-		if !ok || gaEntry.IsDir {
-			hasErr = true
+		if pcs := ha.rep.ByCommit[p]; pcs != nil && pcs.Sound {
+			nsSet[p] = true
 		} else {
-			valid, cached := gaCache[gaEntry.OID]
-			if !cached {
-				_, _, data, rerr := batch.ReadObject(gaEntry.OID)
-				valid = rerr == nil && core.CheckGitattributes(data) == nil
-				gaCache[gaEntry.OID] = valid
-			}
-			if !valid {
-				hasErr = true
+			for _, anc := range ha.nearestSound[p] {
+				nsSet[anc] = true
 			}
 		}
+	}
+	var nsList []string
+	for a := range nsSet {
+		nsList = append(nsList, a)
+	}
+	sort.Strings(nsList)
+	return nsList
+}
 
-		// 2. Check shall.toml (cached by blob OID)
-		var cfg *core.Config
-		if !hasShallFile || shallEntry.IsDir {
-			hasErr = true
+func (ha *historyAnalyzer) checkCommitGitattributes(rootMap map[string]gitx.TreeEntry) bool {
+	gaEntry, ok := rootMap[".gitattributes"]
+	if !ok || gaEntry.IsDir {
+		return true
+	}
+	valid, cached := ha.gaCache[gaEntry.OID]
+	if !cached {
+		_, _, data, rerr := ha.batch.ReadObject(gaEntry.OID)
+		valid = rerr == nil && core.CheckGitattributes(data) == nil
+		ha.gaCache[gaEntry.OID] = valid
+	}
+	return !valid
+}
+
+func (ha *historyAnalyzer) checkCommitConfig(shallEntry gitx.TreeEntry, hasShallFile bool) (*core.Config, bool, bool) {
+	if !hasShallFile || shallEntry.IsDir {
+		return nil, true, false
+	}
+	cc, cached := ha.cfgCache[shallEntry.OID]
+	if !cached {
+		cc = &cachedCfg{}
+		_, _, data, rerr := ha.batch.ReadObject(shallEntry.OID)
+		if rerr != nil {
+			cc.err = true
 		} else {
-			cc, cached := cfgCache[shallEntry.OID]
-			if !cached {
-				cc = &cachedCfg{}
-				_, _, data, rerr := batch.ReadObject(shallEntry.OID)
-				if rerr != nil {
-					cc.err = true
-				} else {
-					parsed, perr := core.ParseConfig(data)
-					if perr != nil {
-						var unk *core.UnknownSpecVersionError
-						if errors.As(perr, &unk) {
-							cc.unknownSpec = true
-						}
-						cc.err = true
-					} else {
-						cc.cfg = parsed
-					}
+			parsed, perr := core.ParseConfig(data)
+			if perr != nil {
+				var unk *core.UnknownSpecVersionError
+				if errors.As(perr, &unk) {
+					cc.unknownSpec = true
 				}
-				cfgCache[shallEntry.OID] = cc
-			}
-			if cc.unknownSpec {
-				cs.UnknownSpec = true
-				cs.HasBlockingErrs = true
-				continue
-			}
-			if cc.err {
-				hasErr = true
+				cc.err = true
 			} else {
-				cfg = cc.cfg
+				cc.cfg = parsed
 			}
 		}
+		ha.cfgCache[shallEntry.OID] = cc
+	}
+	if cc.unknownSpec {
+		return nil, true, true
+	}
+	return cc.cfg, cc.err, false
+}
 
-		// 3. Read requirements/ tree
-		reqObjs := map[string]*core.Requirement{}
-		reqInfo := map[string]*cachedReqDir{}
-		inv := &commitInventory{
-			reqTrees:           map[string]string{},
-			logEntries:         map[string]map[string]bool{},
-			unreadableReqs:     map[string]bool{},
-			snapshots:          map[string]string{},
-			unreadableSnapDirs: map[string]bool{},
-			termBlobs:          map[string]string{},
-			termNames:          map[string]string{},
-			termEntries:        map[string][]core.TermLogEntry{},
-			unreadableTerms:    map[string]bool{},
-		}
-
-		if reqDirEntry, exists := rootMap["requirements"]; exists {
-			if !reqDirEntry.IsDir {
-				hasErr = true
-			} else if rEntries, rerr := batch.ReadTree(reqDirEntry.OID); rerr != nil {
-				hasErr = true
-			} else {
-				badReqSet := map[string]bool{}
-				for _, re := range rEntries {
-					if !re.IsDir || !core.IsValidReqID(re.Name) {
-						hasErr = true
-						continue
-					}
-					id := re.Name
-					inv.reqTrees[id] = re.OID
-					cacheKey := id + ":" + re.OID
-					cr, cached := reqCache[cacheKey]
-					if !cached {
-						cr = validateReqDirBatch(batch, id, re.OID)
-						reqCache[cacheKey] = cr
-					}
-					reqInfo[id] = cr
-					if cr.selfErr {
-						hasErr = true
-						badReqSet[id] = true
-					}
-					if cr.req != nil {
-						reqObjs[id] = cr.req
-					}
-					if cr.logEntryIDs != nil {
-						inv.logEntries[id] = cr.logEntryIDs
-					} else {
-						inv.unreadableReqs[id] = true
-					}
-				}
-				for id := range badReqSet {
-					cs.BadReqs = append(cs.BadReqs, id)
-				}
-				sort.Strings(cs.BadReqs)
-			}
-		}
-
-		// 4. Check shall.index
-		idxEntry, ok := rootMap["shall.index"]
-		if !ok || idxEntry.IsDir {
+func (ha *historyAnalyzer) checkCommitRequirements(rootMap map[string]gitx.TreeEntry, cs *CommitSoundness, inv *commitInventory) (map[string]*core.Requirement, map[string]*cachedReqDir, bool) {
+	reqObjs := map[string]*core.Requirement{}
+	reqInfo := map[string]*cachedReqDir{}
+	reqDirEntry, exists := rootMap["requirements"]
+	if !exists {
+		return reqObjs, reqInfo, false
+	}
+	if !reqDirEntry.IsDir {
+		return reqObjs, reqInfo, true
+	}
+	rEntries, rerr := ha.batch.ReadTree(reqDirEntry.OID)
+	if rerr != nil {
+		return reqObjs, reqInfo, true
+	}
+	hasErr := false
+	badReqSet := map[string]bool{}
+	for _, re := range rEntries {
+		if !re.IsDir || !core.IsValidReqID(re.Name) {
 			hasErr = true
+			continue
+		}
+		id := re.Name
+		inv.reqTrees[id] = re.OID
+		cacheKey := id + ":" + re.OID
+		cr, cached := ha.reqCache[cacheKey]
+		if !cached {
+			cr = validateReqDirBatch(ha.batch, id, re.OID)
+			ha.reqCache[cacheKey] = cr
+		}
+		reqInfo[id] = cr
+		if cr.selfErr {
+			hasErr = true
+			badReqSet[id] = true
+		}
+		if cr.req != nil {
+			reqObjs[id] = cr.req
+		}
+		if cr.logEntryIDs != nil {
+			inv.logEntries[id] = cr.logEntryIDs
 		} else {
-			_, _, data, rerr := batch.ReadObject(idxEntry.OID)
+			inv.unreadableReqs[id] = true
+		}
+	}
+	for id := range badReqSet {
+		cs.BadReqs = append(cs.BadReqs, id)
+	}
+	sort.Strings(cs.BadReqs)
+	return reqObjs, reqInfo, hasErr
+}
+
+func (ha *historyAnalyzer) checkCommitIndex(rootMap map[string]gitx.TreeEntry, reqInfo map[string]*cachedReqDir) bool {
+	idxEntry, ok := rootMap["shall.index"]
+	if !ok || idxEntry.IsDir {
+		return true
+	}
+	_, _, data, rerr := ha.batch.ReadObject(idxEntry.OID)
+	if rerr != nil {
+		return true
+	}
+	idxEntries, ierr := core.ParseIndex(data)
+	if ierr != nil || len(idxEntries) != len(reqInfo) {
+		return true
+	}
+	for _, ie := range idxEntries {
+		cr, exists := reqInfo[ie.ID]
+		if !exists || (cr.headID != "" && cr.headID != ie.Head) {
+			return true
+		}
+	}
+	return false
+}
+
+func (ha *historyAnalyzer) checkCommitLinks(cfg *core.Config, reqObjs map[string]*core.Requirement) bool {
+	var partnerIDs map[string]bool
+	if cfg != nil && len(cfg.Remotes) > 0 && ha.gitCommonDir != "" {
+		partnerIDs = loadPartnerIDsCached(cfg.Remotes, ha.gitCommonDir, ha.partnerIDCache)
+	}
+	for _, req := range reqObjs {
+		seenL := map[core.Link]bool{}
+		for i, l := range req.Links {
+			if seenL[l] {
+				return true
+			}
+			seenL[l] = true
+			if i > 0 {
+				prev := req.Links[i-1]
+				if l.Type < prev.Type || (l.Type == prev.Type && l.Target < prev.Target) {
+					return true
+				}
+			}
+			if _, localOK := reqObjs[l.Target]; !localOK {
+				if partnerIDs == nil || !partnerIDs[l.Target] {
+					return true
+				}
+			}
+		}
+	}
+	return len(findLinkCycles(reqObjs)) > 0
+}
+
+func (ha *historyAnalyzer) checkCommitSnapshots(rootMap map[string]gitx.TreeEntry, reqInfo map[string]*cachedReqDir, inv *commitInventory) bool {
+	snapDirEntry, exists := rootMap["snapshots"]
+	if !exists {
+		return false
+	}
+	if !snapDirEntry.IsDir {
+		return true
+	}
+	sEntries, serr := ha.batch.ReadTree(snapDirEntry.OID)
+	if serr != nil {
+		return true
+	}
+	hasErr := false
+	for _, se := range sEntries {
+		if !se.IsDir {
+			hasErr = true
+			continue
+		}
+		cacheKey := se.Name + ":" + se.OID
+		csnap, cached := ha.snapCache[cacheKey]
+		if !cached {
+			csnap = validateSnapDirBatch(ha.batch, se.Name, se.OID)
+			ha.snapCache[cacheKey] = csnap
+		}
+		if csnap.selfErr {
+			hasErr = true
+		}
+		if csnap.id != "" {
+			inv.snapshots[csnap.id] = se.Name
+		} else {
+			inv.unreadableSnapDirs[se.Name] = true
+		}
+		for _, ref := range csnap.refs {
+			cr, ok := reqInfo[ref.ID]
+			if !ok || cr.logVerByID == nil {
+				hasErr = true
+				break
+			}
+			if v, ok := cr.logVerByID[ref.Head]; !ok || v != ref.Version {
+				hasErr = true
+				break
+			}
+		}
+	}
+	return hasErr
+}
+
+func (ha *historyAnalyzer) checkCommitTerms(rootMap map[string]gitx.TreeEntry, cs *CommitSoundness, inv *commitInventory) bool {
+	termsDirEntry, exists := rootMap["terms"]
+	if !exists {
+		return false
+	}
+	if !termsDirEntry.IsDir {
+		return true
+	}
+	tEntries, terr := ha.batch.ReadTree(termsDirEntry.OID)
+	if terr != nil {
+		return true
+	}
+	hasErr := false
+	badTermSet := map[string]bool{}
+	activeClaimOwners := map[string][]string{}
+	for _, te := range tEntries {
+		if te.IsDir || !strings.HasSuffix(te.Name, ".toml") {
+			hasErr = true
+			continue
+		}
+		h := strings.TrimSuffix(te.Name, ".toml")
+		validHashName := core.IsValidHash(h)
+		if !validHashName {
+			hasErr = true
+		}
+		cacheKey := h + ":" + te.OID
+		ct, cached := ha.termCache[cacheKey]
+		if !cached {
+			ct = &cachedTermFile{}
+			_, _, data, rerr := ha.batch.ReadObject(te.OID)
 			if rerr != nil {
-				hasErr = true
-			} else if idxEntries, ierr := core.ParseIndex(data); ierr != nil {
-				hasErr = true
-			} else if len(idxEntries) != len(reqInfo) {
-				hasErr = true
+				ct.selfErr = true
+			} else if parsed, perr := core.ParseTerm(data); perr != nil {
+				ct.selfErr = true
+				ct.extractedName = core.ExtractTermName(data)
 			} else {
-				for _, ie := range idxEntries {
-					cr, exists := reqInfo[ie.ID]
-					if !exists || (cr.headID != "" && cr.headID != ie.Head) {
-						hasErr = true
-						break
-					}
+				ct.term = parsed
+				if !validHashName || core.TermHash(parsed.Term) != h || parsed.LastEntryMatchesState() != nil {
+					ct.selfErr = true
 				}
 			}
+			ha.termCache[cacheKey] = ct
 		}
-
-		// 5. Check undeclared groups/labels/custom fields against cfg
-		if !hasErr && cfg != nil {
-			for _, cr := range reqInfo {
-				if cr.req == nil {
-					continue
-				}
-				if !reqMatchesConfig(cr.req, cfg) {
+		if ct.selfErr {
+			hasErr = true
+			if ct.term != nil {
+				badTermSet[ct.term.Term] = true
+			} else if ct.extractedName != "" {
+				badTermSet[ct.extractedName] = true
+			}
+		}
+		if ct.term != nil {
+			realHash := core.TermHash(ct.term.Term)
+			inv.termBlobs[realHash] = te.OID
+			inv.termNames[realHash] = ct.term.Term
+			inv.termEntries[realHash] = ct.term.Entries
+			if ct.term.Status == core.TermStatusActive {
+				lowT := core.TermLower(ct.term.Term)
+				activeClaimOwners[lowT] = append(activeClaimOwners[lowT], ct.term.Term)
+				if len(activeClaimOwners[lowT]) > 1 {
 					hasErr = true
-					break
-				}
-			}
-		}
-
-		// 6. Check links (duplicates, sorting, targets, cycles)
-		if !hasErr {
-			var partnerIDs map[string]bool
-			if cfg != nil && len(cfg.Remotes) > 0 && gitCommonDir != "" {
-				partnerIDs = loadPartnerIDsCached(cfg.Remotes, gitCommonDir, partnerIDCache)
-			}
-			for _, req := range reqObjs {
-				seenL := map[core.Link]bool{}
-				for i, l := range req.Links {
-					if seenL[l] {
-						hasErr = true
-						break
-					}
-					seenL[l] = true
-					if i > 0 {
-						prev := req.Links[i-1]
-						if l.Type < prev.Type || (l.Type == prev.Type && l.Target < prev.Target) {
-							hasErr = true
-							break
-						}
-					}
-					if _, localOK := reqObjs[l.Target]; !localOK {
-						if partnerIDs == nil || !partnerIDs[l.Target] {
-							hasErr = true
-							break
-						}
+					for _, owner := range activeClaimOwners[lowT] {
+						badTermSet[owner] = true
 					}
 				}
-				if hasErr {
-					break
-				}
-			}
-			if !hasErr && len(findLinkCycles(reqObjs)) > 0 {
-				hasErr = true
-			}
-		}
-
-		// 7. Check snapshots/
-		if snapDirEntry, exists := rootMap["snapshots"]; exists {
-			if !snapDirEntry.IsDir {
-				hasErr = true
-			} else if sEntries, serr := batch.ReadTree(snapDirEntry.OID); serr != nil {
-				hasErr = true
-			} else {
-				for _, se := range sEntries {
-					if !se.IsDir {
+				if ct.term.Abbreviation != "" {
+					lowA := core.TermLower(ct.term.Abbreviation)
+					activeClaimOwners[lowA] = append(activeClaimOwners[lowA], ct.term.Term)
+					if len(activeClaimOwners[lowA]) > 1 {
 						hasErr = true
-						continue
-					}
-					cacheKey := se.Name + ":" + se.OID
-					csnap, cached := snapCache[cacheKey]
-					if !cached {
-						csnap = validateSnapDirBatch(batch, se.Name, se.OID)
-						snapCache[cacheKey] = csnap
-					}
-					if csnap.selfErr {
-						hasErr = true
-					}
-					if csnap.id != "" {
-						inv.snapshots[csnap.id] = se.Name
-					} else {
-						inv.unreadableSnapDirs[se.Name] = true
-					}
-					// Check snapshot refs against this commit's req logs
-					for _, ref := range csnap.refs {
-						cr, ok := reqInfo[ref.ID]
-						if !ok || cr.logVerByID == nil {
-							hasErr = true
-							break
-						}
-						if v, ok := cr.logVerByID[ref.Head]; !ok || v != ref.Version {
-							hasErr = true
-							break
+						for _, owner := range activeClaimOwners[lowA] {
+							badTermSet[owner] = true
 						}
 					}
 				}
 			}
+		} else {
+			inv.unreadableTerms[h] = true
 		}
+	}
+	for tn := range badTermSet {
+		cs.BadTerms = append(cs.BadTerms, tn)
+	}
+	sort.Strings(cs.BadTerms)
+	return hasErr
+}
 
-		// 7b. Check terms/ (cached by blob OID, ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0)
-		badTermSet := map[string]bool{}
-		if termsDirEntry, exists := rootMap["terms"]; exists {
-			if !termsDirEntry.IsDir {
-				hasErr = true
-			} else if tEntries, terr := batch.ReadTree(termsDirEntry.OID); terr != nil {
-				hasErr = true
-			} else {
-				activeClaimOwners := map[string][]string{}
-				for _, te := range tEntries {
-					if te.IsDir || !strings.HasSuffix(te.Name, ".toml") {
-						hasErr = true
-						continue
-					}
-					h := strings.TrimSuffix(te.Name, ".toml")
-					validHashName := core.IsValidHash(h)
-					if !validHashName {
-						hasErr = true
-					}
-					cacheKey := h + ":" + te.OID
-					ct, cached := termCache[cacheKey]
-					if !cached {
-						ct = &cachedTermFile{}
-						_, _, data, rerr := batch.ReadObject(te.OID)
-						if rerr != nil {
-							ct.selfErr = true
-						} else if parsed, perr := core.ParseTerm(data); perr != nil {
-							ct.selfErr = true
-							ct.extractedName = core.ExtractTermName(data)
-						} else {
-							ct.term = parsed
-							if !validHashName || core.TermHash(parsed.Term) != h || parsed.LastEntryMatchesState() != nil {
-								ct.selfErr = true
-							}
-						}
-						termCache[cacheKey] = ct
-					}
-					if ct.selfErr {
-						hasErr = true
-						if ct.term != nil {
-							badTermSet[ct.term.Term] = true
-						} else if ct.extractedName != "" {
-							badTermSet[ct.extractedName] = true
-						}
-					}
-					if ct.term != nil {
-						// Key by real term hash (not filename hash) so a wrongly named term file
-						// reports only format and not a duplicate history error (mngysqsh).
-						realHash := core.TermHash(ct.term.Term)
-						inv.termBlobs[realHash] = te.OID
-						inv.termNames[realHash] = ct.term.Term
-						inv.termEntries[realHash] = ct.term.Entries
-						if ct.term.Status == core.TermStatusActive {
-							lowT := core.TermLower(ct.term.Term)
-							activeClaimOwners[lowT] = append(activeClaimOwners[lowT], ct.term.Term)
-							if len(activeClaimOwners[lowT]) > 1 {
-								hasErr = true
-								for _, owner := range activeClaimOwners[lowT] {
-									badTermSet[owner] = true
-								}
-							}
-							if ct.term.Abbreviation != "" {
-								lowA := core.TermLower(ct.term.Abbreviation)
-								activeClaimOwners[lowA] = append(activeClaimOwners[lowA], ct.term.Term)
-								if len(activeClaimOwners[lowA]) > 1 {
-									hasErr = true
-									for _, owner := range activeClaimOwners[lowA] {
-										badTermSet[owner] = true
-									}
-								}
-							}
-						}
-					} else {
-						inv.unreadableTerms[h] = true
-					}
-				}
-			}
+func (ha *historyAnalyzer) checkCommitMonotonicity(cs *CommitSoundness, nsList []string, inv *commitInventory) {
+	missingReqSet := map[string]bool{}
+	missingEntrySet := map[string]map[string]bool{}
+	missingSnapSet := map[string]bool{}
+	missingTermSet := map[string]bool{}
+
+	for _, anc := range nsList {
+		ancInv := ha.inventories[anc]
+		if ancInv == nil {
+			continue
 		}
-		for tn := range badTermSet {
-			cs.BadTerms = append(cs.BadTerms, tn)
-		}
-		sort.Strings(cs.BadTerms)
-
-		cs.HasBlockingErrs = hasErr
-		inventories[c] = inv
-
-		// 8. Check monotonicity against every nearest sound ancestor
-		missingReqSet := map[string]bool{}
-		missingEntrySet := map[string]map[string]bool{}
-		missingSnapSet := map[string]bool{}
-		missingTermSet := map[string]bool{}
-
-		for _, anc := range nsList {
-			ancInv := inventories[anc]
-			if ancInv == nil {
+		for reqID, ancTreeOID := range ancInv.reqTrees {
+			if curTreeOID, ok := inv.reqTrees[reqID]; ok && curTreeOID == ancTreeOID {
 				continue
 			}
-			for reqID, ancTreeOID := range ancInv.reqTrees {
-				// Fast path: if the requirement's Git tree OID is identical, all log entries are identical!
-				if curTreeOID, ok := inv.reqTrees[reqID]; ok && curTreeOID == ancTreeOID {
-					continue
-				}
-				if inv.unreadableReqs[reqID] {
-					// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: file exists in commit but failed to parse (format already reported)
-					continue
-				}
-				curEntries, ok := inv.logEntries[reqID]
-				if !ok {
-					missingReqSet[reqID] = true
-					continue
-				}
-				for eid := range ancInv.logEntries[reqID] {
-					if !curEntries[eid] {
-						if missingEntrySet[reqID] == nil {
-							missingEntrySet[reqID] = map[string]bool{}
-						}
-						missingEntrySet[reqID][eid] = true
+			if inv.unreadableReqs[reqID] {
+				continue
+			}
+			curEntries, ok := inv.logEntries[reqID]
+			if !ok {
+				missingReqSet[reqID] = true
+				continue
+			}
+			for eid := range ancInv.logEntries[reqID] {
+				if !curEntries[eid] {
+					if missingEntrySet[reqID] == nil {
+						missingEntrySet[reqID] = map[string]bool{}
 					}
+					missingEntrySet[reqID][eid] = true
 				}
 			}
-			for sid, ancDir := range ancInv.snapshots {
-				if _, ok := inv.snapshots[sid]; !ok && !inv.unreadableSnapDirs[ancDir] {
-					missingSnapSet[sid] = true
-				}
+		}
+		for sid, ancDir := range ancInv.snapshots {
+			if _, ok := inv.snapshots[sid]; !ok && !inv.unreadableSnapDirs[ancDir] {
+				missingSnapSet[sid] = true
 			}
-			for th, ancBlobOID := range ancInv.termBlobs {
-				// Fast path: identical blob OID means identical term and log entries
-				if curBlobOID, ok := inv.termBlobs[th]; ok && curBlobOID == ancBlobOID {
-					continue
-				}
-				if inv.unreadableTerms[th] {
-					// mngysqshypmtzvpg:afb256d8806d5321c4dec8d69393e169402fbb7841810c6d33047a2764677761: term file exists in commit but failed to parse (format already reported)
-					continue
-				}
-				curTermEntries, ok := inv.termEntries[th]
-				if !ok {
-					missingTermSet[ancInv.termNames[th]] = true
-					continue
-				}
-				for _, ancE := range ancInv.termEntries[th] {
-					found := false
-					for _, curE := range curTermEntries {
-						if ancE.Equal(curE) {
-							found = true
-							break
-						}
-					}
-					if !found {
-						missingTermSet[ancInv.termNames[th]] = true
+		}
+		for th, ancBlobOID := range ancInv.termBlobs {
+			if curBlobOID, ok := inv.termBlobs[th]; ok && curBlobOID == ancBlobOID {
+				continue
+			}
+			if inv.unreadableTerms[th] {
+				continue
+			}
+			curTermEntries, ok := inv.termEntries[th]
+			if !ok {
+				missingTermSet[ancInv.termNames[th]] = true
+				continue
+			}
+			for _, ancE := range ancInv.termEntries[th] {
+				found := false
+				for _, curE := range curTermEntries {
+					if ancE.Equal(curE) {
+						found = true
 						break
 					}
 				}
+				if !found {
+					missingTermSet[ancInv.termNames[th]] = true
+					break
+				}
 			}
-		}
-
-		for id := range missingReqSet {
-			cs.MissingReqs = append(cs.MissingReqs, id)
-		}
-		sort.Strings(cs.MissingReqs)
-		for id, em := range missingEntrySet {
-			var list []string
-			for eid := range em {
-				list = append(list, eid)
-			}
-			sort.Strings(list)
-			cs.MissingEntries[id] = list
-		}
-		for sid := range missingSnapSet {
-			cs.MissingSnaps = append(cs.MissingSnaps, sid)
-		}
-		sort.Strings(cs.MissingSnaps)
-		for tn := range missingTermSet {
-			cs.MissingTerms = append(cs.MissingTerms, tn)
-		}
-		sort.Strings(cs.MissingTerms)
-
-		if !cs.HasBlockingErrs && len(cs.MissingReqs) == 0 && len(cs.MissingEntries) == 0 && len(cs.MissingSnaps) == 0 && len(cs.MissingTerms) == 0 {
-			cs.Sound = true
 		}
 	}
 
+	for id := range missingReqSet {
+		cs.MissingReqs = append(cs.MissingReqs, id)
+	}
+	sort.Strings(cs.MissingReqs)
+	for id, em := range missingEntrySet {
+		var list []string
+		for eid := range em {
+			list = append(list, eid)
+		}
+		sort.Strings(list)
+		cs.MissingEntries[id] = list
+	}
+	for sid := range missingSnapSet {
+		cs.MissingSnaps = append(cs.MissingSnaps, sid)
+	}
+	sort.Strings(cs.MissingSnaps)
+	for tn := range missingTermSet {
+		cs.MissingTerms = append(cs.MissingTerms, tn)
+	}
+	sort.Strings(cs.MissingTerms)
+}
+
+func buildHistoryFindings(rep *HistoryReport, headCommit string) {
 	if rep.Shallow {
 		rep.Notices = append(rep.Notices, Finding{
 			Code:    "history-incomplete",
@@ -632,106 +692,105 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit, baseCommit string) (*Histo
 	}
 
 	headCS := rep.ByCommit[headCommit]
-	if headCS != nil && !headCS.Ignored {
-		if !headCS.Sound {
-			var parts []string
-			var ids []string
-			idSet := map[string]bool{}
-			if len(headCS.MissingReqs) > 0 {
-				parts = append(parts, fmt.Sprintf("missing requirements: %s", strings.Join(headCS.MissingReqs, ", ")))
-				for _, id := range headCS.MissingReqs {
-					if !idSet[id] {
-						idSet[id] = true
-						ids = append(ids, id)
-					}
+	if headCS == nil || headCS.Ignored {
+		return
+	}
+
+	if !headCS.Sound {
+		var parts []string
+		var ids []string
+		idSet := map[string]bool{}
+		if len(headCS.MissingReqs) > 0 {
+			parts = append(parts, fmt.Sprintf("missing requirements: %s", strings.Join(headCS.MissingReqs, ", ")))
+			for _, id := range headCS.MissingReqs {
+				if !idSet[id] {
+					idSet[id] = true
+					ids = append(ids, id)
 				}
 			}
-			if len(headCS.MissingEntries) > 0 {
-				var rids []string
-				for id := range headCS.MissingEntries {
-					rids = append(rids, id)
-					if !idSet[id] {
-						idSet[id] = true
-						ids = append(ids, id)
-					}
-				}
-				sort.Strings(rids)
-				var eParts []string
-				for _, id := range rids {
-					eParts = append(eParts, fmt.Sprintf("%s (%s)", id, strings.Join(headCS.MissingEntries[id], ", ")))
-				}
-				parts = append(parts, fmt.Sprintf("missing log entries: %s", strings.Join(eParts, "; ")))
-			}
-			if len(headCS.MissingSnaps) > 0 {
-				parts = append(parts, fmt.Sprintf("missing snapshots: %s", strings.Join(headCS.MissingSnaps, ", ")))
-			}
-			if len(headCS.MissingTerms) > 0 {
-				parts = append(parts, fmt.Sprintf("missing terms or term log entries: %s", strings.Join(headCS.MissingTerms, ", ")))
-			}
-			// nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b: only report history error if requirements, log entries, terms, or snapshots are missing;
-			// if HEAD is unsound only due to its own integrity errors, check already reports those.
-			if len(parts) > 0 {
-				sort.Strings(ids)
-				if ids == nil {
-					ids = []string{}
-				}
-				rep.Errors = append(rep.Errors, Finding{
-					Code:    "history",
-					Message: fmt.Sprintf("current commit is not sound: %s", strings.Join(parts, "; ")),
-					IDs:     ids,
-					Terms:   headCS.MissingTerms,
-				})
-			}
-		} else {
-			earlierUnsound := false
-			repairedIDSet := map[string]bool{}
-			repairedTermSet := map[string]bool{}
-			for _, c := range rep.Order {
-				if c == headCommit {
-					continue
-				}
-				cs := rep.ByCommit[c]
-				if cs != nil && !cs.Ignored && !cs.Sound {
-					earlierUnsound = true
-					for _, id := range cs.MissingReqs {
-						repairedIDSet[id] = true
-					}
-					for id := range cs.MissingEntries {
-						repairedIDSet[id] = true
-					}
-					for _, id := range cs.BadReqs {
-						repairedIDSet[id] = true
-					}
-					for _, tn := range cs.MissingTerms {
-						repairedTermSet[tn] = true
-					}
-					for _, tn := range cs.BadTerms {
-						repairedTermSet[tn] = true
-					}
+		}
+		if len(headCS.MissingEntries) > 0 {
+			var rids []string
+			for id := range headCS.MissingEntries {
+				rids = append(rids, id)
+				if !idSet[id] {
+					idSet[id] = true
+					ids = append(ids, id)
 				}
 			}
-			if earlierUnsound {
-				repairedIDs := []string{}
-				for id := range repairedIDSet {
-					repairedIDs = append(repairedIDs, id)
-				}
-				sort.Strings(repairedIDs)
-				var repairedTerms []string
-				for tn := range repairedTermSet {
-					repairedTerms = append(repairedTerms, tn)
-				}
-				sort.Strings(repairedTerms)
-				rep.Notices = append(rep.Notices, Finding{
-					Code:    "history-repaired",
-					Message: "an earlier commit was not sound, but the current commit is sound",
-					IDs:     repairedIDs,
-					Terms:   repairedTerms,
-				})
+			sort.Strings(rids)
+			var eParts []string
+			for _, id := range rids {
+				eParts = append(eParts, fmt.Sprintf("%s (%s)", id, strings.Join(headCS.MissingEntries[id], ", ")))
+			}
+			parts = append(parts, fmt.Sprintf("missing log entries: %s", strings.Join(eParts, "; ")))
+		}
+		if len(headCS.MissingSnaps) > 0 {
+			parts = append(parts, fmt.Sprintf("missing snapshots: %s", strings.Join(headCS.MissingSnaps, ", ")))
+		}
+		if len(headCS.MissingTerms) > 0 {
+			parts = append(parts, fmt.Sprintf("missing terms or term log entries: %s", strings.Join(headCS.MissingTerms, ", ")))
+		}
+		if len(parts) > 0 {
+			sort.Strings(ids)
+			if ids == nil {
+				ids = []string{}
+			}
+			rep.Errors = append(rep.Errors, Finding{
+				Code:    "history",
+				Message: fmt.Sprintf("current commit is not sound: %s", strings.Join(parts, "; ")),
+				IDs:     ids,
+				Terms:   headCS.MissingTerms,
+			})
+		}
+		return
+	}
+
+	earlierUnsound := false
+	repairedIDSet := map[string]bool{}
+	repairedTermSet := map[string]bool{}
+	for _, c := range rep.Order {
+		if c == headCommit {
+			continue
+		}
+		cs := rep.ByCommit[c]
+		if cs != nil && !cs.Ignored && !cs.Sound {
+			earlierUnsound = true
+			for _, id := range cs.MissingReqs {
+				repairedIDSet[id] = true
+			}
+			for id := range cs.MissingEntries {
+				repairedIDSet[id] = true
+			}
+			for _, id := range cs.BadReqs {
+				repairedIDSet[id] = true
+			}
+			for _, tn := range cs.MissingTerms {
+				repairedTermSet[tn] = true
+			}
+			for _, tn := range cs.BadTerms {
+				repairedTermSet[tn] = true
 			}
 		}
 	}
-
-	return rep, nil
+	if earlierUnsound {
+		repairedIDs := []string{}
+		for id := range repairedIDSet {
+			repairedIDs = append(repairedIDs, id)
+		}
+		sort.Strings(repairedIDs)
+		var repairedTerms []string
+		for tn := range repairedTermSet {
+			repairedTerms = append(repairedTerms, tn)
+		}
+		sort.Strings(repairedTerms)
+		rep.Notices = append(rep.Notices, Finding{
+			Code:    "history-repaired",
+			Message: "an earlier commit was not sound, but the current commit is sound",
+			IDs:     repairedIDs,
+			Terms:   repairedTerms,
+		})
+	}
 }
 
 func validateReqDirBatch(batch *gitx.BatchReader, id, treeOID string) *cachedReqDir {

@@ -358,6 +358,411 @@ func (a *App) cmdPlumbingMerge(args []string) (int, error) {
 	return 0, nil
 }
 
+type applyReqState struct {
+	isNew    bool
+	orig     *core.Requirement
+	origVer  string
+	origHead string
+	origLog  []core.LogEntry
+	cur      *core.Requirement
+	changed  bool
+	attBlobs map[string][]byte
+}
+
+type applyBatchState struct {
+	tx          *repo.WriteTx
+	workDir     string
+	preExisting map[string]bool
+	working     map[string]*applyReqState
+	order       []string
+}
+
+func newApplyBatchState(tx *repo.WriteTx, workDir string) *applyBatchState {
+	preExisting := map[string]bool{}
+	for id := range tx.Repo.Reqs {
+		preExisting[id] = true
+	}
+	return &applyBatchState{
+		tx:          tx,
+		workDir:     workDir,
+		preExisting: preExisting,
+		working:     map[string]*applyReqState{},
+	}
+}
+
+func (st *applyBatchState) getWorking(arg string) (*applyReqState, error) {
+	idPart := arg
+	verPart := ""
+	if idx := strings.IndexByte(arg, ':'); idx >= 0 {
+		idPart = arg[:idx]
+		verPart = arg[idx+1:]
+	}
+	fullID, err := st.tx.Repo.ResolveID(idPart, true)
+	if err != nil {
+		return nil, err
+	}
+	if !st.preExisting[fullID] {
+		return nil, fmt.Errorf("requirement %s did not exist before plumbing apply", fullID)
+	}
+	lr, ok := st.tx.Repo.Reqs[fullID]
+	if !ok {
+		return nil, fmt.Errorf("requirement %s belongs to a partner and is read-only", fullID)
+	}
+	rs, exists := st.working[fullID]
+	if !exists {
+		rs = &applyReqState{
+			orig:     lr.Req.Clone(),
+			origVer:  lr.Version,
+			origHead: lr.HeadID,
+			origLog:  lr.Log,
+			cur:      lr.Req.Clone(),
+			attBlobs: map[string][]byte{},
+		}
+		st.working[fullID] = rs
+		st.order = append(st.order, fullID)
+	}
+	if verPart != "" {
+		curVer, _ := rs.cur.Content.Version()
+		if !strings.HasPrefix(curVer, verPart) {
+			return nil, fmt.Errorf("anchor version %s is not current", verPart)
+		}
+	}
+	return rs, nil
+}
+
+func (st *applyBatchState) applyOp(lineNo int, words []string, msg string) error {
+	op := words[0]
+	opArgs := words[1:]
+	switch op {
+	case "new":
+		return st.applyOpNew(lineNo, opArgs, msg)
+	case "modify":
+		return st.applyOpModify(lineNo, opArgs)
+	case "link", "unlink":
+		return st.applyOpLink(lineNo, op, opArgs)
+	case "attach":
+		return st.applyOpAttach(lineNo, opArgs)
+	case "detach":
+		return st.applyOpDetach(lineNo, opArgs)
+	default:
+		return fmt.Errorf("operation %d: unsupported operation %q", lineNo+1, op)
+	}
+}
+
+func (st *applyBatchState) applyOpNew(lineNo int, opArgs []string, msg string) error {
+	opP, err := ParseFlags(opArgs, fieldFlagSpecs, true, nil, false)
+	if err != nil {
+		return fmt.Errorf("operation %d (new): %w", lineNo+1, err)
+	}
+	if opP.HasFlag("m") || opP.Bools["json"] {
+		return fmt.Errorf("operation %d (new): -m and --json are not allowed in apply", lineNo+1)
+	}
+	opP.Flags["m"] = msg
+	req, _, err := buildNewRequirement(st.tx.Repo, opP, st.tx.Author, st.tx.Agent, st.tx.Date)
+	if err != nil {
+		return fmt.Errorf("operation %d (new): %w", lineNo+1, err)
+	}
+	st.working[req.ID] = &applyReqState{
+		isNew:    true,
+		cur:      req,
+		changed:  true,
+		attBlobs: map[string][]byte{},
+	}
+	st.order = append(st.order, req.ID)
+	return nil
+}
+
+func (st *applyBatchState) applyOpModify(lineNo int, opArgs []string) error {
+	opP, err := ParseFlags(opArgs, fieldFlagSpecs, true, nil, false)
+	if err != nil {
+		return fmt.Errorf("operation %d (modify): %w", lineNo+1, err)
+	}
+	if opP.HasFlag("m") || opP.Bools["json"] || len(opP.Args) != 1 {
+		return fmt.Errorf("operation %d (modify): invalid arguments", lineNo+1)
+	}
+	rs, err := st.getWorking(opP.Args[0])
+	if err != nil {
+		return fmt.Errorf("operation %d (modify): %w", lineNo+1, err)
+	}
+	_, ch, err := applyFieldModifications(st.tx.Repo.Config, rs.cur, opP)
+	if err != nil {
+		return fmt.Errorf("operation %d (modify): %w", lineNo+1, err)
+	}
+	if ch {
+		rs.changed = true
+	}
+	return nil
+}
+
+func (st *applyBatchState) applyOpLink(lineNo int, op string, opArgs []string) error {
+	opP, err := ParseFlags(opArgs, nil, false, nil, false)
+	if err != nil || len(opP.Args) != 3 {
+		return fmt.Errorf("operation %d (%s): invalid arguments", lineNo+1, op)
+	}
+	rs, err := st.getWorking(opP.Args[0])
+	if err != nil {
+		return fmt.Errorf("operation %d (%s): %w", lineNo+1, op, err)
+	}
+	lt := opP.Args[1]
+	if !core.IsValidLinkType(lt) {
+		return fmt.Errorf("operation %d (%s): invalid link type %q", lineNo+1, op, lt)
+	}
+	if strings.Contains(opP.Args[2], ":") {
+		return fmt.Errorf("operation %d (%s): target must be an ID, not an anchor", lineNo+1, op)
+	}
+	targetID, err := st.tx.Repo.ResolveID(opP.Args[2], true)
+	if err != nil {
+		return fmt.Errorf("operation %d (%s): %w", lineNo+1, op, err)
+	}
+	lk := core.Link{Type: lt, Target: targetID}
+	idx := -1
+	for i, l := range rs.cur.Links {
+		if l == lk {
+			idx = i
+			break
+		}
+	}
+	if op == "link" {
+		if idx < 0 {
+			rs.cur.Links = append(rs.cur.Links, lk)
+			core.SortLinks(rs.cur.Links)
+			rs.changed = true
+		}
+		return nil
+	}
+	if idx < 0 {
+		return fmt.Errorf("operation %d (unlink): link %s does not exist", lineNo+1, lk)
+	}
+	rs.cur.Links = append(rs.cur.Links[:idx], rs.cur.Links[idx+1:]...)
+	rs.changed = true
+	return nil
+}
+
+func (st *applyBatchState) applyOpAttach(lineNo int, opArgs []string) error {
+	opP, err := ParseFlags(opArgs, []FlagSpec{
+		{Name: "description"},
+		{Name: "content", IsBool: true},
+		{Name: "name"},
+		{Name: "type"},
+	}, false, nil, false)
+	if err != nil || len(opP.Args) != 2 || !opP.HasFlag("description") {
+		return fmt.Errorf("operation %d (attach): invalid arguments", lineNo+1)
+	}
+	rs, err := st.getWorking(opP.Args[0])
+	if err != nil {
+		return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
+	}
+	filePath := opP.Args[1]
+	if !filepath.IsAbs(filePath) {
+		filePath = filepath.Join(st.workDir, filePath)
+	}
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
+	}
+	attName := opP.Flags["name"]
+	if attName == "" {
+		attName, err = core.DeriveAttachmentName(opP.Args[1])
+		if err != nil {
+			return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
+		}
+	}
+	attType := opP.Flags["type"]
+	if attType == "" {
+		attType, err = core.MediaTypeFromFilename(opP.Args[1])
+		if err != nil {
+			return fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
+		}
+	}
+	desc, err := core.NormalizeString(opP.Flags["description"])
+	if err != nil || desc == "" {
+		return fmt.Errorf("operation %d (attach): invalid description", lineNo+1)
+	}
+	hash := core.SHA256Bytes(data)
+	newAtt := core.Attachment{Name: attName, Type: attType, Hash: hash, Description: desc}
+	rs.attBlobs[hash] = data
+	if opP.Bools["content"] {
+		for _, x := range rs.cur.Attachments {
+			if x.Name == attName {
+				return fmt.Errorf("operation %d (attach): %q exists as illustration", lineNo+1, attName)
+			}
+		}
+		rep := false
+		for i, x := range rs.cur.Content.Attachments {
+			if x.Name == attName {
+				rs.cur.Content.Attachments[i] = newAtt
+				rep = true
+				break
+			}
+		}
+		if !rep {
+			rs.cur.Content.Attachments = append(rs.cur.Content.Attachments, newAtt)
+		}
+		core.SortAttachments(rs.cur.Content.Attachments)
+	} else {
+		for _, x := range rs.cur.Content.Attachments {
+			if x.Name == attName {
+				return fmt.Errorf("operation %d (attach): %q exists as binding attachment", lineNo+1, attName)
+			}
+		}
+		rep := false
+		for i, x := range rs.cur.Attachments {
+			if x.Name == attName {
+				rs.cur.Attachments[i] = newAtt
+				rep = true
+				break
+			}
+		}
+		if !rep {
+			rs.cur.Attachments = append(rs.cur.Attachments, newAtt)
+		}
+		core.SortAttachments(rs.cur.Attachments)
+	}
+	rs.changed = true
+	return nil
+}
+
+func (st *applyBatchState) applyOpDetach(lineNo int, opArgs []string) error {
+	opP, err := ParseFlags(opArgs, nil, false, nil, false)
+	if err != nil || len(opP.Args) != 2 {
+		return fmt.Errorf("operation %d (detach): invalid arguments", lineNo+1)
+	}
+	rs, err := st.getWorking(opP.Args[0])
+	if err != nil {
+		return fmt.Errorf("operation %d (detach): %w", lineNo+1, err)
+	}
+	attName := opP.Args[1]
+	found := false
+	for i, x := range rs.cur.Content.Attachments {
+		if x.Name == attName {
+			rs.cur.Content.Attachments = append(rs.cur.Content.Attachments[:i], rs.cur.Content.Attachments[i+1:]...)
+			found = true
+			break
+		}
+	}
+	if !found {
+		for i, x := range rs.cur.Attachments {
+			if x.Name == attName {
+				rs.cur.Attachments = append(rs.cur.Attachments[:i], rs.cur.Attachments[i+1:]...)
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		return fmt.Errorf("operation %d (detach): attachment %q not found", lineNo+1, attName)
+	}
+	rs.changed = true
+	return nil
+}
+
+func (st *applyBatchState) writeChanges(msg string) ([]changedItem, map[string]bool, map[string]bool, map[string]bool, error) {
+	tx := st.tx
+	changedItems := []changedItem{}
+	changedIDs := map[string]bool{}
+	triggerIDs := map[string]bool{}
+	contentChangedIDs := map[string]bool{}
+
+	for _, id := range st.order {
+		rs := st.working[id]
+		if !rs.changed {
+			continue
+		}
+		if len(rs.attBlobs) > 0 {
+			tx.MarkDirty()
+			attDir := filepath.Join(tx.Repo.Root, "requirements", id, "attachments")
+			if err := os.MkdirAll(attDir, 0755); err != nil {
+				return nil, nil, nil, nil, tx.RollbackWithErr(err)
+			}
+			for h, data := range rs.attBlobs {
+				if err := os.WriteFile(filepath.Join(attDir, h), data, 0644); err != nil {
+					return nil, nil, nil, nil, tx.RollbackWithErr(err)
+				}
+			}
+		}
+
+		newVer, err := rs.cur.Content.Version()
+		if err != nil {
+			return nil, nil, nil, nil, tx.RollbackWithErr(err)
+		}
+
+		if rs.isNew {
+			setMap := map[string]any{
+				"status":    rs.cur.Status,
+				"group":     nonNilStrings(rs.cur.Group),
+				"labels":    nonNilStrings(rs.cur.Labels),
+				"rationale": rs.cur.Rationale,
+			}
+			for k, v := range rs.cur.Custom {
+				setMap[k] = v
+			}
+			entry := core.LogEntry{
+				Prev:    []string{},
+				Version: newVer,
+				Date:    tx.Date,
+				Author:  tx.Author,
+				Agent:   tx.Agent,
+				Message: msg,
+				Set:     setMap,
+			}
+			eid, err := entry.ComputeID()
+			if err != nil {
+				return nil, nil, nil, nil, tx.RollbackWithErr(err)
+			}
+			entry.ID = eid
+			if err := tx.WriteRequirementFiles(rs.cur, []core.LogEntry{entry}, nil, ""); err != nil {
+				return nil, nil, nil, nil, tx.RollbackWithErr(err)
+			}
+			changedItems = append(changedItems, changedItem{ID: id, From: nil, To: newVer, Status: rs.cur.Status})
+			changedIDs[id] = true
+			continue
+		}
+
+		setMap, linkAdd, linkRemove := diffForApplyEntry(rs.orig, rs.cur)
+		if newVer == rs.origVer && len(setMap) == 0 && len(linkAdd) == 0 && len(linkRemove) == 0 {
+			continue
+		}
+		entry := core.LogEntry{
+			Prev:       []string{rs.origHead},
+			Version:    newVer,
+			Date:       tx.Date,
+			Author:     tx.Author,
+			Agent:      tx.Agent,
+			Message:    msg,
+			LinkAdd:    linkAdd,
+			LinkRemove: linkRemove,
+			Set:        setMap,
+		}
+		eid, err := entry.ComputeID()
+		if err != nil {
+			return nil, nil, nil, nil, tx.RollbackWithErr(err)
+		}
+		entry.ID = eid
+		newLog := append(append([]core.LogEntry(nil), rs.origLog...), entry)
+		var saveOld *core.Content
+		var saveOldHash string
+		if newVer != rs.origVer {
+			oc := rs.orig.Content.Clone()
+			saveOld = &oc
+			saveOldHash = rs.origVer
+			triggerIDs[id] = true
+			contentChangedIDs[id] = true
+		}
+		becameEnded := (rs.orig.Status != core.StatusRejected && rs.orig.Status != core.StatusRetired) &&
+			(rs.cur.Status == core.StatusRejected || rs.cur.Status == core.StatusRetired)
+		if becameEnded {
+			triggerIDs[id] = true
+		}
+		if err := tx.WriteRequirementFiles(rs.cur, newLog, saveOld, saveOldHash); err != nil {
+			return nil, nil, nil, nil, tx.RollbackWithErr(err)
+		}
+		fromVer := rs.origVer
+		changedItems = append(changedItems, changedItem{ID: id, From: &fromVer, To: newVer, Status: rs.cur.Status})
+		changedIDs[id] = true
+	}
+	return changedItems, changedIDs, triggerIDs, contentChangedIDs, nil
+}
+
 // cmdPlumbingApply implements `shall plumbing apply -m <message> [--json]`.
 // Ref: hjsrwkwkqhthszxz:11730afb2471052a2d0833457b103c05a86ad42f02063e526a5bcb494c525560, nsqtmrgqvgjtztqw:09d76722d322c7c452ad230cc25fb7154df29fc53c38661f573842d53042a7ee, vgxyrgsyhpqkjnqs:4b7e38fc2fb1ef6d94b2993813317ec8ad382ea83b74705996f283b35df68ca3, wmxtmvsvhktvzptg:a2dcfe4ce18431e44b076663610ffc94fb0d8ae0a2eae2ebf7518372b3d43b94, gksrwqnsypjhvyjm:ee5bd83fc5f558783293b7ca848083c1174426ef22017f8edc34ed1decaf3fb6
 func (a *App) cmdPlumbingApply(args []string) (int, error) {
@@ -394,374 +799,17 @@ func (a *App) cmdPlumbingApply(args []string) (int, error) {
 	}
 	defer tx.Close()
 
-	// Snapshot pre-existing IDs so operations can only refer to IDs that existed before the call (vgxyrgsyhpqkjnqs:4b7e38fc2fb1ef6d94b2993813317ec8ad382ea83b74705996f283b35df68ca3)
-	preExisting := map[string]bool{}
-	for id := range tx.Repo.Reqs {
-		preExisting[id] = true
-	}
-
-	// Track per-requirement working state so multiple ops on the same requirement produce at most 1 log entry (wmxtmvsvhktvzptg:a2dcfe4ce18431e44b076663610ffc94fb0d8ae0a2eae2ebf7518372b3d43b94)
-	type reqState struct {
-		isNew    bool
-		orig     *core.Requirement
-		origVer  string
-		origHead string
-		origLog  []core.LogEntry
-		cur      *core.Requirement
-		changed  bool
-		attBlobs map[string][]byte
-	}
-	working := map[string]*reqState{}
-	var order []string
-
-	getWorking := func(arg string) (*reqState, error) {
-		idPart := arg
-		verPart := ""
-		if idx := strings.IndexByte(arg, ':'); idx >= 0 {
-			idPart = arg[:idx]
-			verPart = arg[idx+1:]
-		}
-		fullID, err := tx.Repo.ResolveID(idPart, true)
-		if err != nil {
-			return nil, err
-		}
-		if !preExisting[fullID] {
-			return nil, fmt.Errorf("requirement %s did not exist before plumbing apply", fullID)
-		}
-		lr, ok := tx.Repo.Reqs[fullID]
-		if !ok {
-			return nil, fmt.Errorf("requirement %s belongs to a partner and is read-only", fullID)
-		}
-		rs, exists := working[fullID]
-		if !exists {
-			rs = &reqState{
-				orig:     lr.Req.Clone(),
-				origVer:  lr.Version,
-				origHead: lr.HeadID,
-				origLog:  lr.Log,
-				cur:      lr.Req.Clone(),
-				attBlobs: map[string][]byte{},
-			}
-			working[fullID] = rs
-			order = append(order, fullID)
-		}
-		if verPart != "" {
-			curVer, _ := rs.cur.Content.Version()
-			if !strings.HasPrefix(curVer, verPart) {
-				return nil, fmt.Errorf("anchor version %s is not current", verPart)
-			}
-		}
-		return rs, nil
-	}
-
+	st := newApplyBatchState(tx, a.WorkDir)
 	for lineNo, words := range ops {
-		op := words[0]
-		opArgs := words[1:]
-		switch op {
-		case "new":
-			opP, err := ParseFlags(opArgs, fieldFlagSpecs, true, nil, false)
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (new): %w", lineNo+1, err)
-			}
-			if opP.HasFlag("m") || opP.Bools["json"] {
-				return 2, fmt.Errorf("operation %d (new): -m and --json are not allowed in apply", lineNo+1)
-			}
-			opP.Flags["m"] = msg
-			req, _, err := buildNewRequirement(tx.Repo, opP, tx.Author, tx.Agent, tx.Date)
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (new): %w", lineNo+1, err)
-			}
-			working[req.ID] = &reqState{
-				isNew:    true,
-				cur:      req,
-				changed:  true,
-				attBlobs: map[string][]byte{},
-			}
-			order = append(order, req.ID)
-
-		case "modify":
-			opP, err := ParseFlags(opArgs, fieldFlagSpecs, true, nil, false)
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (modify): %w", lineNo+1, err)
-			}
-			if opP.HasFlag("m") || opP.Bools["json"] || len(opP.Args) != 1 {
-				return 2, fmt.Errorf("operation %d (modify): invalid arguments", lineNo+1)
-			}
-			rs, err := getWorking(opP.Args[0])
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (modify): %w", lineNo+1, err)
-			}
-			_, ch, err := applyFieldModifications(tx.Repo.Config, rs.cur, opP)
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (modify): %w", lineNo+1, err)
-			}
-			if ch {
-				rs.changed = true
-			}
-
-		case "link", "unlink":
-			opP, err := ParseFlags(opArgs, nil, false, nil, false)
-			if err != nil || len(opP.Args) != 3 {
-				return 2, fmt.Errorf("operation %d (%s): invalid arguments", lineNo+1, op)
-			}
-			rs, err := getWorking(opP.Args[0])
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (%s): %w", lineNo+1, op, err)
-			}
-			lt := opP.Args[1]
-			if !core.IsValidLinkType(lt) {
-				return 2, fmt.Errorf("operation %d (%s): invalid link type %q", lineNo+1, op, lt)
-			}
-			if strings.Contains(opP.Args[2], ":") {
-				return 2, fmt.Errorf("operation %d (%s): target must be an ID, not an anchor", lineNo+1, op)
-			}
-			targetID, err := tx.Repo.ResolveID(opP.Args[2], true)
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (%s): %w", lineNo+1, op, err)
-			}
-			lk := core.Link{Type: lt, Target: targetID}
-			idx := -1
-			for i, l := range rs.cur.Links {
-				if l == lk {
-					idx = i
-					break
-				}
-			}
-			if op == "link" {
-				if idx < 0 {
-					rs.cur.Links = append(rs.cur.Links, lk)
-					core.SortLinks(rs.cur.Links)
-					rs.changed = true
-				}
-			} else {
-				if idx < 0 {
-					return 2, fmt.Errorf("operation %d (unlink): link %s does not exist", lineNo+1, lk)
-				}
-				rs.cur.Links = append(rs.cur.Links[:idx], rs.cur.Links[idx+1:]...)
-				rs.changed = true
-			}
-
-		case "attach":
-			opP, err := ParseFlags(opArgs, []FlagSpec{
-				{Name: "description"},
-				{Name: "content", IsBool: true},
-				{Name: "name"},
-				{Name: "type"},
-			}, false, nil, false)
-			if err != nil || len(opP.Args) != 2 || !opP.HasFlag("description") {
-				return 2, fmt.Errorf("operation %d (attach): invalid arguments", lineNo+1)
-			}
-			rs, err := getWorking(opP.Args[0])
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-			}
-			filePath := opP.Args[1]
-			if !filepath.IsAbs(filePath) {
-				filePath = filepath.Join(a.WorkDir, filePath)
-			}
-			data, err := os.ReadFile(filePath)
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-			}
-			attName := opP.Flags["name"]
-			if attName == "" {
-				attName, err = core.DeriveAttachmentName(opP.Args[1])
-				if err != nil {
-					return 2, fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-				}
-			}
-			attType := opP.Flags["type"]
-			if attType == "" {
-				attType, err = core.MediaTypeFromFilename(opP.Args[1])
-				if err != nil {
-					return 2, fmt.Errorf("operation %d (attach): %w", lineNo+1, err)
-				}
-			}
-			desc, err := core.NormalizeString(opP.Flags["description"])
-			if err != nil || desc == "" {
-				return 2, fmt.Errorf("operation %d (attach): invalid description", lineNo+1)
-			}
-			hash := core.SHA256Bytes(data)
-			newAtt := core.Attachment{Name: attName, Type: attType, Hash: hash, Description: desc}
-			rs.attBlobs[hash] = data
-			if opP.Bools["content"] {
-				for _, x := range rs.cur.Attachments {
-					if x.Name == attName {
-						return 2, fmt.Errorf("operation %d (attach): %q exists as illustration", lineNo+1, attName)
-					}
-				}
-				rep := false
-				for i, x := range rs.cur.Content.Attachments {
-					if x.Name == attName {
-						rs.cur.Content.Attachments[i] = newAtt
-						rep = true
-						break
-					}
-				}
-				if !rep {
-					rs.cur.Content.Attachments = append(rs.cur.Content.Attachments, newAtt)
-				}
-				core.SortAttachments(rs.cur.Content.Attachments)
-			} else {
-				for _, x := range rs.cur.Content.Attachments {
-					if x.Name == attName {
-						return 2, fmt.Errorf("operation %d (attach): %q exists as binding attachment", lineNo+1, attName)
-					}
-				}
-				rep := false
-				for i, x := range rs.cur.Attachments {
-					if x.Name == attName {
-						rs.cur.Attachments[i] = newAtt
-						rep = true
-						break
-					}
-				}
-				if !rep {
-					rs.cur.Attachments = append(rs.cur.Attachments, newAtt)
-				}
-				core.SortAttachments(rs.cur.Attachments)
-			}
-			rs.changed = true
-
-		case "detach":
-			opP, err := ParseFlags(opArgs, nil, false, nil, false)
-			if err != nil || len(opP.Args) != 2 {
-				return 2, fmt.Errorf("operation %d (detach): invalid arguments", lineNo+1)
-			}
-			rs, err := getWorking(opP.Args[0])
-			if err != nil {
-				return 2, fmt.Errorf("operation %d (detach): %w", lineNo+1, err)
-			}
-			attName := opP.Args[1]
-			found := false
-			for i, x := range rs.cur.Content.Attachments {
-				if x.Name == attName {
-					rs.cur.Content.Attachments = append(rs.cur.Content.Attachments[:i], rs.cur.Content.Attachments[i+1:]...)
-					found = true
-					break
-				}
-			}
-			if !found {
-				for i, x := range rs.cur.Attachments {
-					if x.Name == attName {
-						rs.cur.Attachments = append(rs.cur.Attachments[:i], rs.cur.Attachments[i+1:]...)
-						found = true
-						break
-					}
-				}
-			}
-			if !found {
-				return 2, fmt.Errorf("operation %d (detach): attachment %q not found", lineNo+1, attName)
-			}
-			rs.changed = true
-
-		default:
-			return 2, fmt.Errorf("operation %d: unsupported operation %q", lineNo+1, op)
+		if err := st.applyOp(lineNo, words, msg); err != nil {
+			return 2, err
 		}
 	}
 
-	// Write all modified/new requirements (at most one log entry per requirement)
-	changedItems := []changedItem{}
-	changedIDs := map[string]bool{}
-	triggerIDs := map[string]bool{}
-	contentChangedIDs := map[string]bool{}
-
-	for _, id := range order {
-		rs := working[id]
-		if !rs.changed {
-			continue
-		}
-		// Write any attached blobs
-		if len(rs.attBlobs) > 0 {
-			tx.MarkDirty()
-			attDir := filepath.Join(tx.Repo.Root, "requirements", id, "attachments")
-			if err := os.MkdirAll(attDir, 0755); err != nil {
-				return 2, tx.RollbackWithErr(err)
-			}
-			for h, data := range rs.attBlobs {
-				_ = os.WriteFile(filepath.Join(attDir, h), data, 0644)
-			}
-		}
-
-		newVer, err := rs.cur.Content.Version()
-		if err != nil {
-			return 2, tx.RollbackWithErr(err)
-		}
-
-		if rs.isNew {
-			setMap := map[string]any{
-				"status":    rs.cur.Status,
-				"group":     nonNilStrings(rs.cur.Group),
-				"labels":    nonNilStrings(rs.cur.Labels),
-				"rationale": rs.cur.Rationale,
-			}
-			for k, v := range rs.cur.Custom {
-				setMap[k] = v
-			}
-			entry := core.LogEntry{
-				Prev:    []string{},
-				Version: newVer,
-				Date:    tx.Date,
-				Author:  tx.Author,
-				Agent:   tx.Agent,
-				Message: msg,
-				Set:     setMap,
-			}
-			eid, err := entry.ComputeID()
-			if err != nil {
-				return 2, tx.RollbackWithErr(err)
-			}
-			entry.ID = eid
-			if err := tx.WriteRequirementFiles(rs.cur, []core.LogEntry{entry}, nil, ""); err != nil {
-				return 2, tx.RollbackWithErr(err)
-			}
-			changedItems = append(changedItems, changedItem{ID: id, From: nil, To: newVer, Status: rs.cur.Status})
-			changedIDs[id] = true
-		} else {
-			setMap, linkAdd, linkRemove := diffForApplyEntry(rs.orig, rs.cur)
-			if newVer == rs.origVer && len(setMap) == 0 && len(linkAdd) == 0 && len(linkRemove) == 0 {
-				continue
-			}
-			entry := core.LogEntry{
-				Prev:       []string{rs.origHead},
-				Version:    newVer,
-				Date:       tx.Date,
-				Author:     tx.Author,
-				Agent:      tx.Agent,
-				Message:    msg,
-				LinkAdd:    linkAdd,
-				LinkRemove: linkRemove,
-				Set:        setMap,
-			}
-			eid, err := entry.ComputeID()
-			if err != nil {
-				return 2, tx.RollbackWithErr(err)
-			}
-			entry.ID = eid
-			newLog := append(append([]core.LogEntry(nil), rs.origLog...), entry)
-			var saveOld *core.Content
-			var saveOldHash string
-			if newVer != rs.origVer {
-				oc := rs.orig.Content.Clone()
-				saveOld = &oc
-				saveOldHash = rs.origVer
-				triggerIDs[id] = true
-				contentChangedIDs[id] = true
-			}
-			becameEnded := (rs.orig.Status != core.StatusRejected && rs.orig.Status != core.StatusRetired) &&
-				(rs.cur.Status == core.StatusRejected || rs.cur.Status == core.StatusRetired)
-			if becameEnded {
-				triggerIDs[id] = true
-			}
-			if err := tx.WriteRequirementFiles(rs.cur, newLog, saveOld, saveOldHash); err != nil {
-				return 2, tx.RollbackWithErr(err)
-			}
-			fromVer := rs.origVer
-			changedItems = append(changedItems, changedItem{ID: id, From: &fromVer, To: newVer, Status: rs.cur.Status})
-			changedIDs[id] = true
-		}
+	changedItems, changedIDs, triggerIDs, contentChangedIDs, err := st.writeChanges(msg)
+	if err != nil {
+		return 2, err
 	}
-
 	if len(changedItems) == 0 {
 		return a.outputNoOpMutate(p.Bools["json"], tx.Repo.Root)
 	}

@@ -103,6 +103,24 @@ func ParseLog(data []byte) ([]LogEntry, error) {
 			return nil, fmt.Errorf("unknown top-level key %q in log.toml", k)
 		}
 	}
+	list, err := logTables(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	entries := make([]LogEntry, 0, len(list))
+	for idx, m := range list {
+		e, err := parseLogEntry(m)
+		if err != nil {
+			return nil, fmt.Errorf("log entry %d: %w", idx, err)
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+// logTables returns the entry tables of a decoded log.toml.
+func logTables(raw map[string]any) ([]map[string]any, error) {
 	eRaw, ok := raw["entry"]
 	if !ok {
 		return nil, errors.New("log.toml has no entries")
@@ -125,16 +143,29 @@ func ParseLog(data []byte) ([]LogEntry, error) {
 	if len(list) == 0 {
 		return nil, errors.New("log.toml has no entries")
 	}
+	return list, nil
+}
 
-	entries := make([]LogEntry, 0, len(list))
-	for idx, m := range list {
-		e, err := parseLogEntry(m)
-		if err != nil {
-			return nil, fmt.Errorf("log entry %d: %w", idx, err)
-		}
-		entries = append(entries, e)
+// LastEntryDate reads the date of the last entry of a log that ParseLog refuses, if the file is
+// still TOML and that entry has one.
+func LastEntryDate(data []byte) (time.Time, bool) {
+	var raw map[string]any
+	if _, err := toml.Decode(string(data), &raw); err != nil {
+		return time.Time{}, false
 	}
-	return entries, nil
+	list, err := logTables(raw)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return entryDate(list[len(list)-1])
+}
+
+func entryDate(m map[string]any) (time.Time, bool) {
+	dt, ok := m["date"].(time.Time)
+	if !ok || !IsValidUTCWholeSecond(dt) {
+		return time.Time{}, false
+	}
+	return dt.UTC(), true
 }
 
 func parseLogEntry(m map[string]any) (LogEntry, error) {
@@ -158,8 +189,8 @@ func parseLogEntry(m map[string]any) (LogEntry, error) {
 	if !ok || !IsNormalizedString(ver) || !IsValidHash(ver) {
 		return LogEntry{}, errors.New("invalid or missing version")
 	}
-	dt, ok := m["date"].(time.Time)
-	if !ok || !IsValidUTCWholeSecond(dt) {
+	date, ok := entryDate(m)
+	if !ok {
 		return LogEntry{}, errors.New("date must be a UTC TOML datetime with whole seconds")
 	}
 	author, ok := m["author"].(string)
@@ -175,7 +206,7 @@ func parseLogEntry(m map[string]any) (LogEntry, error) {
 		ID:      id,
 		Prev:    prev,
 		Version: ver,
-		Date:    dt.UTC(),
+		Date:    date,
 		Author:  author,
 		Message: msg,
 	}

@@ -160,9 +160,11 @@ func addCustomFieldsToReqMap(cfg *core.Config, req *core.Requirement, m map[stri
 }
 
 func addHistoryFieldsToReqMap(lr *LoadedReq, cfg *core.Config, m map[string]any, opts ViewOptions, omitted []string) []string {
-	if opts.IncludeLog {
+	// a log that cannot be read is left out even if it was asked for
+	// (kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1)
+	if opts.IncludeLog && len(lr.Log) > 0 {
 		m["log"] = buildLogJSON(lr.Log)
-	} else if !opts.ForCEL && len(lr.Log) > 0 {
+	} else if !opts.ForCEL {
 		omitted = append(omitted, "log")
 	}
 

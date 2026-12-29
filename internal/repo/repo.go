@@ -360,6 +360,9 @@ func loadLogFileInto(store FileStore, id string, lr *LoadedReq) {
 	}
 	entries, err := core.ParseLog(b)
 	if err != nil {
+		if date, ok := core.LastEntryDate(b); ok {
+			lr.Modified = date
+		}
 		return
 	}
 	lr.Log = entries

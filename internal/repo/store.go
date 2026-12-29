@@ -26,7 +26,6 @@ type FileStore interface {
 	ReadFile(relPath string) ([]byte, error)
 	ListDir(relPath string) ([]DirEntry, error)
 	StatSize(relPath string) (int64, error)
-	Exists(relPath string) bool
 }
 
 // FSStore reads from a working-tree directory.
@@ -74,11 +73,6 @@ func (s *FSStore) StatSize(relPath string) (int64, error) {
 		return 0, errors.New("is a directory")
 	}
 	return info.Size(), nil
-}
-
-func (s *FSStore) Exists(relPath string) bool {
-	_, err := os.Stat(filepath.Join(s.Root, filepath.FromSlash(relPath)))
-	return err == nil
 }
 
 // GitTreeStore reads files directly from a Git commit without checking it out.
@@ -241,17 +235,6 @@ func (s *GitTreeStore) StatSize(relPath string) (int64, error) {
 		return 0, os.ErrNotExist
 	}
 	return info.size, nil
-}
-
-func (s *GitTreeStore) Exists(relPath string) bool {
-	relPath = strings.TrimPrefix(path.Clean("/"+relPath), "/")
-	if _, ok := s.files[relPath]; ok {
-		return true
-	}
-	if _, ok := s.dirs[relPath]; ok {
-		return true
-	}
-	return false
 }
 
 // HasFileInCommit is a fast check for whether a file exists in a commit.

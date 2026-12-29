@@ -163,15 +163,6 @@ func FormatLinkString(s string) string {
 	return parts[0] + " " + FormatReqID(parts[1])
 }
 
-// FormatShortLinkString converts a stored "<type> <bareID>" link string to "<type> req-<short>".
-func FormatShortLinkString(s string, idLen int) string {
-	parts := strings.SplitN(s, " ", 2)
-	if len(parts) != 2 {
-		return s
-	}
-	return parts[0] + " " + FormatShortReqID(parts[1], idLen)
-}
-
 func IsValidCustomFieldName(s string) bool {
 	if !strings.HasPrefix(s, "x-") {
 		return false

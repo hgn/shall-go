@@ -1,5 +1,13 @@
 # shall-go
 
+[![CI](https://github.com/hgn/shall-go/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hgn/shall-go/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hgn/shall-go)](https://github.com/hgn/shall-go/releases/latest)
+[![Go Reference](https://pkg.go.dev/badge/github.com/hgn/shall-go.svg)](https://pkg.go.dev/github.com/hgn/shall-go)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hgn/shall-go/badges/coverage.json)](https://github.com/hgn/shall-go/actions/workflows/ci.yml)
+[![Requirements tested](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hgn/shall-go/badges/requirements.json)](https://github.com/hgn/shall-tests)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hgn/shall-go/badge)](https://scorecard.dev/viewer/?uri=github.com/hgn/shall-go)
+[![License](https://img.shields.io/github/license/hgn/shall-go)](LICENSE)
+
 A Go implementation of [Shall](https://github.com/hgn/shall) — requirements engineering built on Git for teams and AI agents.
 
 Every requirement, change history, snapshot, and glossary term lives inside an ordinary Git repository as plain, canonical TOML files. Humans and AI agents share the exact same source of truth, reference exact requirement versions with cryptographic anchors, and sync changes across branches and repositories without lock-in.

@@ -3,6 +3,7 @@ package repo
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -740,11 +741,43 @@ func buildMergedCommitTree(top, mergedTreeOID, stagingDir string) (string, error
 	return strings.TrimSpace(finalTreeOut), nil
 }
 
-func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {
-	if ga, err := plan.OursRepo.Store.ReadFile(".gitattributes"); err == nil {
-		if err := os.WriteFile(filepath.Join(top, ".gitattributes"), ga, 0644); err != nil {
-			return err
+// writeMergedGitattributes keeps the lines of both sides
+// (swmqpkkrygqyrpyz:d0f0f96473a05da915cdbf2f8a5f7eb17813a3714da75f90f88f082f69847f4a).
+func writeMergedGitattributes(top string, plan *MergePlan) error {
+	ours, err := plan.OursRepo.Store.ReadFile(".gitattributes")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	theirs, err := plan.TheirsRepo.Store.ReadFile(".gitattributes")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.WriteFile(filepath.Join(top, ".gitattributes"), mergeLines(ours, theirs), 0644)
+}
+
+// mergeLines returns the lines of ours, followed by those that only theirs has, in their order.
+func mergeLines(ours, theirs []byte) []byte {
+	have := map[string]bool{}
+	for line := range strings.Lines(string(ours)) {
+		have[strings.TrimSuffix(line, "\n")] = true
+	}
+	out := string(ours)
+	for line := range strings.Lines(string(theirs)) {
+		line = strings.TrimSuffix(line, "\n")
+		if have[line] {
+			continue
 		}
+		if out != "" && !strings.HasSuffix(out, "\n") {
+			out += "\n"
+		}
+		out += line + "\n"
+	}
+	return []byte(out)
+}
+
+func writeMergedShallFiles(top string, plan *MergePlan, decisions map[string]ConflictDecision, termDecisions map[string]TermConflictDecision, author, agent string, now time.Time) error {
+	if err := writeMergedGitattributes(top, plan); err != nil {
+		return err
 	}
 	if err := writeMergedSnapshots(top, plan); err != nil {
 		return err

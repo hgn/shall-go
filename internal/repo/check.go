@@ -3,7 +3,9 @@ package repo
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -160,12 +162,18 @@ func (c *checkState) checkIndex() {
 	}
 	idxBytes, err := c.repo.Store.ReadFile("shall.index")
 	if err != nil {
-		c.addErr("index", "shall.index is missing")
+		// it lacks every requirement
+		c.addErr("index", "shall.index is missing", slices.Sorted(maps.Keys(c.reqDirs))...)
 		return
 	}
 	idxEntries, ierr := core.ParseIndex(idxBytes)
 	if ierr != nil {
-		c.addErr("index", ierr.Error())
+		var bad *core.IndexError
+		var ids []string
+		if errors.As(ierr, &bad) {
+			ids = bad.IDs
+		}
+		c.addErr("index", ierr.Error(), ids...)
 		return
 	}
 	seenIdx := map[string]bool{}

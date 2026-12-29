@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -490,32 +491,57 @@ type IndexEntry struct {
 	Head string
 }
 
-// ParseIndex parses shall.index strictly.
-// Ref: nvjhqkmtmzswrqnp
+// IndexError says why shall.index does not have the required form.
+type IndexError struct {
+	// IDs are the requirements of the lines concerned, sorted, if they can be told
+	// (sjhzhjyxtqsvsspk:a6c391b95c08a7b59e9841c34168d68fe5ff56e1b3b4846960113e736eba8377).
+	IDs []string
+	msg string
+}
+
+func (e *IndexError) Error() string {
+	return e.msg
+}
+
+// indexError names the requirements that start one of the lines.
+func indexError(lines []string, format string, args ...any) error {
+	e := &IndexError{msg: fmt.Sprintf(format, args...)}
+	for _, line := range lines {
+		if id, _, _ := strings.Cut(line, " "); IsValidReqID(id) {
+			e.IDs = append(e.IDs, id)
+		}
+	}
+	slices.Sort(e.IDs)
+	e.IDs = slices.Compact(e.IDs)
+	return e
+}
+
+// ParseIndex reads shall.index. A file that does not have the required form yields an IndexError.
 func ParseIndex(data []byte) ([]IndexEntry, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	if data[len(data)-1] != '\n' {
-		return nil, errors.New("shall.index does not end with LF")
+		return nil, indexError(lines[len(lines)-1:], "shall.index does not end with LF")
 	}
-	lines := strings.Split(string(data[:len(data)-1]), "\n")
 	entries := make([]IndexEntry, 0, len(lines))
 	prevID := ""
 	for i, line := range lines {
+		bad := lines[i : i+1]
 		parts := strings.Split(line, " ")
 		if len(parts) != 2 {
-			return nil, fmt.Errorf("shall.index line %d: invalid format", i+1)
+			return nil, indexError(bad, "shall.index line %d: invalid format", i+1)
 		}
 		id, head := parts[0], parts[1]
 		if !IsValidReqID(id) {
-			return nil, fmt.Errorf("shall.index line %d: invalid requirement ID %q", i+1, id)
+			return nil, indexError(bad, "shall.index line %d: invalid requirement ID %q", i+1, id)
 		}
 		if !IsValidHash(head) {
-			return nil, fmt.Errorf("shall.index line %d: invalid log head %q", i+1, head)
+			return nil, indexError(bad, "shall.index line %d: invalid log head %q", i+1, head)
 		}
 		if prevID != "" && id <= prevID {
-			return nil, fmt.Errorf("shall.index line %d: not strictly sorted (%s after %s)", i+1, id, prevID)
+			return nil, indexError(lines[i-1:i+1], "shall.index line %d: not strictly sorted (%s after %s)", i+1, id, prevID)
 		}
 		prevID = id
 		entries = append(entries, IndexEntry{ID: id, Head: head})

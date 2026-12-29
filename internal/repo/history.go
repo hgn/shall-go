@@ -268,23 +268,29 @@ func (ha *historyAnalyzer) evaluateCommit(node historyCommitNode) {
 	if reqErr {
 		hasErr = true
 	}
-	if ha.checkCommitIndex(rootMap, reqInfo) {
+	// the requirements that the errors of this commit concern
+	concerned := map[string]bool{}
+	for _, id := range cs.BadReqs {
+		concerned[id] = true
+	}
+	if ha.checkCommitIndex(rootMap, reqInfo, concerned) {
 		hasErr = true
 	}
-	if !hasErr && cfg != nil {
-		for _, cr := range reqInfo {
+	if cfg != nil {
+		for id, cr := range reqInfo {
 			if cr.req != nil && !reqMatchesConfig(cr.req, cfg) {
 				hasErr = true
-				break
+				concerned[id] = true
 			}
 		}
 	}
-	if !hasErr && ha.checkCommitLinks(cfg, reqObjs) {
+	if ha.checkCommitLinks(cfg, reqObjs, concerned) {
 		hasErr = true
 	}
-	if ha.checkCommitSnapshots(rootMap, reqInfo, inv) {
+	if ha.checkCommitSnapshots(rootMap, reqInfo, inv, concerned) {
 		hasErr = true
 	}
+	cs.BadReqs = sortedKeys(concerned)
 	if ha.checkCommitTerms(rootMap, cs, inv) {
 		hasErr = true
 	}
@@ -414,57 +420,89 @@ func (ha *historyAnalyzer) checkCommitRequirements(rootMap map[string]gitx.TreeE
 	return reqObjs, reqInfo, hasErr
 }
 
-func (ha *historyAnalyzer) checkCommitIndex(rootMap map[string]gitx.TreeEntry, reqInfo map[string]*cachedReqDir) bool {
+func (ha *historyAnalyzer) checkCommitIndex(rootMap map[string]gitx.TreeEntry, reqInfo map[string]*cachedReqDir, concerned map[string]bool) bool {
+	// a missing or unreadable index lacks every requirement
+	all := func() bool {
+		for id := range reqInfo {
+			concerned[id] = true
+		}
+		return true
+	}
 	idxEntry, ok := rootMap["shall.index"]
 	if !ok || idxEntry.IsDir {
-		return true
+		return all()
 	}
 	_, _, data, rerr := ha.batch.ReadObject(idxEntry.OID)
 	if rerr != nil {
-		return true
+		return all()
 	}
 	idxEntries, ierr := core.ParseIndex(data)
-	if ierr != nil || len(idxEntries) != len(reqInfo) {
+	if ierr != nil {
+		var bad *core.IndexError
+		if errors.As(ierr, &bad) {
+			for _, id := range bad.IDs {
+				concerned[id] = true
+			}
+		}
 		return true
 	}
+	hasErr := false
+	listed := map[string]bool{}
 	for _, ie := range idxEntries {
+		listed[ie.ID] = true
 		cr, exists := reqInfo[ie.ID]
 		if !exists || (cr.headID != "" && cr.headID != ie.Head) {
+			hasErr = true
+			concerned[ie.ID] = true
+		}
+	}
+	for id := range reqInfo {
+		if !listed[id] {
+			hasErr = true
+			concerned[id] = true
+		}
+	}
+	return hasErr
+}
+
+func (ha *historyAnalyzer) checkCommitLinks(cfg *core.Config, reqObjs map[string]*core.Requirement, concerned map[string]bool) bool {
+	var partnerIDs map[string]bool
+	if cfg != nil && len(cfg.Remotes) > 0 && ha.gitCommonDir != "" {
+		partnerIDs = loadPartnerIDsCached(cfg.Remotes, ha.gitCommonDir, ha.partnerIDCache)
+	}
+	hasErr := false
+	for id, req := range reqObjs {
+		if badLinks(req.Links, reqObjs, partnerIDs) {
+			hasErr = true
+			concerned[id] = true
+		}
+	}
+	for _, cycle := range findLinkCycles(reqObjs) {
+		hasErr = true
+		for _, id := range cycle {
+			concerned[id] = true
+		}
+	}
+	return hasErr
+}
+
+// badLinks reports whether links are not sorted, hold one twice or lead nowhere.
+func badLinks(links []core.Link, reqObjs map[string]*core.Requirement, partnerIDs map[string]bool) bool {
+	for i, l := range links {
+		if i > 0 {
+			prev := links[i-1]
+			if l == prev || l.Type < prev.Type || (l.Type == prev.Type && l.Target < prev.Target) {
+				return true
+			}
+		}
+		if _, local := reqObjs[l.Target]; !local && !partnerIDs[l.Target] {
 			return true
 		}
 	}
 	return false
 }
 
-func (ha *historyAnalyzer) checkCommitLinks(cfg *core.Config, reqObjs map[string]*core.Requirement) bool {
-	var partnerIDs map[string]bool
-	if cfg != nil && len(cfg.Remotes) > 0 && ha.gitCommonDir != "" {
-		partnerIDs = loadPartnerIDsCached(cfg.Remotes, ha.gitCommonDir, ha.partnerIDCache)
-	}
-	for _, req := range reqObjs {
-		seenL := map[core.Link]bool{}
-		for i, l := range req.Links {
-			if seenL[l] {
-				return true
-			}
-			seenL[l] = true
-			if i > 0 {
-				prev := req.Links[i-1]
-				if l.Type < prev.Type || (l.Type == prev.Type && l.Target < prev.Target) {
-					return true
-				}
-			}
-			if _, localOK := reqObjs[l.Target]; !localOK {
-				if partnerIDs == nil || !partnerIDs[l.Target] {
-					return true
-				}
-			}
-		}
-	}
-	return len(findLinkCycles(reqObjs)) > 0
-}
-
-func (ha *historyAnalyzer) checkCommitSnapshots(rootMap map[string]gitx.TreeEntry, reqInfo map[string]*cachedReqDir, inv *commitInventory) bool {
+func (ha *historyAnalyzer) checkCommitSnapshots(rootMap map[string]gitx.TreeEntry, reqInfo map[string]*cachedReqDir, inv *commitInventory, concerned map[string]bool) bool {
 	snapDirEntry, exists := rootMap["snapshots"]
 	if !exists {
 		return false
@@ -498,14 +536,13 @@ func (ha *historyAnalyzer) checkCommitSnapshots(rootMap map[string]gitx.TreeEntr
 		}
 		for _, ref := range csnap.refs {
 			cr, ok := reqInfo[ref.ID]
-			if !ok || cr.logVerByID == nil {
-				hasErr = true
-				break
+			if ok && cr.logVerByID != nil {
+				if v, ok := cr.logVerByID[ref.Head]; ok && v == ref.Version {
+					continue
+				}
 			}
-			if v, ok := cr.logVerByID[ref.Head]; !ok || v != ref.Version {
-				hasErr = true
-				break
-			}
+			hasErr = true
+			concerned[ref.ID] = true
 		}
 	}
 	return hasErr

@@ -35,6 +35,9 @@ type HistoryReport struct {
 	Order    []string // topological order (oldest to newest)
 	Errors   []Finding
 	Notices  []Finding
+
+	nearestSound map[string][]string
+	inventories  map[string]*commitInventory
 }
 
 // CheckHistory examines the history leading to HEAD.
@@ -122,8 +125,6 @@ type historyAnalyzer struct {
 	termCache      map[string]*cachedTermFile
 	partnerIDCache map[string]map[string]bool
 	hasShall       map[string]bool
-	nearestSound   map[string][]string
-	inventories    map[string]*commitInventory
 }
 
 func AnalyzeHistory(gitDir, gitCommonDir, headCommit string, baseCommits ...string) (*HistoryReport, error) {
@@ -131,6 +132,9 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit string, baseCommits ...stri
 		Head:     headCommit,
 		ByCommit: make(map[string]*CommitSoundness),
 		Shallow:  isShallowRepo(gitDir, gitCommonDir),
+
+		nearestSound: map[string][]string{},
+		inventories:  map[string]*commitInventory{},
 	}
 
 	nodes, inScope, err := collectHistoryNodes(gitDir, headCommit, baseCommits)
@@ -159,8 +163,6 @@ func AnalyzeHistory(gitDir, gitCommonDir, headCommit string, baseCommits ...stri
 		termCache:      map[string]*cachedTermFile{},
 		partnerIDCache: map[string]map[string]bool{},
 		hasShall:       map[string]bool{},
-		nearestSound:   map[string][]string{},
-		inventories:    map[string]*commitInventory{},
 	}
 
 	for _, node := range nodes {
@@ -245,7 +247,7 @@ func (ha *historyAnalyzer) evaluateCommit(node historyCommitNode) {
 	ha.hasShall[c] = true
 
 	nsList := ha.collectNearestSoundAncestors(node.parents)
-	ha.nearestSound[c] = nsList
+	ha.rep.nearestSound[c] = nsList
 
 	hasErr := ha.checkCommitGitattributes(rootMap)
 
@@ -303,9 +305,9 @@ func (ha *historyAnalyzer) evaluateCommit(node historyCommitNode) {
 	}
 
 	cs.HasBlockingErrs = hasErr
-	ha.inventories[c] = inv
+	ha.rep.inventories[c] = inv
 
-	ha.checkCommitMonotonicity(cs, nsList, inv)
+	ha.rep.checkMonotonicity(cs, nsList, inv)
 	if !cs.HasBlockingErrs && len(cs.MissingReqs) == 0 && len(cs.MissingEntries) == 0 && len(cs.MissingSnaps) == 0 && len(cs.MissingTerms) == 0 {
 		cs.Sound = true
 	}
@@ -320,7 +322,7 @@ func (ha *historyAnalyzer) collectNearestSoundAncestors(parents []string) []stri
 		if pcs := ha.rep.ByCommit[p]; pcs != nil && pcs.Sound {
 			nsSet[p] = true
 		} else {
-			for _, anc := range ha.nearestSound[p] {
+			for _, anc := range ha.rep.nearestSound[p] {
 				nsSet[anc] = true
 			}
 		}
@@ -654,14 +656,15 @@ func recordHistoryTermClaim(termName, key string, activeClaimOwners map[string][
 	return true
 }
 
-func (ha *historyAnalyzer) checkCommitMonotonicity(cs *CommitSoundness, nsList []string, inv *commitInventory) {
+// checkMonotonicity records in cs what inv lacks of the sound commits in nsList.
+func (rep *HistoryReport) checkMonotonicity(cs *CommitSoundness, nsList []string, inv *commitInventory) {
 	missingReqSet := map[string]bool{}
 	missingEntrySet := map[string]map[string]bool{}
 	missingSnapSet := map[string]bool{}
 	missingTermSet := map[string]bool{}
 
 	for _, anc := range nsList {
-		ancInv := ha.inventories[anc]
+		ancInv := rep.inventories[anc]
 		if ancInv == nil {
 			continue
 		}
@@ -773,35 +776,56 @@ func buildHistoryFindings(rep *HistoryReport, headCommit string) {
 	}
 }
 
-func buildUnsoundHeadFinding(headCS *CommitSoundness) *Finding {
+// MissingAfterRestore says what a new commit on top of Head would lack if it brought back the
+// Shall files of target, or "" if it would be sound. It is the rule of CheckHistory
+// (ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0), target
+// has to be a sound commit of the report.
+func (rep *HistoryReport) MissingAfterRestore(target string) string {
+	before := rep.nearestSound[rep.Head]
+	if cs := rep.ByCommit[rep.Head]; cs != nil && cs.Sound {
+		before = []string{rep.Head}
+	}
+	cs := &CommitSoundness{MissingEntries: map[string][]string{}}
+	rep.checkMonotonicity(cs, before, rep.inventories[target])
+	text, _ := describeMissing(cs)
+	return text
+}
+
+// describeMissing puts what a commit lacks into words and collects the requirements concerned.
+func describeMissing(cs *CommitSoundness) (string, map[string]bool) {
 	var parts []string
 	idSet := map[string]bool{}
-	if len(headCS.MissingReqs) > 0 {
-		parts = append(parts, fmt.Sprintf("missing requirements: %s", strings.Join(formatReqIDs(headCS.MissingReqs), ", ")))
-		for _, id := range headCS.MissingReqs {
+	if len(cs.MissingReqs) > 0 {
+		parts = append(parts, fmt.Sprintf("missing requirements: %s", strings.Join(formatReqIDs(cs.MissingReqs), ", ")))
+		for _, id := range cs.MissingReqs {
 			idSet[id] = true
 		}
 	}
-	if len(headCS.MissingEntries) > 0 {
-		rids := make([]string, 0, len(headCS.MissingEntries))
-		for id := range headCS.MissingEntries {
+	if len(cs.MissingEntries) > 0 {
+		rids := make([]string, 0, len(cs.MissingEntries))
+		for id := range cs.MissingEntries {
 			rids = append(rids, id)
 			idSet[id] = true
 		}
 		sort.Strings(rids)
 		eParts := make([]string, 0, len(rids))
 		for _, id := range rids {
-			eParts = append(eParts, fmt.Sprintf("%s (%s)", core.FormatReqID(id), strings.Join(headCS.MissingEntries[id], ", ")))
+			eParts = append(eParts, fmt.Sprintf("%s (%s)", core.FormatReqID(id), strings.Join(cs.MissingEntries[id], ", ")))
 		}
 		parts = append(parts, fmt.Sprintf("missing log entries: %s", strings.Join(eParts, "; ")))
 	}
-	if len(headCS.MissingSnaps) > 0 {
-		parts = append(parts, fmt.Sprintf("missing snapshots: %s", strings.Join(headCS.MissingSnaps, ", ")))
+	if len(cs.MissingSnaps) > 0 {
+		parts = append(parts, fmt.Sprintf("missing snapshots: %s", strings.Join(cs.MissingSnaps, ", ")))
 	}
-	if len(headCS.MissingTerms) > 0 {
-		parts = append(parts, fmt.Sprintf("missing terms or term log entries: %s", strings.Join(headCS.MissingTerms, ", ")))
+	if len(cs.MissingTerms) > 0 {
+		parts = append(parts, fmt.Sprintf("missing terms or term log entries: %s", strings.Join(cs.MissingTerms, ", ")))
 	}
-	if len(parts) == 0 {
+	return strings.Join(parts, "; "), idSet
+}
+
+func buildUnsoundHeadFinding(headCS *CommitSoundness) *Finding {
+	text, idSet := describeMissing(headCS)
+	if text == "" {
 		return nil
 	}
 	ids := sortedKeys(idSet)
@@ -810,7 +834,7 @@ func buildUnsoundHeadFinding(headCS *CommitSoundness) *Finding {
 	}
 	return &Finding{
 		Code:    "history",
-		Message: fmt.Sprintf("current commit is not sound: %s", strings.Join(parts, "; ")),
+		Message: "current commit is not sound: " + text,
 		IDs:     ids,
 		Terms:   headCS.MissingTerms,
 	}

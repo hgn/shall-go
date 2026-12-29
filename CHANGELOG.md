@@ -3,6 +3,13 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
+## 0.1.3
+
+**Fixed**
+
+- `shall recover --history` fails if terms of a merged branch would still be missing. Before, it
+  reported success and left a history that `shall check --history` refuses.
+
 ## 0.1.2
 
 **Fixed**

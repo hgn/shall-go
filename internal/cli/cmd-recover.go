@@ -149,8 +149,9 @@ func findRecoverTargetCommit(top, common, head string, checkHistory bool) (strin
 		return "", nil, errors.New("no valid commit found to recover to")
 	}
 	if checkHistory && targetCommit != head {
-		if err := verifyRecoverySoundness(top, common, targetCommit, histRep); err != nil {
-			return "", nil, err
+		if missing := histRep.MissingAfterRestore(targetCommit); missing != "" {
+			return "", nil, fmt.Errorf("restoring %s would still not be sound: %s",
+				Shorten(targetCommit, 8), missing)
 		}
 	}
 	return targetCommit, takenBack, nil
@@ -245,59 +246,6 @@ func restoreShallFilesFromCommit(top, targetCommit string) error {
 		if lsOut, err := gitx.Run(top, nil, "--no-replace-objects", "ls-tree", targetCommit, sp); err == nil && strings.TrimSpace(lsOut) != "" {
 			if _, err := gitx.Run(top, nil, "--no-replace-objects", "checkout", targetCommit, "--", sp); err != nil {
 				return err
-			}
-		}
-	}
-	return nil
-}
-
-func verifyRecoverySoundness(gitDir, gitCommonDir, targetCommit string, rep *repo.HistoryReport) error {
-	// Collect all sound commits in history that have no sound descendant (i.e. nearest sound commits to HEAD)
-	targetRepo, err := repo.OpenAtCommit(gitDir, targetCommit, gitCommonDir)
-	if err != nil {
-		return err
-	}
-	targetEntries := map[string]map[string]bool{}
-	for id, lr := range targetRepo.Reqs {
-		m := map[string]bool{}
-		for _, e := range lr.Log {
-			m[e.ID] = true
-		}
-		targetEntries[id] = m
-	}
-	targetSnaps := map[string]bool{}
-	for _, s := range targetRepo.Snapshots {
-		targetSnaps[s.Meta.ID] = true
-	}
-
-	// Check every sound commit in rep: if it is NOT an ancestor of targetCommit, its entries/snaps
-	// might be missing from targetCommit!
-	for _, c := range rep.Order {
-		cs := rep.ByCommit[c]
-		if cs == nil || !cs.Sound || c == targetCommit {
-			continue
-		}
-		if gitx.IsAncestor(gitDir, c, targetCommit) {
-			continue
-		}
-		cr, oerr := repo.OpenAtCommit(gitDir, c, gitCommonDir)
-		if oerr != nil {
-			continue
-		}
-		for id, lr := range cr.Reqs {
-			te, ok := targetEntries[id]
-			if !ok {
-				return fmt.Errorf("restoring %s would still not be sound: missing requirement %s from sound commit %s", Shorten(targetCommit, 8), core.FormatReqID(id), Shorten(c, 8))
-			}
-			for _, e := range lr.Log {
-				if !te[e.ID] {
-					return fmt.Errorf("restoring %s would still not be sound: missing log entry %s for %s", Shorten(targetCommit, 8), Shorten(e.ID, 8), core.FormatReqID(id))
-				}
-			}
-		}
-		for _, s := range cr.Snapshots {
-			if !targetSnaps[s.Meta.ID] {
-				return fmt.Errorf("restoring %s would still not be sound: missing snapshot %s", Shorten(targetCommit, 8), s.Meta.Name)
 			}
 		}
 	}

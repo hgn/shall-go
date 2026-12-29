@@ -16,7 +16,7 @@ COVERED := go build -trimpath -cover -covermode=atomic -coverpkg=./... -o bin/co
 
 .DELETE_ON_ERROR:
 .PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases scenarios \
-	coverage fuzz anchors snapshot clean distclean
+	coverage fuzz anchors coverage.md snapshot clean distclean
 
 all: build
 
@@ -32,7 +32,8 @@ help:
 	@echo "scenarios  the stories of shall-tests with several people, SEEDS=1-20 for more"
 	@echo "coverage   of the last cover, and of cases and scenarios run with MEASURE=1"
 	@echo "fuzz       parsers with random input, FUZZTIME=5m for longer"
-	@echo "anchors    every requirement named in the code is still current"
+	@echo "anchors    every requirement named in the code is still current, and so is coverage.md"
+	@echo "coverage.md  which test names which requirement"
 	@echo "snapshot   build all release archives into dist/ without releasing"
 	@echo "clean      remove what was built"
 
@@ -51,6 +52,7 @@ lint:
 	$(GOLANGCI_LINT) run ./...
 	$(ACTIONLINT)
 	scripts/test-coverage.py
+	scripts/test-requirements.py
 	$(GORELEASER) check
 
 platforms: $(PLATFORMS)
@@ -96,6 +98,10 @@ fuzz:
 anchors: build
 	git grep -hoE '[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}' -- cmd internal '*.md' | sort -u | \
 		(cd requirements && ../bin/shall outdated -)
+	scripts/requirements.py bin/shall --check
+
+coverage.md: build
+	scripts/requirements.py bin/shall
 
 snapshot:
 	$(GORELEASER) release --snapshot --clean

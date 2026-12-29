@@ -7,12 +7,12 @@ what all scenarios share. Reasons for requirements without a test are in
 
 | | Requirements |
 |---|---:|
-| Active requirements | 573 |
+| Active requirements | 575 |
 | Named by a Go test | 554 |
 | Named by a shared case | 495 |
 | Named by a scenario | 98 |
 | Named by any of them | 554 |
-| Not tested, with a reason | 19 |
+| Not tested, with a reason | 21 |
 | Without a test and a reason | 0 |
 
 ## attachments
@@ -681,9 +681,11 @@ what all scenarios share. Reasons for requirements without a test are in
 | Requirement | Text | Go tests | Cases | Scenarios |
 |---|---|---|---|---|
 | `req-gjkgyypx` | In a repository with 1000 requirements, shall list, shall show and shall... | TestPerf1000Requirements0230ee6d |  |  |
+| `req-hmqqwszn` | New entries in the files, new commands, new options and new keys in the JSON... | not tested: about later versions of the standard, 0.1 is the first one |  |  |
 | `req-jssmwtnh` | A later version of the standard says how to read repositories and snapshots... | not tested: about later versions of the standard, 0.1 is the first one |  |  |
 | `req-khqpkxzr` | Shall manages requirements, the relations between them and the terms they... | TestGlossaryTermsCRUDPartnersAndPrime |  |  |
 | `req-krqpszjm` | The Shall repository is the only source for what has to hold. Other... | not tested: about how people and agents work, not about the program |  |  |
+| `req-kzsypjzv` | The standard follows Semantic Versioning. From version 1.0 on, only a new... | not tested: about how the standard changes, not about the program |  |  |
 | `req-nkzyqmhz` | Shall files are shall.toml, shall.index, .gitattributes, and everything in... | TestGlossaryTermsCRUDPartnersAndPrime | write/shall-files |  |
 | `req-nzhhzhtx` | Shall can be used and implemented by anyone, without depending on a vendor... | not tested: a goal, the requirements that refine it are tested |  |  |
 | `req-pkvvppmz` | Shall does not record whether a requirement is implemented or tested. | not tested: says what the format leaves out |  |  |

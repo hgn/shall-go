@@ -169,7 +169,8 @@ jobs:
       - name: Count the requirements that a shared case names
         run: |
           make build
-          line=$(tests/run.py --coverage bin/shall | head -1)
+          # the count is on stderr, the list of the others on stdout
+          line=$(tests/run.py --coverage bin/shall 2>&1 >/dev/null | head -1)
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -n --arg n "$(echo "$line" | cut -d' ' -f1)/$(echo "$line" | cut -d' ' -f3)" \
             '{schemaVersion: 1, label: "requirements tested", message: $n, color: "blue"}' \

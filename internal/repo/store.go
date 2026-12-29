@@ -179,7 +179,7 @@ func (s *GitTreeStore) preloadBlobs() {
 		return
 	}
 	s.blobsLoaded = true
-	if len(s.files) == 0 || len(s.files) > 200 {
+	if len(s.files) == 0 {
 		return
 	}
 	const maxPreloadSize = 256 * 1024

@@ -570,7 +570,7 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) 
 		}
 	}
 
-	if err := fastForward(top, gitCommonDir, newHead); err != nil {
+	if err := fastForward(top, newHead); err != nil {
 		return "", nil, nil, err
 	}
 	after, err = Open(top)
@@ -581,8 +581,8 @@ func ExecuteMerge(top, gitCommonDir string, plan *MergePlan, opts MergeOptions) 
 }
 
 // fastForward moves the current branch and the files to commit, which was checked before.
-func fastForward(top, gitCommonDir, commit string) error {
-	lock, err := AcquireFileLock(gitCommonDir)
+func fastForward(top, commit string) error {
+	lock, err := AcquireFileLock(top, true)
 	if err != nil {
 		return err
 	}
@@ -616,7 +616,7 @@ func executeFastForwardMerge(top, gitCommonDir string, plan *MergePlan) (string,
 			Findings: hRep.Errors,
 		}
 	}
-	if err := fastForward(top, gitCommonDir, plan.TheirsCommit); err != nil {
+	if err := fastForward(top, plan.TheirsCommit); err != nil {
 		return "", nil, nil, err
 	}
 	after, err := Open(top)

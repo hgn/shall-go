@@ -30,7 +30,7 @@ type WriteTx struct {
 // kept out from here until Commit or Rollback. Signals are deferred until Close.
 func (tx *WriteTx) beginChange() error {
 	if tx.fileLock == nil {
-		lock, err := AcquireFileLock(tx.Repo.GitCommonDir)
+		lock, err := AcquireFileLock(tx.Repo.Root, true)
 		if err != nil {
 			return err
 		}

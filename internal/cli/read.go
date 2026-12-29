@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"time"
 
 	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/hgn/shall-go/internal/repo"
@@ -20,19 +21,35 @@ func (h *heldOutput) Unwrap() io.Writer {
 	return h.to
 }
 
+// headPatience is how long a reader waits for the files before it reads HEAD instead.
+const headPatience = time.Second
+
 // openToRead opens the repository for a command that only reads. No write command changes its
 // files until finishReading, so that everything the command reads belongs to one state
-// (jzxtntzgyghnssmh:9e675959892781c1796abb0255d5f09ef6954d5b6fd96d3b0027153e10872310).
+// (jzxtntzgyghnssmh:9e675959892781c1796abb0255d5f09ef6954d5b6fd96d3b0027153e10872310). If a write
+// command takes long, the state before its change is read from HEAD: it refuses uncommitted
+// Shall files, so they were the same.
 func (a *App) openToRead() (*repo.Repository, error) {
 	// outside of a repository there is nothing to lock, and Open says what is wrong
-	if _, common, err := gitx.FindRepoRoot(a.WorkDir); err == nil {
-		a.lockToRead(common)
+	top, common, err := gitx.FindRepoRoot(a.WorkDir)
+	if err != nil {
+		return repo.Open(a.WorkDir)
 	}
-	return repo.Open(a.WorkDir)
+	lock, readHead := repo.ReadLockOrHead(top, headPatience)
+	a.hold(lock)
+	if !readHead {
+		return repo.Open(a.WorkDir)
+	}
+	head, err := gitx.HeadCommit(top)
+	if err != nil {
+		return nil, err
+	}
+	return repo.OpenAtCommit(top, head, common)
 }
 
-func (a *App) lockToRead(gitCommonDir string) {
-	a.reading = repo.AcquireReadLock(gitCommonDir)
+// hold keeps the lock and what is printed until finishReading.
+func (a *App) hold(lock *repo.Lock) {
+	a.reading = lock
 	a.output = &heldOutput{to: a.Stdout}
 	a.Stdout = a.output
 }

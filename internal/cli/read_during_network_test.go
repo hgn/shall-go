@@ -152,7 +152,7 @@ func TestWhatChangesFilesWaitsForReaders(t *testing.T) {
 		{"plumbing", "branch", "main"},
 		{"plumbing", "merge", "old"}, // a merge commit
 	} {
-		lock := repo.AcquireReadLock(gitCommonDir(t, dir))
+		lock := repo.AcquireReadLock(dir)
 		done := reading(t, dir, io.Discard, args...)
 		select {
 		case code := <-done:
@@ -167,7 +167,7 @@ func TestWhatChangesFilesWaitsForReaders(t *testing.T) {
 	}
 
 	mustWriteFile(t, filepath.Join(dir, "shall.index"), []byte("broken\n"), 0o644)
-	lock := repo.AcquireReadLock(gitCommonDir(t, dir))
+	lock := repo.AcquireReadLock(dir)
 	done := reading(t, dir, io.Discard, "recover", "--discard")
 	select {
 	case code := <-done:

@@ -40,9 +40,16 @@ type HistoryReport struct {
 // CheckHistory examines the history leading to HEAD.
 // Ref: ghqmxxmvvmjwxgxq:9ca41b91703a79c91c88209c0acde78422d7995251ca80d3a28ddc47b86f74c0, gsknkjsjnxvrjvzm:c8d071339e00c3201dcf4884bd1e48ebf5274644e39b727b8b943226f9b5c9cb, gyxtyqzktgjyhqkn:14ed949984147bf38e5b8382c6cb6db64918d111f6986b12acc109728b73b7f4, mtxmnwqpnpjjnsmv:8697b62f77ebc53636ec96c6c074dba7accb31b88bcec620f08db3bf2e8e84a1, mypsknppsytrrmkn:151c2810adaa5cd7b96d088b7e1d6ed095ee71e5195c937669bc2773d2bd97b4, nyvjwhxxthrrrvhg:7c6251d7db4ef55b2f1e2009c7ecf80baccc8f9ba8344dd82dd561ad0ae2837b, qptswzsmjnrmyvtr:a908c56830732e487f3e8dd9eafac6b254e162a134daf043e240fc968cf7fe7e, wrgjvpmpjmmjthtw:b7ad2c99d7a9ebc4cb59e625dce1dc92d727ce88e4411264eddc5073c9c56903
 func (r *Repository) CheckHistory() (*CheckResult, error) {
-	head, err := gitx.HeadCommit(r.Root)
-	if err != nil {
-		return nil, err
+	// the history of the state that was loaded, HEAD may have moved on since
+	var head string
+	if s, ok := r.Store.(*GitTreeStore); ok {
+		head = s.Commit
+	} else {
+		h, err := gitx.HeadCommit(r.Root)
+		if err != nil {
+			return nil, err
+		}
+		head = h
 	}
 	rep, err := AnalyzeHistory(r.Root, r.GitCommonDir, head, "")
 	if err != nil {

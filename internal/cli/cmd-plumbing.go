@@ -98,7 +98,7 @@ func (a *App) cmdPlumbingBranch(args []string) (int, error) {
 			args = []string{"worktree", "add", "-b", name, dir}
 		}
 	}
-	lock, err := repo.AcquireFileLock(tx.Repo.GitCommonDir)
+	lock, err := repo.AcquireFileLock(tx.Repo.Root, true)
 	if err != nil {
 		return 2, err
 	}

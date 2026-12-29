@@ -39,7 +39,8 @@ func (a *App) cmdRecover(args []string) (int, error) {
 
 	if p.Bools["dry-run"] {
 		// it only shows something, so it reads like any other command that does
-		a.lockToRead(common)
+		// uncommitted files are what it shows, so HEAD cannot stand in for them
+		a.hold(repo.AcquireReadLock(top))
 	} else {
 		lock, err := repo.AcquireLock(common)
 		if err != nil {
@@ -77,7 +78,7 @@ func (a *App) cmdRecover(args []string) (int, error) {
 		}
 	}
 
-	files, err := repo.AcquireFileLock(common)
+	files, err := repo.AcquireFileLock(top, len(discarded) == 0)
 	if err != nil {
 		return 2, err
 	}

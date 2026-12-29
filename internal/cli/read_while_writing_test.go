@@ -49,13 +49,12 @@ func gitCommonDir(t *testing.T, dir string) string {
 func TestReadersWaitForTheWriter(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	common := gitCommonDir(t, dir)
 	for _, args := range [][]string{
 		{"list"}, {"check"}, {"group"}, {"label"}, {"field"}, {"term"}, {"snapshot"},
 		{"remote"}, {"graph"}, {"prime"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
-			lock, err := repo.AcquireFileLock(common)
+			lock, err := repo.AcquireFileLock(dir, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,16 +75,16 @@ func TestReadersWaitForTheWriter(t *testing.T) {
 
 // writeHook is a writer that the output of a reader starts, as a slow pipe would let it.
 type writeHook struct {
-	common string
-	once   sync.Once
-	err    error
+	dir  string
+	once sync.Once
+	err  error
 }
 
 func (w *writeHook) Write(p []byte) (int, error) {
 	w.once.Do(func() {
 		locked := make(chan error, 1)
 		go func() {
-			lock, err := repo.AcquireFileLock(w.common)
+			lock, err := repo.AcquireFileLock(w.dir, false)
 			lock.Release()
 			locked <- err
 		}()
@@ -105,7 +104,7 @@ func TestReadersPrintWithoutTheLock(t *testing.T) {
 	dir := initTestRepo(t)
 	mustCLI(t, dir, "new", "--text", "one", "-m", "m")
 	for _, cmd := range []string{"list", "check", "prime"} {
-		out := &writeHook{common: gitCommonDir(t, dir)}
+		out := &writeHook{dir: dir}
 		app := &App{WorkDir: dir, Stdin: strings.NewReader(""), Stdout: out, Stderr: io.Discard}
 		// prime writes its fixed text before it looks at the repository
 		if code := app.Run([]string{cmd}); code != 0 || out.err != nil {
@@ -119,7 +118,6 @@ func TestReadersPrintWithoutTheLock(t *testing.T) {
 func TestReadersDoNotStarveWriters(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	common := gitCommonDir(t, dir)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 8 {
@@ -130,7 +128,7 @@ func TestReadersDoNotStarveWriters(t *testing.T) {
 					return
 				default:
 				}
-				lock := repo.AcquireReadLock(common)
+				lock := repo.AcquireReadLock(dir)
 				time.Sleep(2 * time.Millisecond)
 				lock.Release()
 			}
@@ -141,7 +139,7 @@ func TestReadersDoNotStarveWriters(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		for range 20 {
-			lock, err := repo.AcquireFileLock(common)
+			lock, err := repo.AcquireFileLock(dir, false)
 			if err != nil {
 				done <- 1
 				return
@@ -167,7 +165,7 @@ func TestReadersWorkWithoutWriteAccess(t *testing.T) {
 			dir := initTestRepo(t)
 			git := filepath.Join(dir, ".git")
 			if !lockExists {
-				for _, f := range []string{"shall.files", "shall.gate"} {
+				for _, f := range []string{"shall.files", "shall.gate", "shall.head"} {
 					if err := os.Remove(filepath.Join(git, f)); err != nil && !os.IsNotExist(err) {
 						t.Fatal(err)
 					}
@@ -213,7 +211,7 @@ func TestReadingInsideAWriteCommandDoesNotWait(t *testing.T) {
 	}
 
 	t.Setenv("SHALL_LOCK_HELD", string(held))
-	lock, err := repo.AcquireFileLock(common)
+	lock, err := repo.AcquireFileLock(dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}

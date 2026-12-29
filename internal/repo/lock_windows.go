@@ -3,6 +3,7 @@
 package repo
 
 import (
+	"errors"
 	"os"
 	"syscall"
 	"unsafe"
@@ -14,13 +15,20 @@ var (
 	procUnlockFileEx = modkernel32.NewProc("UnlockFileEx")
 )
 
-const lockfileExclusiveLock = 0x00000002
+const (
+	lockfileFailImmediately = 0x00000001
+	lockfileExclusiveLock   = 0x00000002
+	errorLockViolation      = syscall.Errno(33)
+)
 
-func lockFile(f *os.File, exclusive bool) error {
+func lockFile(f *os.File, exclusive, wait bool) error {
 	var ol syscall.Overlapped
 	var flags uintptr
 	if exclusive {
 		flags = lockfileExclusiveLock
+	}
+	if !wait {
+		flags |= lockfileFailImmediately
 	}
 	r1, _, err := procLockFileEx.Call(
 		f.Fd(),
@@ -49,4 +57,9 @@ func unlockFile(f *os.File) error {
 		return err
 	}
 	return nil
+}
+
+// isBusy reports whether lockFile without wait failed because somebody holds the lock.
+func isBusy(err error) bool {
+	return errors.Is(err, errorLockViolation)
 }

@@ -81,7 +81,7 @@ func (a *App) cmdInit(args []string) (int, error) {
 		return st.cleanup(gitx.ErrInterrupted)
 	}
 	// readers wait until the first commit is there
-	if st.files, err = repo.AcquireFileLock(st.common); err != nil {
+	if st.files, err = repo.AcquireFileLock(st.top, false); err != nil {
 		return st.cleanup(fmt.Errorf("acquire lock: %w", err))
 	}
 	defer st.files.Release()

@@ -108,6 +108,20 @@ func FindRepoRoot(dir string) (topLevel string, gitCommonDir string, err error) 
 	return top, common, nil
 }
 
+// GitDir returns the Git directory of a worktree, which every worktree has for itself.
+func GitDir(workTree string) (string, error) {
+	// the usual case does not need to ask Git
+	dotGit := filepath.Join(workTree, ".git")
+	if fi, err := os.Stat(dotGit); err == nil && fi.IsDir() {
+		return dotGit, nil
+	}
+	out, err := Run(workTree, nil, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(strings.TrimRight(out, "\r\n")), nil
+}
+
 // ObjectFormat returns "sha1" or "sha256" for the repository.
 func ObjectFormat(dir string) (string, error) {
 	out, err := Run(dir, nil, "rev-parse", "--show-object-format")

@@ -9,10 +9,14 @@ GORELEASER := go run github.com/goreleaser/goreleaser/v2@v2.20.7
 PLATFORMS := linux/amd64 linux/arm64 darwin/arm64 windows/amd64
 JOBS ?= 4
 SEEDS ?= 1-5
+FUZZTIME ?= 20s
+# where the runs leave what they covered, and how the program is built for that
+COVER := $(CURDIR)/bin/cover
+COVERED := go build -trimpath -cover -covermode=atomic -coverpkg=./... -o bin/covered/ ./cmd/shall
 
 .DELETE_ON_ERROR:
-.PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases scenarios anchors \
-	snapshot clean distclean
+.PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases scenarios \
+	coverage fuzz anchors snapshot clean distclean
 
 all: build
 
@@ -23,9 +27,11 @@ help:
 	@echo "platforms  compile and vet for every system that gets a release"
 	@echo "vuln       known vulnerabilities in the code that is used"
 	@echo "test       unit tests"
-	@echo "cover      unit tests with race detector, coverage must not fall"
+	@echo "cover      unit tests with race detector"
 	@echo "cases      the shared cases of shall-tests"
 	@echo "scenarios  the stories of shall-tests with several people, SEEDS=1-20 for more"
+	@echo "coverage   of the last cover, and of cases and scenarios run with MEASURE=1"
+	@echo "fuzz       parsers with random input, FUZZTIME=5m for longer"
 	@echo "anchors    every requirement named in the code is still current"
 	@echo "snapshot   build all release archives into dist/ without releasing"
 	@echo "clean      remove what was built"
@@ -33,7 +39,9 @@ help:
 build:
 	go build -trimpath -o bin/ ./cmd/shall
 
+check: MEASURE = 1
 check: lint platforms vuln cover cases scenarios anchors
+	$(MAKE) coverage
 
 lint:
 	@test -z "$$(gofmt -l cmd internal)" || { gofmt -d cmd internal; exit 1; }
@@ -42,6 +50,7 @@ lint:
 	go vet ./...
 	$(GOLANGCI_LINT) run ./...
 	$(ACTIONLINT)
+	scripts/test-coverage.py
 	$(GORELEASER) check
 
 platforms: $(PLATFORMS)
@@ -57,16 +66,32 @@ test:
 	go test -timeout 25m ./...
 
 cover:
-	mkdir -p bin
-	go test -race -coverpkg=./... -coverprofile=bin/coverage.out ./...
-	@go tool cover -func=bin/coverage.out | awk -v min="$$(cat .coverage-min)" '/^total:/ { \
-		sub("%", "", $$3); print "coverage " $$3 " %, at least " min " %"; exit $$3 + 0 < min + 0 }'
+	rm -rf $(COVER)/go
+	mkdir -p $(COVER)/go
+	go test -race -covermode=atomic -coverpkg=./... ./... -args -test.gocoverdir=$(COVER)/go
+
+# With MEASURE=1 the shared tests run a program that records what they cover.
+TRIED = $(if $(MEASURE),bin/covered/shall,bin/shall)
+measured = $(if $(MEASURE),set -e; rm -rf $(COVER)/$(1); mkdir -p $(COVER)/$(1); $(COVERED); \
+	export GOCOVERDIR=$(COVER)/$(1);)
 
 cases: build
-	tests/run.py -j $(JOBS) bin/shall
+	$(call measured,cases) tests/run.py -j $(JOBS) $(TRIED)
 
 scenarios: build
-	tests/run-scenarios.py -j $(JOBS) --seeds $(SEEDS) bin/shall
+	$(call measured,scenarios) tests/run-scenarios.py -j $(JOBS) --seeds $(SEEDS) $(TRIED)
+
+# Go tests, cases and scenarios together, REPORT can name a base to compare with
+coverage:
+	go tool covdata textfmt -i=$$(ls -d $(COVER)/* | paste -sd,) -o bin/coverage.out
+	scripts/coverage.py bin/coverage.out --min .coverage-min $(REPORT)
+
+# Go fuzzes one target at a time
+fuzz:
+	git grep -oE 'func Fuzz[A-Za-z]+' -- '*_test.go' | sed 's|/[^/]*:func | |' | \
+		while read -r dir name; do \
+			go test ./$$dir -run '^$$' -fuzz "^$$name$$" -fuzztime $(FUZZTIME) || exit 1; \
+		done
 
 anchors: build
 	git grep -hoE '[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}' -- cmd internal '*.md' | sort -u | \

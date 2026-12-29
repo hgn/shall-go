@@ -1,0 +1,46 @@
+name: Badges
+
+# Keep the numbers of every green push to main in the branch badges, which only holds them. This is
+# a workflow of its own, since nothing in the CI may write to the repository.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: badges
+
+jobs:
+  badges:
+    # a pull request can come from a branch called main in another repository
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: badges
+          path: badges
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Add the numbers to the branch
+        env:
+          TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          url="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY"
+          git clone -q --depth 1 --branch badges "$url" kept || git init -q -b badges kept
+          cp badges/* kept/
+          cd kept
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git diff --cached --quiet || git commit -q -m "badges: numbers of ${SOURCE:0:12}"
+          git push -q "$url" badges

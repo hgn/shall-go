@@ -25,11 +25,7 @@ archives:
 checksum:
   name_template: checksums.txt
 
-changelog:
-  sort: asc
-  filters:
-    exclude: ["^tests?:", "^chore:", "^ci:", "^Merge "]
-
+# The text comes from CHANGELOG.md, see .github/workflows/release.yml.
 release:
   # published by the workflow after every archive was tried on its system
   draft: true

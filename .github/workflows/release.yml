@@ -1,6 +1,6 @@
 name: Release
 
-# git tag -s v1.2.3 && git push origin v1.2.3
+# Write the section 1.2.3 of CHANGELOG.md, then: git tag -a v1.2.3 && git push origin v1.2.3
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -13,7 +13,17 @@ permissions:
   contents: read
 
 jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/release-notes.sh "$GITHUB_REF_NAME"
+
   ci:
+    needs: notes
     uses: ./.github/workflows/ci.yml
 
   draft:
@@ -36,10 +46,11 @@ jobs:
           go-version-file: go.mod
           # a cache written by another run must not get into a release
           cache: false
+      - run: scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.7
-          args: release --clean
+          args: release --clean --release-notes=${{ runner.temp }}/notes.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Attest where the archives come from

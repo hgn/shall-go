@@ -1,0 +1,41 @@
+# Changes
+
+What users notice. Everything else is in the history of the repository. The section of a version
+becomes the text of its release.
+
+## 0.1.2
+
+**Fixed**
+
+- A merge keeps the lines that both sides added to `.gitattributes`. Before, those of the other
+  side were lost.
+- `shall list`, `shall show` and `shall check` no longer wait while a commit hook is slow or Git
+  asks for a passphrase in the same directory.
+- An error about the order of `shall.index` and the notice about a repaired history name the
+  requirements they are about, so `shall list` and `shall show` report them as well.
+- If the log of a requirement cannot be read, the output says that it was left out.
+- `shall plumbing fetch` also reports a commit of a partner that only a snapshot names and that
+  cannot be fetched.
+
+## 0.1.1
+
+**Fixed**
+
+- `shall sync` starts over as often as necessary if others send their changes at the same moment.
+  Before, most of them got an error.
+- Nothing can be written while no branch is checked out, as it is usual in a Git submodule. Before,
+  such a change could disappear with the next `git submodule update`.
+- Commands that only read never see a change that is half written, and do not wait for the network.
+- Branches that were merged in both directions no longer report conflicts where only one side
+  changed something.
+- After a merge, a snapshot no longer shows versions that did not belong to it.
+- `shall sync --theirs` works if only your own side has a value for a custom field with a default.
+- IDs inside of messages start with `req-`, too.
+
+**Changed**
+
+- `shall plumbing fetch` fails and names the partner if a partner stays incomplete.
+
+## 0.1.0
+
+The first release, for Linux (x86 and ARM), macOS (ARM) and Windows (x86).

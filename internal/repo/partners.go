@@ -200,3 +200,35 @@ func IncompletePartners(r *Repository, unreachable map[string]bool) []string {
 	}
 	return faults
 }
+
+// SnapshotPartnerNotices reports the partners that lack a commit which only snapshots name, apart
+// from those already reported as unreachable. It does not make fetching fail
+// (gszhwrpzqpvkpnxp:2837439b7cf0ba121fa05f52b98580b6fa9872cdc01e98f47855613acf5e0e8a).
+// r has to be opened after the fetch.
+func SnapshotPartnerNotices(r *Repository, unreachable map[string]bool) []Finding {
+	seen := map[string]bool{}
+	for _, p := range r.Partners {
+		seen[p.Resolved+"@"+p.Commit] = true
+	}
+	var notices []Finding
+	for _, s := range r.Snapshots {
+		if s.Config == nil {
+			continue
+		}
+		then := &Repository{PartnerReqs: map[string]*LoadedReq{}, AllPartnerReqs: map[string][]*LoadedReq{}}
+		then.loadPartners(s.Config.Remotes, r.Root, r.GitCommonDir, map[string]bool{})
+		for _, p := range then.Partners {
+			key := p.Resolved + "@" + p.Commit
+			if !p.Missing || seen[key] || unreachable[p.Resolved] {
+				continue
+			}
+			seen[key] = true
+			notices = append(notices, Finding{
+				Code:    "remote-unreachable",
+				Message: fmt.Sprintf("partner %q lacks commit %s, which a snapshot names", p.Name, p.Commit),
+				IDs:     []string{},
+			})
+		}
+	}
+	return notices
+}

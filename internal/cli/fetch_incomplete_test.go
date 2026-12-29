@@ -94,3 +94,32 @@ func TestPlumbingFetchFailsWhilePartnersAreIncomplete(t *testing.T) {
 		mustCLI(t, copyDir, "plumbing", "fetch")
 	})
 }
+
+// Checks:
+// - gszhwrpzqpvkpnxp:2837439b7cf0ba121fa05f52b98580b6fa9872cdc01e98f47855613acf5e0e8a
+func TestPlumbingFetchNoticesWhatOnlySnapshotsLack(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	partnerRepo(t, root, "near")
+	partnerRepo(t, root, "main", "near")
+	near, dir := filepath.Join(root, "near"), filepath.Join(root, "main")
+	mustCLI(t, near, "new", "--text", "two", "-m", "two")
+	mustCLI(t, dir, "remote", "update", "near", "-m", "follow")
+	mustCLI(t, dir, "snapshot", "new", "--name", "then")
+	// the branch is rewound, the commit of the snapshot is gone
+	mustGit(t, near, "reset", "-q", "--hard", "HEAD~1")
+	mustGit(t, near, "reflog", "expire", "--expire=now", "--all")
+	mustGit(t, near, "gc", "-q", "--prune=now")
+	mustCLI(t, dir, "remote", "update", "near", "--accept-rewritten", "-m", "rewound")
+	mustGit(t, root, "clone", "-q", "main", "copy")
+
+	code, out, errOut := runCLI(t, filepath.Join(root, "copy"), "", "plumbing", "fetch", "--json")
+	var res struct {
+		Notices []struct{ Code, Message string }
+	}
+	mustUnmarshal(t, []byte(out), &res)
+	if code != 0 || len(res.Notices) != 1 || res.Notices[0].Code != "remote-unreachable" ||
+		!strings.Contains(res.Notices[0].Message, `"near"`) {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+}

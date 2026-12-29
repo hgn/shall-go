@@ -178,6 +178,7 @@ func (a *App) cmdPlumbingFetch(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	notices = append(notices, repo.SnapshotPartnerNotices(after, unreachable)...)
 	if faults := repo.IncompletePartners(after, unreachable); len(faults) > 0 {
 		if !p.Bools["json"] {
 			// the partners are what the command found out, so they are output as well

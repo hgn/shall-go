@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea about Shall
+    url: https://github.com/hgn/shall/issues
+    about: What Shall is, how to use it, what it lacks
+  - name: A rule of the standard is wrong, unclear or missing
+    url: https://github.com/hgn/shall-requirements/issues
+    about: This program follows the requirements there
+  - name: Security problem
+    url: https://github.com/hgn/shall-go/security/advisories/new
+    about: Please report it privately

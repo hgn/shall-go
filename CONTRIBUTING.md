@@ -30,7 +30,9 @@ make build
 make check
 ```
 
-`make check` runs what the CI runs on Linux, `make help` lists the single steps. A few rules:
+`make check` runs what the CI runs on Linux, `make help` lists the single steps. `make hooks` checks
+the formatting before every commit and runs the unit tests before every push. To switch that off
+again: `git config --unset core.hooksPath`. A few rules:
 
 - **A bug fix starts with a test that fails.** If the bug can be seen on the command line or in the
   files of a repository, a case in [shall-tests](https://github.com/hgn/shall-tests) is best, since
@@ -43,7 +45,8 @@ make check
 - **No linter rule is turned off and no limit is lowered** to get to green.
 - **What users notice** gets a line in [CHANGELOG.md](CHANGELOG.md).
 
-[progress.md](progress.md) shows where things are in the code.
+[progress.md](progress.md) shows where things are in the code, [RELEASING.md](RELEASING.md) how a
+release is made.
 
 ## Commits and pull requests
 

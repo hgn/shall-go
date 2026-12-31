@@ -17,7 +17,7 @@ COVERED := go build -trimpath -cover -covermode=atomic -coverpkg=./... -o bin/co
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 .PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases scenarios \
-	coverage fuzz anchors coverage.md snapshot clean distclean
+	coverage fuzz anchors coverage.md snapshot hooks clean distclean
 
 all: build
 
@@ -39,6 +39,7 @@ help:
 	@echo "anchors    every requirement named in the code is still current, and so is coverage.md"
 	@echo "coverage.md  which test names which requirement"
 	@echo "snapshot   build all release archives into dist/ without releasing"
+	@echo "hooks      check formatting and vet before a commit, and tests before a push"
 	@echo "clean      remove what was built, distclean does the same"
 
 build:
@@ -109,6 +110,9 @@ coverage.md: build
 
 snapshot:
 	$(GORELEASER) release --snapshot --clean
+
+hooks:
+	git config core.hooksPath .githooks
 
 clean:
 	rm -rf bin dist

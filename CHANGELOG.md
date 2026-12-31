@@ -3,7 +3,14 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
-## Unreleased
+## 0.1.4
+
+**New**
+
+- `shall skill` prints rules for writing and reviewing requirements, made for AI agents and useful
+  for people. `shall prime` tells agents to read them before they write a requirement.
+- `shall skill install` lets agents in your project find these rules on their own. It writes a small
+  file to `.agents/skills` and `.claude/skills`, which only refers to `shall skill`.
 
 **Fixed**
 

@@ -229,11 +229,9 @@ func TestCheckHistory1000CommitsAnd1000Reqs(t *testing.T) {
 		t.Fatalf("check --history failed on 1000-commit repo: code=%d out=%s err=%s", code, out, errOut)
 	}
 	t.Logf("1000 commits / 1000 requirements: shall check --history took %v", elapsed)
-	limit := 10 * time.Second
-	if raceDetectorEnabled {
-		limit = 30 * time.Second
-	}
-	if elapsed > limit {
+	// the race detector makes it slower by a factor that depends on the machine, so only the runs
+	// without it say something about the time
+	if limit := 10 * time.Second; elapsed > limit && !raceDetectorEnabled {
 		t.Fatalf("check --history took %v, exceeding %v limit", elapsed, limit)
 	}
 }

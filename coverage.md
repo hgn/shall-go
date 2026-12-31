@@ -7,11 +7,11 @@ what all scenarios share. Reasons for requirements without a test are in
 
 | | Requirements |
 |---|---:|
-| Active requirements | 575 |
-| Named by a Go test | 554 |
-| Named by a shared case | 495 |
+| Active requirements | 583 |
+| Named by a Go test | 562 |
+| Named by a shared case | 503 |
 | Named by a scenario | 98 |
-| Named by any of them | 554 |
+| Named by any of them | 562 |
 | Not tested, with a reason | 21 |
 | Without a test and a reason | 0 |
 
@@ -155,6 +155,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | Requirement | Text | Go tests | Cases | Scenarios |
 |---|---|---|---|---|
 | `req-grkmnnqn` | shall prime names the commands to start with, to find, to change and to... | TestCommandsPrimeCoverage | interface/prime-commands |  |
+| `req-gzrzgnvx` | shall prime tells agents to run shall skill before they write, change or... | TestSkillIsNamedByPrimeAndInit | skill/rules |  |
 | `req-hsypzxpm` | The part of shall prime that does not depend on the repository has at most... | TestPrime |  |  |
 | `req-ktzgsqqw` | shall prime explains every status, every type of link, the fields, versions,... | TestCommandsPrimeCoverage | interface/prime-names |  |
 | `req-kvkkwvkw` | shall prime prints plain text. Together with --json it fails. | TestPrime | interface/prime |  |
@@ -168,7 +169,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-vtmpqggn` | shall prime also works in an invalid repository and says that it is invalid. | TestPrime | interface/prime |  |
 | `req-vttzzxqp` | Outside of a Shall repository, shall prime prints only the part that does... | TestPrime | interface/prime |  |
 | `req-xyjwpwgm` | shall explains itself to AI agents: shall prime prints everything an agent... | TestPrime |  |  |
-| `req-zmnjrsmk` | shall prime states the rules for agents: no direct access to the files, no... | TestCommandsPrimeCoverage | interface/prime-names |  |
+| `req-zmnjrsmk` | shall prime states the rules for agents: no direct access to the files, no... | TestCommandsPrimeCoverage, TestSkillIsNamedByPrimeAndInit | interface/prime-names |  |
 
 ## commands:read
 
@@ -199,6 +200,17 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-yjvwjkyp` | If shall list or shall term cannot output an entry, or only a part of it,... | TestClarificationsD69E, TestInitDefaultTermsHookRenewalAndDamagedTermRead, TestPart2DeviationsYjvwjkypMngysqshStrtpqmt | integrity/terms |  |
 | `req-zhpqvrjt` | shall check examines the whole repository and reports all findings. | TestReadCommandsCoverage | integrity/cause-once | landscape |
 
+## commands:skill
+
+| Requirement | Text | Go tests | Cases | Scenarios |
+|---|---|---|---|---|
+| `req-gjmnvwyg` | shall skill install [\<directory>] writes the same file SKILL.md to... | TestSkillInstall | skill/install |  |
+| `req-gzwhngzv` | shall comes with rules for writing and reviewing requirements. shall skill... | TestSkillPrintsTheRules | skill/rules |  |
+| `req-qprtwjmh` | shall skill prints plain text, inside and outside of a Shall repository.... | TestSkillPrintsTheRules | skill/rules |  |
+| `req-tpxkwwwy` | If one of the two files exists with a different content, shall skill install... | TestSkillInstall | skill/install, skill/install-changed |  |
+| `req-vyvvnyzt` | The file SKILL.md that shall skill install writes has the format of Agent... | TestSkillFileFormat | skill/install |  |
+| `req-ywhzhjhn` | The JSON output of shall skill install has the key written, a list with the... | TestSkillInstall | skill/install |  |
+
 ## commands:terms
 
 | Requirement | Text | Go tests | Cases | Scenarios |
@@ -225,6 +237,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-ggkwykhp` | shall group add \<group> declares a group and all its parents, shall group... | TestGroupLabelField | config/groups | landscape |
 | `req-gknnrshn` | A write command that fails leaves the repository unchanged. | TestFailedMergePreservesForeignFiles, TestGitSSHTerminalAccessAndCtrlCOnRealPTY, TestInterruptWriteCommandLeavesRepoClean, +1 | partners/refused, plumbing/apply-fails, write/failure-changes-nothing, +5 | landscape, outage |
 | `req-grypkswp` | A command that changes the content of a requirement names every draft or... | TestLinksCyclesAndAffected | write/affected | partners |
+| `req-gzvgnxqg` | If shall init creates a repository, its text output names shall skill... | TestSkillIsNamedByPrimeAndInit | skill/rules |  |
 | `req-hsvkzszz` | Removing a link or an attachment that does not exist fails. | TestCommandsWriteCoverage, TestLinksCyclesAndAffected | attachments/replace-and-detach, links/refused |  |
 | `req-hyttvhrx` | shall modify \<id> \<field option>... -m \<message> changes one or more fields... | TestNewModifyShowListAndFilter | identity/versions | landscape |
 | `req-jhqnzpvv` | The target of a link is given as an ID. An anchor is refused. | TestLinksCyclesAndAffected | links/refused |  |

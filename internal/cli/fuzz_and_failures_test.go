@@ -134,6 +134,7 @@ func TestFailureModesLeaveRepoClean(t *testing.T) {
 			{"show", id},
 			{"check", "--json"},
 			{"prime"},
+			{"skill"},
 			{"graph"},
 		} {
 			devFull, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)

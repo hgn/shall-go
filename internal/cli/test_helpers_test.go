@@ -68,9 +68,9 @@ func mustReadDir(t *testing.T, path string) []os.DirEntry {
 	return entries
 }
 
-func mustMkdirAll(t *testing.T, path string, perm os.FileMode) {
+func mustMkdirAll(t *testing.T, path string) {
 	t.Helper()
-	if err := os.MkdirAll(path, perm); err != nil {
+	if err := os.MkdirAll(path, 0755); err != nil {
 		t.Fatalf("MkdirAll(%s): %v", path, err)
 	}
 }

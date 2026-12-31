@@ -155,6 +155,8 @@ func (a *App) dispatchCommand(cmd string, rest []string) (int, error) {
 		return a.cmdGraph(rest)
 	case "prime":
 		return a.cmdPrime(rest)
+	case "skill":
+		return a.cmdSkill(rest)
 	case "recover":
 		return a.cmdRecover(rest)
 	case "remote":
@@ -243,6 +245,7 @@ Commands:
   recover [--history] [--discard] [--dry-run] [-m <message>]
   sync [<url>] [--mine <ids>] [--theirs <ids>] [--mine-term <term>] [--theirs-term <term>] [<field option>...] [-m <message>]
   prime
+  skill [install [<directory>]]
   plumbing <subcommand>   low-level commands for branches, merges and batches (see shall plumbing --help)
 
 Global options:

@@ -11,7 +11,7 @@ import (
 )
 
 // Static prime text (< 5000 characters).
-// Ref: xyjwpwgmshkvmgrt:9848d94df91f26a08dc46cc12a43af09dd039e76edc67096a011a5eec1d819dd, hsypzxpmqjzgqjkv:82f52ad3c2d1d2b2eabe3009d78c3d32e45b1f7000967d402d98803b316ca5e2, grkmnnqnjwrnmmpy:5e68c61da066fca5d6eb06529fc0e55a08b00d4d4441c0bde44cf75728d3ea37, ktzgsqqwmgqgjrqr:ac21cc5505e91dde7d4d645f4860ed21381571f60ea7ae1ac6ee838913f1d064, mwvjzxgmmtygxsnk:24babd6b5804deb21f922c460ca1daefe9eb9a3c82cbd31f50005daf0da550b1, pypvwmnsnxjnmjsz:ef25f8700ae95ffda5a11628830c092fe0bde29e7800c87ae8e911e0fd908483, pzqgyxygvmzvtrvx:b9e1f6eaec977f989ed44b1aea511169310c1abeea2e756fda0522180e46dbdf, zmnjrsmkmqhvsjnj:a2b66176a514baf83d474ac016f05602e713e6ed9d6c79e8322b6d5a131965fc, mpjhwypntjkwxpxw:13e34a0c7d79bd9bdac8827c6fac674b8ed30dec07bc9b467850271282aa6f30
+// Ref: xyjwpwgmshkvmgrt:9848d94df91f26a08dc46cc12a43af09dd039e76edc67096a011a5eec1d819dd, hsypzxpmqjzgqjkv:82f52ad3c2d1d2b2eabe3009d78c3d32e45b1f7000967d402d98803b316ca5e2, grkmnnqnjwrnmmpy:5e68c61da066fca5d6eb06529fc0e55a08b00d4d4441c0bde44cf75728d3ea37, ktzgsqqwmgqgjrqr:ac21cc5505e91dde7d4d645f4860ed21381571f60ea7ae1ac6ee838913f1d064, mwvjzxgmmtygxsnk:24babd6b5804deb21f922c460ca1daefe9eb9a3c82cbd31f50005daf0da550b1, pypvwmnsnxjnmjsz:ef25f8700ae95ffda5a11628830c092fe0bde29e7800c87ae8e911e0fd908483, pzqgyxygvmzvtrvx:b9e1f6eaec977f989ed44b1aea511169310c1abeea2e756fda0522180e46dbdf, zmnjrsmkmqhvsjnj:077690b58cb8dcb07e93d8c81feaadb0d3e553ab27f0d4fea76dabae90d210c4, mpjhwypntjkwxpxw:13e34a0c7d79bd9bdac8827c6fac674b8ed30dec07bc9b467850271282aa6f30, gzrzgnvxwsgtphhk:7b85c3159c2ac9b98d5c0faf585b0e2285bd270a07c16c7d05562d17b74a2342
 const primeStaticText = `# shall: requirements of this project
 
 Requirements define what must hold and why. Use shall to read and change them.
@@ -19,7 +19,8 @@ Requirements define what must hold and why. Use shall to read and change them.
 RULES
 - NEVER read, edit, or delete files in the Shall repository directly. NEVER run git on it.
 - ALWAYS pass --json to commands. Text output is for people and may change. Exceptions:
-  shall prime, --help, --version, and writing attachments to files with --attachment.
+  shall prime, shall skill without install, --help, --version, and writing attachments to
+  files with --attachment.
 - NEVER invent or guess an ID; always take IDs and anchors from shall output.
 - Every change to a requirement requires -m with the reason for the change.
 - The Shall repository is the only source for what has to hold: a new rule, or an answer
@@ -67,6 +68,7 @@ FIND
   shall list --all --json      includes rejected, retired, and snapshots
 
 CHANGE
+Run shall skill before writing, changing or reviewing the text of a requirement; follow it.
   shall new --text "..." --group gui --labels llr -m "why" --json
   shall modify <id> --text "..." -m "why" --json
   shall link <id> refines <id> -m "why" --json

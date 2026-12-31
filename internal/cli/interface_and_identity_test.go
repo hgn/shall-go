@@ -60,7 +60,7 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 
 	// Works from any subdirectory inside working tree (jrqwxgtr)
 	subDir := filepath.Join(dir, "nested", "subdir")
-	mustMkdirAll(t, subDir, 0755)
+	mustMkdirAll(t, subDir)
 	bareID := core.StripReqIDPrefix(id)
 	// Shortened ID prefix >= 4 chars works; < 4 fails; options after positional arg work (yjzrnjwj, jnvnmshz, hpkyzxxx)
 	code, showOut, errOut := runCLI(t, subDir, "", "show", bareID[:4], "--full", "--json")
@@ -104,7 +104,7 @@ func TestCommandsGeneralCoverage(t *testing.T) {
 		ambBareID = bareID[:4] + "hhhhhhhhhhhh"
 	}
 	ambID := core.ReqIDPrefix + ambBareID
-	mustMkdirAll(t, filepath.Join(dir, "requirements", ambBareID), 0755)
+	mustMkdirAll(t, filepath.Join(dir, "requirements", ambBareID))
 	origToml := mustReadFile(t, filepath.Join(dir, "requirements", bareID, "requirement.toml"))
 	origLog := mustReadFile(t, filepath.Join(dir, "requirements", bareID, "log.toml"))
 	mustWriteFile(t, filepath.Join(dir, "requirements", ambBareID, "requirement.toml"), []byte(strings.ReplaceAll(string(origToml), bareID, ambBareID)), 0644)

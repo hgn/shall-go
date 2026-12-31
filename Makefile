@@ -14,6 +14,7 @@ FUZZTIME ?= 20s
 COVER := $(CURDIR)/bin/cover
 COVERED := go build -trimpath -cover -covermode=atomic -coverpkg=./... -o bin/covered/ ./cmd/shall
 
+.DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 .PHONY: all help build check lint platforms $(PLATFORMS) vuln test cover cases scenarios \
 	coverage fuzz anchors coverage.md snapshot clean distclean
@@ -21,6 +22,9 @@ COVERED := go build -trimpath -cover -covermode=atomic -coverpkg=./... -o bin/co
 all: build
 
 help:
+	@echo "Usage: make <target>"
+	@echo
+	@echo "help       this list, also without a target"
 	@echo "build      build bin/shall"
 	@echo "check      everything that has to be green before a commit"
 	@echo "lint       formatting, go.mod, vet, golangci-lint, workflows, release configuration"
@@ -35,7 +39,7 @@ help:
 	@echo "anchors    every requirement named in the code is still current, and so is coverage.md"
 	@echo "coverage.md  which test names which requirement"
 	@echo "snapshot   build all release archives into dist/ without releasing"
-	@echo "clean      remove what was built"
+	@echo "clean      remove what was built, distclean does the same"
 
 build:
 	go build -trimpath -o bin/ ./cmd/shall
@@ -45,7 +49,7 @@ check: lint platforms vuln cover cases scenarios anchors
 	$(MAKE) coverage
 
 lint:
-	@test -z "$$(gofmt -l cmd internal)" || { gofmt -d cmd internal; exit 1; }
+	@test -z "$$(gofmt -l cmd internal skills)" || { gofmt -d cmd internal skills; exit 1; }
 	go mod tidy -diff
 	go mod verify
 	go vet ./...
@@ -96,7 +100,7 @@ fuzz:
 		done
 
 anchors: build
-	git grep -hoE '[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}' -- cmd internal '*.md' | sort -u | \
+	git grep -hoE '[ghjkmnpqrstvwxyz]{16}:[0-9a-f]{64}' -- cmd internal skills '*.md' | sort -u | \
 		(cd requirements && ../bin/shall outdated -)
 	scripts/requirements.py bin/shall --check
 

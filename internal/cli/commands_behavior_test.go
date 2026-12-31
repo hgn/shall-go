@@ -144,7 +144,7 @@ func TestCommandsPlumbingCoverage(t *testing.T) {
 // - mwvjzxgmmtygxsnk:24babd6b5804deb21f922c460ca1daefe9eb9a3c82cbd31f50005daf0da550b1
 // - pypvwmnsnxjnmjsz:ef25f8700ae95ffda5a11628830c092fe0bde29e7800c87ae8e911e0fd908483
 // - pzqgyxygvmzvtrvx:b9e1f6eaec977f989ed44b1aea511169310c1abeea2e756fda0522180e46dbdf
-// - zmnjrsmkmqhvsjnj:a2b66176a514baf83d474ac016f05602e713e6ed9d6c79e8322b6d5a131965fc
+// - zmnjrsmkmqhvsjnj:077690b58cb8dcb07e93d8c81feaadb0d3e553ab27f0d4fea76dabae90d210c4
 func TestCommandsPrimeCoverage(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

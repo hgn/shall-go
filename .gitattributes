@@ -1,0 +1,2 @@
+# the program embeds these files, so every checkout must have the same bytes
+/skills/**/*.md text eol=lf

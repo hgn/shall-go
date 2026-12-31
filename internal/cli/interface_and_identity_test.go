@@ -297,7 +297,7 @@ func TestIdentityCoverage(t *testing.T) {
 // - jwwygsqjtskntpzs:82d2aca46a9707b43a366bd7f60e91be3786dc60adf83831e06bfc8f3cb13a83
 // - jzktqsgntywhssqr:6d9ec3d5f8f7c64ce341e29bcad6f4af3f163161bf0cd0831717ff66bdba5c6b
 // - kgthhktwhqpnhmgy:58b0cdac2a217e1d6242663dd0ea638a59622b22c5eec97749df4960ad9d5797
-// - kvqqvvrtrqgwpyxh:61f0a4955e2c75452fb197784d85db8e94ed3c65badd830f439a2305941df894
+// - kvqqvvrtrqgwpyxh:f8806dffae0e06a8e051d6e3526f867f7b7d84a0f53ece16d6c768556d8a9db0
 // - kysrnyntxnzprpzk:36c5d12ec8d785d25a5abbc3fe70c76c2959a59f588fab2e686f569eb1a2e153
 // - mghmqtgrypmwhqwt:da5bbd3c0e355c31093151ef538d5d270133b3523890c803c9f743602c0b0a24
 // - njhprvzsrvymzkrz:86e3707b4934e498b80939812ba2058ddc9ddd976e1dda756ccb50b9f0b70167
@@ -310,7 +310,7 @@ func TestIdentityCoverage(t *testing.T) {
 // - vkkknzrgwhzvnqxp:512febb0cd6e4c4713f4fac4ccf44b38ce26eaf27551d71d95814034018981d2
 // - wxphsxnmkrxwxzkm:c33bb7de656d49130738129d3cabe5de8625ce42751742419d379afdcd166530
 // - wznwmhghzhgpygsj:5b23197b8a74ab2904e12804081181927a869caf591ee27141c912db5a71a6c3
-// - ywmmxzhqwjyjpkyq:433bccbf099f30e3e52345f646f30f6547ad7eb050aeb64ac7bfe1b87900c180
+// - ywmmxzhqwjyjpkyq:e5e83e5e9b3684b126ed2845e6832c274999361d7054bc7c9fb830ca8fd0da8e
 func TestInterfaceJSONCoverage(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "origin.git")
 	mustGit(t, "", "init", "--bare", bare)

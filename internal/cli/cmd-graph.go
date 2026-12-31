@@ -37,7 +37,7 @@ type graphReq struct {
 	ID             string             `json:"id"`
 	Version        string             `json:"version"`
 	Status         string             `json:"status"`
-	Modified       string             `json:"modified"`
+	Modified       string             `json:"modified,omitempty"`
 	Group          []string           `json:"group"`
 	Labels         []string           `json:"labels"`
 	Text           string             `json:"text"`
@@ -217,7 +217,7 @@ func buildGraphReq(viewRepo *repo.Repository, cfg *core.Config, lr *repo.LoadedR
 		ID:             core.FormatReqID(lr.ID),
 		Version:        lr.Version,
 		Status:         req.Status,
-		Modified:       core.FormatUTCDate(lr.Modified),
+		Modified:       lr.FormatModified(core.FormatUTCDate),
 		Group:          grp,
 		Labels:         lbls,
 		Text:           req.Content.Text,
@@ -1154,7 +1154,7 @@ button.active {
       kv.appendChild(el("span", "kv-v mono", v));
     };
     addKV("version", r.version);
-    addKV("modified", r.modified);
+    if (r.modified) addKV("modified", r.modified);
     addKV("impact", String(descCount.get(r.id) || 0) + " shown req(s) build on this");
     for (const cf of (r.custom || [])) {
       addKV(cf.name, typeof cf.value === "string" ? cf.value : JSON.stringify(cf.value));

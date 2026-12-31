@@ -3,6 +3,13 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
+## Unreleased
+
+**Fixed**
+
+- If the log of a requirement cannot be read and there is no date of its last change, `modified` is
+  left out and `omitted` names it. Before, the output had the date `0001-01-01T00:00:00Z`.
+
 ## 0.1.3
 
 **Fixed**

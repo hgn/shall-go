@@ -19,7 +19,7 @@ type ViewOptions struct {
 
 // BuildReqMap constructs the exact JSON representation of a requirement according to
 // interface:json requirements and common.json.
-// Ref: ywmmxzhqwjyjpkyq:433bccbf099f30e3e52345f646f30f6547ad7eb050aeb64ac7bfe1b87900c180, pkpmkrqktnssqhnp:eb2f30e3e6bb52b47efc316a255ce991b4fd1ff53c307da9f609c645604fcb73, vkkknzrgwhzvnqxp:512febb0cd6e4c4713f4fac4ccf44b38ce26eaf27551d71d95814034018981d2, nvhkzmzjxwjkrtyp:b71b4ef6c5b80aed1138a5a5b67cd36dad03986803777d3a4d4cd2d413308d23, kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1, vkjrvjqynrtqtynt:4cd52305d354d194befc851839170f7ff85a9023df5a15f7b940116e7d289fda, jnmkwzqpxpzhxjpm:4326f5fd53f3176bac275d1dfa02bde4c3ae66aa714f0b16fe87662db8adb248, kvqqvvrtrqgwpyxh:61f0a4955e2c75452fb197784d85db8e94ed3c65badd830f439a2305941df894, rzhnhpyjzwpnpyyx:ae2dc52c4f9fed4c67b402554f914c276ab00a5392ea33f429484f442b2cc606, gjwvvpgkskvrhzmx:bea75c13a65555806c3e82bf84ba3d81bb167892dc6bbb52b0c4f7e085ae38b7, pmvskngtwknsnqhs:92249e91b435bc57ebf7eeef307ac9067bc1d0afb0b5fd893269288be95c247b, tsyjymtmjnrtnmqy:aa2ed8f89f50017f6e32d14c790e58f1dc643f898048804a46266316f535146c, zprxgyvhpwtnswvm:b14de2b5b4cde49183eea126edd95941e25851c23a6a18bb69387fe64b6aaeb5
+// Ref: ywmmxzhqwjyjpkyq:e5e83e5e9b3684b126ed2845e6832c274999361d7054bc7c9fb830ca8fd0da8e, pkpmkrqktnssqhnp:eb2f30e3e6bb52b47efc316a255ce991b4fd1ff53c307da9f609c645604fcb73, vkkknzrgwhzvnqxp:512febb0cd6e4c4713f4fac4ccf44b38ce26eaf27551d71d95814034018981d2, nvhkzmzjxwjkrtyp:b71b4ef6c5b80aed1138a5a5b67cd36dad03986803777d3a4d4cd2d413308d23, kxqwynszjszjkngy:b53573aa4f3d7782464ebda0aaf68b40b806cbb3dec524137333ad8412f33dd1, vkjrvjqynrtqtynt:4cd52305d354d194befc851839170f7ff85a9023df5a15f7b940116e7d289fda, jnmkwzqpxpzhxjpm:4326f5fd53f3176bac275d1dfa02bde4c3ae66aa714f0b16fe87662db8adb248, kvqqvvrtrqgwpyxh:f8806dffae0e06a8e051d6e3526f867f7b7d84a0f53ece16d6c768556d8a9db0, rzhnhpyjzwpnpyyx:ae2dc52c4f9fed4c67b402554f914c276ab00a5392ea33f429484f442b2cc606, gjwvvpgkskvrhzmx:bea75c13a65555806c3e82bf84ba3d81bb167892dc6bbb52b0c4f7e085ae38b7, pmvskngtwknsnqhs:92249e91b435bc57ebf7eeef307ac9067bc1d0afb0b5fd893269288be95c247b, tsyjymtmjnrtnmqy:aa2ed8f89f50017f6e32d14c790e58f1dc643f898048804a46266316f535146c, zprxgyvhpwtnswvm:b14de2b5b4cde49183eea126edd95941e25851c23a6a18bb69387fe64b6aaeb5
 func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent core.Content, displayVersion string, opts ViewOptions) map[string]any {
 	req := lr.Req
 	if cfg == nil {
@@ -39,19 +39,24 @@ func BuildReqMap(r *Repository, cfg *core.Config, lr *LoadedReq, displayContent 
 	}
 
 	m := map[string]any{
-		"id":       core.FormatReqID(lr.ID),
-		"version":  displayVersion,
-		"status":   req.Status,
-		"modified": core.FormatUTCDate(lr.Modified),
-		"group":    group,
-		"labels":   labels,
-		"content":  buildContentJSON(lr, displayContent, cfg, opts.ForCEL),
+		"id":      core.FormatReqID(lr.ID),
+		"version": displayVersion,
+		"status":  req.Status,
+		"group":   group,
+		"labels":  labels,
+		"content": buildContentJSON(lr, displayContent, cfg, opts.ForCEL),
 	}
 	if lr.Partner != "" {
 		m["partner"] = lr.Partner
 	}
 
 	var omitted []string
+	// a filter always has the key, with an empty string for a missing date
+	if modified := lr.FormatModified(core.FormatUTCDate); modified != "" || opts.ForCEL {
+		m["modified"] = modified
+	} else {
+		omitted = append(omitted, "modified")
+	}
 	omitted = addLinksAndAttsToReqMap(r, lr, m, opts, omitted)
 	omitted = addCustomFieldsToReqMap(cfg, req, m, opts.Full || opts.ForCEL, omitted)
 	omitted = addHistoryFieldsToReqMap(lr, cfg, m, opts, omitted)

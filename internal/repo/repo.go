@@ -71,6 +71,14 @@ type LoadedReq struct {
 	ParseErrors []Finding
 }
 
+// FormatModified formats Modified with format, or returns "" if the log does not yield the date.
+func (lr *LoadedReq) FormatModified(format func(time.Time) string) string {
+	if lr.Modified.IsZero() {
+		return ""
+	}
+	return format(lr.Modified)
+}
+
 // LoadedSnapshot holds a loaded snapshot directory.
 type LoadedSnapshot struct {
 	DirName string

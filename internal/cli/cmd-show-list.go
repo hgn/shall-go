@@ -235,7 +235,9 @@ func (a *App) printShowText(v showView) {
 	if len(v.lr.Req.Labels) > 0 {
 		outf(a.Stdout, "labels:    %s\n", strings.Join(v.lr.Req.Labels, ", "))
 	}
-	outf(a.Stdout, "modified:  %s\n", core.FormatTextDate(v.lr.Modified))
+	if modified := v.lr.FormatModified(core.FormatTextDate); modified != "" {
+		outf(a.Stdout, "modified:  %s\n", modified)
+	}
 	outf(a.Stdout, "\n%s\n", v.content.Text)
 	if v.content.Formal != "" {
 		outf(a.Stdout, "\nformal (%s):\n%s\n", v.content.FormalLanguage, v.content.Formal)
@@ -561,7 +563,7 @@ func (a *App) printListTable(r *repo.Repository, items []*repo.LoadedReq) {
 			status: lr.Req.Status,
 			group:  core.FormatGroupPath(lr.Req.Group),
 			labels: strings.Join(lr.Req.Labels, ","),
-			mod:    core.FormatTextDate(lr.Modified),
+			mod:    lr.FormatModified(core.FormatTextDate),
 			text:   strings.ReplaceAll(lr.Req.Content.Text, "\n", " "),
 		}
 		if len(r.anchor) > wAnchor {

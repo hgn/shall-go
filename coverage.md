@@ -72,7 +72,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-twttnmyx` | A filter can find requirements by their links. "llr" in req.labels &&... | TestLinksCyclesAndAffected | list/filter |  |
 | `req-ymxjrjsv` | shall list fails if a filter does not yield a boolean, uses an unknown key... | TestCommandsFilterCoverage | list/filter-errors |  |
 | `req-yrnxxkwp` | In a filter, the ID of a requirement has the same form as in JSON, with req-... | TestReqIDPrefixOutputInputAndFilter | list/prefix-filter |  |
-| `req-zprxgyvh` | In a filter all keys of req always exist. Missing texts are empty strings,... | TestNewModifyShowListAndFilter | list/filter |  |
+| `req-zprxgyvh` | In a filter all keys of req always exist. Missing texts are empty strings,... | TestDamagedLog, TestNewModifyShowListAndFilter | integrity/date-unknown, list/filter |  |
 
 ## commands:general
 
@@ -547,7 +547,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-kgthhktw` | In JSON, the reminder is the key sync-needed with the numbers unsent and... | TestInterfaceJSONCoverage | exchange/first-sync |  |
 | `req-ksgvygwy` | In JSON, the names in omitted and the IDs in a finding are sorted in... | TestBuild7SafetyAndJSONRules | interface/omitted, interface/sorted |  |
 | `req-ktyzmrjy` | In the JSON output of shall outdated, an entry has current and status... | TestSnapshotDiffAndOutdated | compare/outdated-results |  |
-| `req-kvqqvvrt` | modified is the date of the head of the log, that is, of the last change of... | TestDamagedLog, TestInterfaceJSONCoverage | interface/times |  |
+| `req-kvqqvvrt` | modified is the date of the head of the log, that is, of the last change of... | TestDamagedLog, TestInterfaceJSONCoverage | integrity/date-unknown, interface/times |  |
 | `req-kxqwynsz` | The JSON output for a requirement names everything that was left out. | TestConflictSideOmittedBacklinks, TestDamagedLog | integrity/damaged-log, interface/omitted, write/show-partly |  |
 | `req-kysrnynt` | The JSON output of shall check follows the attached schema. | TestInterfaceJSONCoverage | schema/read |  |
 | `req-mghmqtgr` | The attached schema contains the definitions that the schemas of all... | TestInterfaceJSONCoverage | schema/configuration, schema/exchange, schema/failure, +4 |  |
@@ -589,7 +589,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-wznwmhgh` | In JSON, IDs, versions, hashes and commits are always complete. | TestInterfaceJSONCoverage, TestOutdatedTextShortensAnchors | identity/shortened |  |
 | `req-xrxzkvzh` | The JSON output of shall group follows the attached schema. | TestGroupLabelField | schema/configuration |  |
 | `req-xvkxqqhs` | The JSON output of shall plumbing fetch follows the attached schema. | TestPlumbingCommands | schema/plumbing |  |
-| `req-ywmmxzhq` | A requirement in JSON always has the keys id, version, status, modified,... | TestInterfaceJSONCoverage | write/show-partly |  |
+| `req-ywmmxzhq` | A requirement in JSON always has the keys id, version, status, modified,... | TestDamagedLog, TestInterfaceJSONCoverage | integrity/date-unknown, write/show-partly |  |
 | `req-yznwyxjj` | If an attached JSON Schema and the text of a requirement differ, the text is... | not tested: says how to read the standard, not what the program does |  |  |
 | `req-zmyxkzhp` | In the JSON output of shall recover, restored is the commit whose state was... | TestHistoryAndRecover | recover/invalid-commit, recover/uncommitted |  |
 | `req-zpjywrjz` | The JSON output of shall remote follows the attached schema. | TestRemotePartners | partners/linked, schema/exchange |  |

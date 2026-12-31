@@ -1,29 +1,29 @@
 {
-  "commit": "228a06dab59877a101c13efffe27a09c273783e6",
+  "commit": "81dff20ab30cba38edd6b2adec2e8537e8dca78d",
   "packages": {
     "cmd/shall": {
-      "covered": 2,
-      "statements": 2
+      "covered": 5,
+      "statements": 5
     },
     "internal/cli": {
-      "covered": 4053,
-      "statements": 4743
+      "covered": 4054,
+      "statements": 4744
     },
     "internal/core": {
-      "covered": 1356,
+      "covered": 1355,
       "statements": 1582
     },
     "internal/gitx": {
-      "covered": 379,
-      "statements": 433
+      "covered": 403,
+      "statements": 470
     },
     "internal/repo": {
-      "covered": 2461,
+      "covered": 2460,
       "statements": 2826
     }
   },
   "total": {
-    "covered": 8251,
-    "statements": 9586
+    "covered": 8277,
+    "statements": 9627
   }
 }

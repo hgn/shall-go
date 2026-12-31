@@ -8,7 +8,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"os"
-	"os/signal"
 	"reflect"
 	"slices"
 	"sort"
@@ -905,6 +904,8 @@ func (d *dialogReader) readLine() (string, bool) {
 }
 
 func (d *dialogReader) drainSignals() {
+	// a Ctrl-C in the editor may still be on its way
+	gitx.SettleSignals()
 	for {
 		select {
 		case <-d.sigCh:
@@ -979,8 +980,7 @@ func (a *App) resolveConflictsInteractive(tx *repo.WriteTx, plan *repo.MergePlan
 	tx.Lock = nil
 
 	sigCh := make(chan os.Signal, 4)
-	signal.Notify(sigCh, os.Interrupt)
-	defer signal.Stop(sigCh)
+	defer gitx.PromptSignals(sigCh)()
 	reader := &dialogReader{r: bufio.NewReader(a.Stdin), sigCh: sigCh}
 	decisions := map[string]repo.ConflictDecision{}
 	termDecisions := map[string]repo.TermConflictDecision{}

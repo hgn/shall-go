@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 
 	"github.com/hgn/shall-go/internal/core"
+	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/hgn/shall-go/internal/repo"
 )
 
@@ -108,6 +109,8 @@ func (a *App) Run(args []string) int {
 
 	code, err := a.dispatchCommand(cmd, rest)
 	a.finishReading()
+	// Ctrl-C reaches Git as well: do not report its death as an error of shall
+	gitx.SettleSignals()
 	if err != nil {
 		return a.fail(wantJSON, err)
 	}

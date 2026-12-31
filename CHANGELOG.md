@@ -3,6 +3,15 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
+## Unreleased
+
+**Fixed**
+
+- Ctrl-C at the very moment in which a command starts to write no longer leaves a half written
+  change. Before, this happened rarely, and `shall recover` was needed.
+- A command that was started with `nohup` or in the background of a script no longer stops because
+  of a Ctrl-C that is not meant for it.
+
 ## 0.1.4
 
 **New**

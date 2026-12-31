@@ -247,7 +247,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-khsthjxx` | A write command checks the whole repository before and after the change, and... | TestSafetyAndCheckRules | write/invalid-repository | landscape |
 | `req-kmyktspq` | Write commands on the same repository run one after another. A command waits... | TestConcurrentWritesLocked | write/one-after-another | agents |
 | `req-kskwvwrs` | A write command that changes something creates exactly one Git commit. The... | TestCommandsWriteCoverage | write/one-commit | agents, landscape |
-| `req-ktqjkksg` | A write command that is interrupted by SIGINT or SIGTERM either completes... | TestGitCommitLeavesNoHeadLockOnSIGINT, TestInterruptWriteCommandLeavesRepoClean | write/interrupted-modify, write/interrupted-new, write/interrupted-sync | outage |
+| `req-ktqjkksg` | A write command that is interrupted by SIGINT or SIGTERM either completes... | TestGitCommitLeavesNoHeadLockOnSIGINT, TestInterruptWriteCommandLeavesRepoClean, TestSignalAroundGuard, +1 | write/interrupted-modify, write/interrupted-new, write/interrupted-sync | outage |
 | `req-kvwzgqsr` | shall init extends an existing .gitattributes instead of replacing it. | TestInitAndCheck | integrity/gitattributes |  |
 | `req-kxqskzzw` | Removing a group, a label, a custom field or a partner that is not declared... | TestBuild5Requirements | config/groups, partners/refused |  |
 | `req-mpxtvmjg` | shall detach \<id> \<name> -m \<message> removes an attachment from the current... | TestAttachDetachAndShowAttachment | attachments/replace-and-detach | landscape |

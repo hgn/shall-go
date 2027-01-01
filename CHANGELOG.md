@@ -3,6 +3,14 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
+## Unreleased
+
+**Added**
+
+- `shall skill` helps to find what is missing when a project begins: goal, boundary, the qualities
+  that matter most, constraints and assumptions. It works without a new `shall skill install`. To
+  get the new description for agents as well, delete the two installed files first.
+
 ## 0.1.5
 
 **Fixed**

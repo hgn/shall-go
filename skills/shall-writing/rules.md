@@ -41,6 +41,26 @@ If you are an AI agent, these mistakes are likely:
 - **Too much.** One wish does not need ten requirements. Do not add what nobody asked for, ask
   whether it is missing.
 
+## What is missing?
+
+Ask this when a project or a larger part of it begins, or when a person wants to know whether
+something is missing. Not for a single wish.
+
+Look first what the requirements already answer. Ask a person only about the rest, one question at
+a time, the most important one first.
+
+| Question | Answered when |
+|---|---|
+| **Goal:** who needs it, and what is better for them afterwards? | It can be checked later whether the goal was reached. |
+| **Boundary:** what does it deliberately not do? | For a new wish, it is clear whether it belongs to it. |
+| **Qualities:** which three to five matter most, such as speed, safety or privacy, and which one wins? | Each has a situation and a measurable result. |
+| **Constraints:** what is already fixed, by law, a contract, a platform or the company? | It is known who fixed it. |
+| **Assumptions:** what has to be true that the project cannot control? Name what you noticed and let the person confirm it. | It is known what no longer holds if it is wrong. |
+
+- The questions find gaps. They are not a form, and "does not matter here" is a good answer.
+- They come in addition to the questions about error cases and limits, not instead of them.
+- Write down only what a person answered. Never fill a gap with a guess.
+
 ## Before you write
 
 1. `shall term --json`: the words of the project.

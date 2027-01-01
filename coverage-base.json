@@ -1,5 +1,5 @@
 {
-  "commit": "a5e1124a459625f814392fcb93a38652a274947a",
+  "commit": "50880a425246eb4f01bbb8199e96ad9167f1e966",
   "packages": {
     "cmd/shall": {
       "covered": 5,
@@ -14,16 +14,16 @@
       "statements": 1582
     },
     "internal/gitx": {
-      "covered": 405,
+      "covered": 404,
       "statements": 470
     },
     "internal/repo": {
-      "covered": 2460,
+      "covered": 2458,
       "statements": 2826
     }
   },
   "total": {
-    "covered": 8280,
+    "covered": 8277,
     "statements": 9627
   }
 }

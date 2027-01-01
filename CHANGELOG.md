@@ -3,7 +3,7 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
-## Unreleased
+## 0.1.5
 
 **Fixed**
 

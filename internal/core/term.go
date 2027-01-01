@@ -12,18 +12,22 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+// LabelAssumption is the label of a requirement that has to be true but that the project cannot
+// control, and the term that explains it (hpzxrhtrngjhkqvs:68132e4f80ecb1156b50d90b653bd1b3797e46becc31058885621ee5c842a060).
+const LabelAssumption = "assumption"
+
 const (
 	TermStatusActive  = "active"
 	TermStatusRemoved = "removed"
 )
 
-// DefaultTermSpec holds a default glossary term and its description (ryvhrqzqtsnmyxwt:b6d50c7c011c87e0c822d887944b2927c0bd3e18b56ee854e82ce3ca92213e69, kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18).
+// DefaultTermSpec holds a default glossary term and its description (ryvhrqzqtsnmyxwt:ed19223f22ac41cf361e4cbf36d4aaf091f77d0061a202df7078059424762431, kssrnhpzrwyvvgwx:8cc7f77999281d2319ad714213c36a7d45c7d821fe04b9acd303a4572d639371).
 type DefaultTermSpec struct {
 	Term        string
 	Description string
 }
 
-// DefaultTerms returns the 5 default terms added by `shall init` (kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18).
+// DefaultTerms returns the default terms added by `shall init` (kssrnhpzrwyvvgwx:8cc7f77999281d2319ad714213c36a7d45c7d821fe04b9acd303a4572d639371).
 func DefaultTerms() []DefaultTermSpec {
 	return []DefaultTermSpec{
 		{
@@ -45,6 +49,10 @@ func DefaultTerms() []DefaultTermSpec {
 		{
 			Term:        "MAY",
 			Description: `What the statement with this word describes is optional. Both doing it and leaving it out are fine, and others have to be able to cope with both. The word only has this meaning in capital letters ("MAY"), and only for its own statement. A requirement can contain several statements with different keywords.`,
+		},
+		{
+			Term:        LabelAssumption,
+			Description: `Something that has to be true but that the project cannot control, such as a network that reaches every room. It is relied on, not built.`,
 		},
 	}
 }

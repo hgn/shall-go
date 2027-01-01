@@ -249,7 +249,7 @@ func TestGlossaryTermsCRUDPartnersAndPrime(t *testing.T) {
 
 	// Prime mentions terms and outputs active term counts (njshqjmtgjgwvkzj:0333b60f58a5fb82ec9abf01904fc4af531beafcbe30e767a549e257e1eada4d, qtsxsqvkwqtxqtyr:2a8288cbda11c780e9df716b80b8c1f4a7fd938860edeece6cc115e3e23c124e, nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda)
 	code, primeOut, _ := runCLI(t, dir, "", "prime")
-	if code != 0 || !strings.Contains(primeOut, "shall term --json") || !strings.Contains(primeOut, "6 active terms (6 partner terms)") {
+	if code != 0 || !strings.Contains(primeOut, "shall term --json") || !strings.Contains(primeOut, "7 active terms (7 partner terms)") {
 		t.Errorf("unexpected prime output:\n%s", primeOut)
 	}
 }
@@ -419,15 +419,15 @@ func TestTermMergeAndConflicts(t *testing.T) {
 }
 
 // Checks:
-// - ryvhrqzqtsnmyxwt:b6d50c7c011c87e0c822d887944b2927c0bd3e18b56ee854e82ce3ca92213e69
-// - kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18
+// - ryvhrqzqtsnmyxwt:ed19223f22ac41cf361e4cbf36d4aaf091f77d0061a202df7078059424762431
+// - kssrnhpzrwyvvgwx:8cc7f77999281d2319ad714213c36a7d45c7d821fe04b9acd303a4572d639371
 // - hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b
 // - gxmrmvgjqvrgqspy:5181163a7c85eb05207779a9cd1b2194666905e1b2fcb88eed87a8c9e6ca20a7
 // - yjvwjkypxzzrnzpq:b283f042ad8c231684c6632946762cd4b36d584ec40d569370329ff7c6265915
 // - ptvmgkwgjvqyjnqp:f4de2c77bc68ccd80356e4c42366974259a62a2110966a09f092db4194b2d584
 func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 	t.Parallel()
-	// 1. Default terms created by shall init (ryvhrqzqtsnmyxwt:b6d50c7c011c87e0c822d887944b2927c0bd3e18b56ee854e82ce3ca92213e69, kssrnhpzrwyvvgwx:7ecd889328179214340e97b3297c95c9836410b8b28f9092b473eb4b482aec18, hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b)
+	// 1. Default terms created by shall init (ryvhrqzqtsnmyxwt:ed19223f22ac41cf361e4cbf36d4aaf091f77d0061a202df7078059424762431, kssrnhpzrwyvvgwx:8cc7f77999281d2319ad714213c36a7d45c7d821fe04b9acd303a4572d639371, hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b)
 	dir := initTestRepo(t)
 	code, out, errOut := runCLI(t, dir, "", "term", "--json")
 	if code != 0 {
@@ -442,15 +442,21 @@ func TestInitDefaultTermsHookRenewalAndDamagedTermRead(t *testing.T) {
 		} `json:"terms"`
 	}
 	mustUnmarshal(t, []byte(out), &resp)
-	if len(resp.Terms) != 5 {
-		t.Fatalf("expected 5 default terms after init, got %d: %s", len(resp.Terms), out)
+	if len(resp.Terms) != 6 {
+		t.Fatalf("expected 6 default terms after init, got %d: %s", len(resp.Terms), out)
 	}
 	// Verify log message is "Default term." and no abbreviation
-	for _, want := range []string{"MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY"} {
+	for _, want := range []string{"MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY", "assumption"} {
 		c2, showOut, _ := runCLI(t, dir, "", "term", "show", want, "--log", "--json")
 		if c2 != 0 || !strings.Contains(showOut, `"message":"Default term."`) || strings.Contains(showOut, `"abbreviation"`) {
 			t.Errorf("unexpected default term %q: %d %s", want, c2, showOut)
 		}
+	}
+	wantDesc := "Something that has to be true but that the project cannot control, " +
+		"such as a network that reaches every room. It is relied on, not built."
+	_, showAssumption, _ := runCLI(t, dir, "", "term", "show", "assumption", "--json")
+	if !strings.Contains(showAssumption, wantDesc) {
+		t.Errorf("unexpected description of the term assumption: %s", showAssumption)
 	}
 	// Default terms can be removed, and running init again on existing repo does NOT re-add them (hyhwxjnyptskxzts:cdfba17e93ef1b7e5d390627afe4fab3a11bc83d0073a50369a3b8e6e8c8d62b)
 	runCLI(t, dir, "", "term", "remove", "MAY", "-m", "drop MAY")

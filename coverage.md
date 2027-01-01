@@ -7,11 +7,11 @@ what all scenarios share. Reasons for requirements without a test are in
 
 | | Requirements |
 |---|---:|
-| Active requirements | 583 |
-| Named by a Go test | 562 |
-| Named by a shared case | 503 |
+| Active requirements | 585 |
+| Named by a Go test | 564 |
+| Named by a shared case | 506 |
 | Named by a scenario | 98 |
-| Named by any of them | 562 |
+| Named by any of them | 564 |
 | Not tested, with a reason | 21 |
 | Without a test and a reason | 0 |
 
@@ -161,6 +161,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-kvkkwvkw` | shall prime prints plain text. Together with --json it fails. | TestPrime | interface/prime |  |
 | `req-mpjhwypn` | shall prime tells agents that the Shall repository is the only source for... | TestPrime |  |  |
 | `req-mwvjzxgm` | shall prime advises to run it again if its text is no longer in the context. | TestCommandsPrimeCoverage |  |  |
+| `req-njngkhst` | If the repository declares the label assumption, shall prime explains what... | TestPrimeAssumptions | assumptions/prime |  |
 | `req-njshqjmt` | shall prime tells agents that a description of a term states nothing that... | TestGlossaryTermsCRUDPartnersAndPrime |  |  |
 | `req-nywgyzwh` | shall prime ends with the groups, labels and custom fields of the... | TestGlossaryTermsCRUDPartnersAndPrime, TestPrime | interface/prime-names |  |
 | `req-pypvwmns` | shall prime tells agents to set a requirement to active, rejected or retired... | TestCommandsPrimeCoverage |  |  |
@@ -216,7 +217,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | Requirement | Text | Go tests | Cases | Scenarios |
 |---|---|---|---|---|
 | `req-hyhwxjny` | The default terms are ordinary terms. They can be changed and removed, and... | TestInitDefaultTermsHookRenewalAndDamagedTermRead | terms/default-terms |  |
-| `req-kssrnhpz` | shall init adds the terms in the attached file, a JSON object with the term... | TestInitDefaultTermsHookRenewalAndDamagedTermRead | terms/default-terms |  |
+| `req-kssrnhpz` | shall init adds the terms in the attached file, a JSON object with the term... | TestInitDefaultTermsHookRenewalAndDamagedTermRead | assumptions/new-repository, terms/default-terms |  |
 | `req-mkhvwvyy` | shall term add \<term> --description \<text> [--abbreviation \<text>] -m... | TestGlossaryTermsCRUDPartnersAndPrime | terms/one-meaning, terms/stored | landscape |
 | `req-mttpmgjz` | shall term lists the own terms first, then those of the partners in the... | TestGlossaryTermsCRUDPartnersAndPrime | partners/terms |  |
 | `req-nhrzstmn` | shall term [--all] lists the active terms, with --all also the removed ones.... | TestGlossaryTermsCRUDPartnersAndPrime | terms/default-terms, terms/removed |  |
@@ -275,7 +276,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-typxyzqr` | Affected requirements are reported with the notice affected. A requirement... | TestCommandsWriteCoverage | write/affected |  |
 | `req-tzqmkknh` | shall snapshot new fails if a snapshot with this name exists. | TestSnapshotDiffAndOutdated | snapshots/names |  |
 | `req-vhsmjjnt` | A write command reports the notices about links that start or end at a... | TestCommandsWriteCoverage, TestLinksCyclesAndAffected | links/inactive-target |  |
-| `req-wgrmvywv` | shall init [\<directory>] [--object-format sha1\|sha256] creates a repository... | TestInitAndCheck | write/init-sha256 | landscape |
+| `req-wgrmvywv` | shall init [\<directory>] [--object-format sha1\|sha256] creates a repository,... | TestInitAndCheck | assumptions/new-repository, write/init-sha256 | landscape |
 | `req-wtpyhgwg` | shall label add \<label> declares a label, shall label remove \<label> removes... | TestGroupLabelField | config/in-use | landscape |
 | `req-wyjrpzvj` | Without --name, the name of an attachment is the name of the file in... | TestNormalizationUUIDAndHelpers | attachments/names-and-types |  |
 | `req-yrkrvrpz` | shall init fails inside the working tree of a Git repository that has... | TestInitAndCheck | write/init-existing |  |
@@ -406,6 +407,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-gqmqvzsw` | Removing a custom field that never appeared in any requirement or log... | TestGroupLabelField | config/retired-field | structure |
 | `req-grqrjkhm` | shall new writes every declared custom field that is not retired explicitly,... | TestFieldsCoverage | config/fields |  |
 | `req-hgmmktps` | status is one of draft, active, rejected and retired. | TestFieldsCoverage | write/status |  |
+| `req-hpzxrhtr` | A requirement with the label assumption states something that has to be true... | TestPrimeAssumptions | assumptions/new-repository, assumptions/wrong |  |
 | `req-hrrnpkyn` | Every change from one status to another is allowed. | TestFieldsCoverage | write/status |  |
 | `req-hrxwwrrz` | On the command line and in text output, a group is written as its path... | TestFieldsCoverage | write/fields |  |
 | `req-kmhwggvk` | labels is a list of declared labels without duplicates, in sorted order. It... | TestFieldsCoverage | write/fields |  |
@@ -747,7 +749,7 @@ what all scenarios share. Reasons for requirements without a test are in
 | `req-ppywwwzv` | The last entry in the log of a term agrees with the state of the term.... | TestTermChecksHistoryAndRecovery | integrity/terms |  |
 | `req-qgwthqvy` | In a repository a term has exactly one meaning. Upper and lower case make no... | TestGlossaryTermsCRUDPartnersAndPrime | terms/abbreviation, terms/one-meaning |  |
 | `req-qnkqvszp` | The file of a term is never deleted, and the entries of its log are never... | TestTermChecksHistoryAndRecovery | integrity/history-term-and-snapshot | landscape |
-| `req-ryvhrqzq` | A new repository already contains the terms MUST, MUST NOT, SHOULD, SHOULD... | TestInitDefaultTermsHookRenewalAndDamagedTermRead |  |  |
+| `req-ryvhrqzq` | A new repository already contains the terms MUST, MUST NOT, SHOULD, SHOULD... | TestInitDefaultTermsHookRenewalAndDamagedTermRead | terms/default-terms |  |
 | `req-sttgjpxp` | The file of a term contains the keys term, status and description,... | TestGlossaryTermsCRUDPartnersAndPrime | integrity/terms, terms/stored |  |
 | `req-tppxxwss` | The status of a term is active or removed. | TestGlossaryTermsCRUDPartnersAndPrime | terms/removed |  |
 | `req-vywqkjkn` | A term, its abbreviation and its description are plain text in a single... | TestGlossaryTermsCRUDPartnersAndPrime | terms/form |  |

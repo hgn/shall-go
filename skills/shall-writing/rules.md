@@ -59,6 +59,9 @@ a time, the most important one first.
 
 - The questions find gaps. They are not a form, and "does not matter here" is a good answer.
 - They come in addition to the questions about error cases and limits, not instead of them.
+- An assumption becomes a requirement with the label `assumption`, if the repository has this label.
+  Otherwise write it into the rationale of the requirements that rely on it. If it may fail in daily
+  use, ask what has to happen then: that is a requirement of its own.
 - Write down only what a person answered. Never fill a gap with a guess.
 
 ## Before you write

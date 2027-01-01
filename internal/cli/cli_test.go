@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/hgn/shall-go/internal/core"
 	"github.com/hgn/shall-go/internal/gitx"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -185,7 +187,7 @@ func initTestRepo(t *testing.T) string {
 }
 
 // Checks:
-// - wgrmvywvpnkqzwgt:98ebb0653b1a38a67f2c80ba59e33365003633543f8b802ef6fdbc776ac9c82f
+// - wgrmvywvpnkqzwgt:f4825a2d5ddd576fc916c824aed249d080dc995e6e0b38a315c1b37975a8cbaf
 // - nsnpxkwrjhrxpsyx:f4c158dbb6d0b57a3eceb2b80fe040e670ba7fc242378e66b712be03cd85b684
 // - rjvkpwzpzzrrvvvy:ba9871ed7cc888a4c5a75331e99081063f9c6435ba9234ed7be2968756cb5b85
 // - yrkrvrpzpzssvyqn:eae35c9980decf98f310d719a230bec86cafc8bd17f6bc23f7ea7ed6c75e2d44
@@ -197,6 +199,16 @@ func initTestRepo(t *testing.T) string {
 func TestInitAndCheck(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
+
+	// A new repository declares the label assumption and nothing else
+	cfg, err := core.ParseConfig(mustReadFile(t, filepath.Join(dir, "shall.toml")))
+	if err != nil {
+		t.Fatalf("parse shall.toml: %v", err)
+	}
+	if !slices.Equal(cfg.Labels, []string{"assumption"}) ||
+		len(cfg.Groups) != 0 || len(cfg.Fields) != 0 || len(cfg.Remotes) != 0 {
+		t.Errorf("unexpected initial configuration: %+v", cfg)
+	}
 
 	// Re-running init changes nothing (commit: null)
 	code, out, _ := runCLI(t, dir, "", "init", "--json")

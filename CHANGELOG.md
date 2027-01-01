@@ -3,10 +3,16 @@
 What users notice. Everything else is in the history of the repository. The section of a version
 becomes the text of its release.
 
-## Unreleased
+## 0.2.0
 
 **Added**
 
+- Assumptions: things that have to be true but that the project cannot control. A new repository
+  has the label `assumption` and a term that explains it, and `shall prime` tells agents how to use
+  them and that they are never built. If one turns out to be wrong, `shall` names what depends on
+  it. Nobody has to use assumptions: remove the label and the term, and `shall prime` does not
+  mention them. An existing repository gets them with `shall label add assumption` and
+  `shall term add assumption`.
 - `shall skill` helps to find what is missing when a project begins: goal, boundary, the qualities
   that matter most, constraints and assumptions. It works without a new `shall skill install`. To
   get the new description for agents as well, delete the two installed files first.

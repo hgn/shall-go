@@ -167,3 +167,50 @@ func TestPrime(t *testing.T) {
 		t.Fatalf("prime inside invalid repo should succeed and warn: code=%d out=%s", code, out)
 	}
 }
+
+// Checks:
+// - njngkhstvqqvjgzt:474ceb5ab8aab1199c07d706262668409645c6147d40916d1be180e3fbeac713
+// - hpzxrhtrngjhkqvs:68132e4f80ecb1156b50d90b653bd1b3797e46becc31058885621ee5c842a060
+func TestPrimeAssumptions(t *testing.T) {
+	t.Parallel()
+	declared := initTestRepo(t)
+	removed := initTestRepo(t)
+	if code, out, errOut := runCLI(t, removed, "", "label", "remove", "assumption", "-m", "not used"); code != 0 {
+		t.Fatalf("label remove failed: %d %s %s", code, out, errOut)
+	}
+	unreadable := initTestRepo(t)
+	mustWriteFile(t, filepath.Join(unreadable, "shall.toml"), []byte("labels = [\"assumption\"\n"), 0644)
+
+	for _, tc := range []struct {
+		name string
+		dir  string
+		want bool
+	}{
+		{"label declared", declared, true},
+		{"label removed", removed, false},
+		{"configuration unreadable", unreadable, false},
+		{"outside a repository", t.TempDir(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			code, out, errOut := runCLI(t, tc.dir, "", "prime")
+			if code != 0 {
+				t.Fatalf("prime failed: %d %s %s", code, out, errOut)
+			}
+			if !tc.want {
+				if strings.Contains(strings.ToLower(out), "assumption") {
+					t.Errorf("prime mentions assumptions:\n%s", out)
+				}
+				return
+			}
+			want := primeStaticText + primeAssumptionsText + "\nTHIS REPOSITORY\n"
+			if !strings.HasPrefix(out, want) {
+				t.Errorf("section is not between the static text and THIS REPOSITORY:\n%s", out)
+			}
+		})
+	}
+
+	if strings.Contains(strings.ToLower(primeStaticText), "assum") {
+		t.Error("the static text must not mention assumptions")
+	}
+}

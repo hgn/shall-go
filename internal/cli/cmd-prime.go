@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -90,6 +91,19 @@ More: shall --help
 Run shall prime again if this text is no longer in your context.
 `
 
+// Printed only if the repository declares the label assumption, so that whoever removed the label
+// does not read about it. The static text must not mention assumptions.
+// Ref: njngkhstvqqvjgzt:474ceb5ab8aab1199c07d706262668409645c6147d40916d1be180e3fbeac713, hpzxrhtrngjhkqvs:68132e4f80ecb1156b50d90b653bd1b3797e46becc31058885621ee5c842a060
+const primeAssumptionsText = `
+ASSUMPTIONS
+  A requirement with the label assumption has to be true, but the project cannot control it.
+  Never build it. Propose one if you rely on something nobody has confirmed.
+  shall new --text "..." --labels assumption -m "why" --json
+  shall link <id> depends-on <assumption> -m "why" --json
+  shall list --labels assumption --json
+  If it is wrong, a person sets it to retired. Then review what the notices name.
+`
+
 // cmdPrime implements `shall prime`.
 // Ref: kvkkwvkwzsnqhvkp:74f16f269eec40db0a1913c83d41a8d8544fc8696e779a858791d9615ea667f8, vttzzxqpkgvypyqh:4bd3b627e7e733c3ddc25539652c358d4b4b4f5258b4e04226497fe22d476393, vtmpqggnnzszpwnm:5b1e077e518c16c36887fcd896d8aa261a97e6948c619e5272fdb87fbd7ce469, nywgyzwhmzrpszrs:ad40e7ef49ecb34ac3725d95f1c2ca9ab5623bd382725ad12e02d7c24442eeda, hsypzxpmqjzgqjkv:82f52ad3c2d1d2b2eabe3009d78c3d32e45b1f7000967d402d98803b316ca5e2
 func (a *App) cmdPrime(args []string) (int, error) {
@@ -113,6 +127,11 @@ func (a *App) cmdPrime(args []string) (int, error) {
 		// vttzzxqpkgvypyqh:4bd3b627e7e733c3ddc25539652c358d4b4b4f5258b4e04226497fe22d476393: outside of a Shall repository, print static part, say so, and succeed
 		outln(a.Stdout, "\nNot inside a Shall repository.")
 		return 0, nil
+	}
+
+	// a configuration that cannot be read is empty here and declares no label
+	if slices.Contains(sortedLabels(r.Config), core.LabelAssumption) {
+		outf(a.Stdout, "%s", primeAssumptionsText)
 	}
 
 	outln(a.Stdout, "\nTHIS REPOSITORY")
